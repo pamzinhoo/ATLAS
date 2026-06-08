@@ -1,0 +1,218 @@
+const DEFAULT_API_BASE = (() => {
+  if (typeof window === 'undefined') return 'http://localhost:8000/api';
+  const host = window.location.hostname || 'localhost';
+
+  if (host === 'localhost' || host === '127.0.0.1') {
+    return `${window.location.protocol}//${host}:8000/api`;
+  }
+
+  return 'http://localhost:8000/api';
+})();
+
+const API_BASE =
+  (typeof window !== 'undefined' && window.ATLAS_CONFIG?.apiUrl) ||
+  DEFAULT_API_BASE;
+
+async function request(method, path, body = null, isForm = false) {
+  const headers = {};
+  if (body && !isForm) headers['Content-Type'] = 'application/json';
+
+  const opts = { method, headers, credentials: 'include' };
+  if (body) opts.body = isForm ? body : JSON.stringify(body);
+
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, opts);
+  } catch {
+    throw new Error('Sem conexão com o servidor. Verifique sua internet ou tente novamente.');
+  }
+
+  // Rota de login nunca deve tentar refresh — 401 aqui = credenciais erradas
+  const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google');
+
+  if (res.status === 401 && !isAuthRoute) {
+    const refreshed = await tryRefresh();
+    if (refreshed) return request(method, path, body, isForm);
+    window.dispatchEvent(new CustomEvent('atlas:logout', { detail: 'expired' }));
+    throw new Error('Sessão expirada. Faça login novamente.');
+  }
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Erro desconhecido' }));
+    throw new Error(err.detail || 'Erro na requisição');
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+async function tryRefresh() {
+  try {
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+    if (!res.ok) return false;
+    return true;
+  } catch { return false; }
+}
+
+export const api = {
+  get: (path) => request('GET', path),
+  post: (path, body) => request('POST', path, body),
+  put: (path, body) => request('PUT', path, body),
+  del: (path) => request('DELETE', path),
+  upload: (path, formData) => request('POST', path, formData, true),
+
+  auth: {
+    login: (email, senha, lembrar) => request('POST', '/auth/login', { email, senha, lembrar }),
+    cadastro: (nome, email, senha, lembrar, perfil = 'aluno', codigo_responsavel = null) =>
+      request('POST', '/auth/cadastro', { nome, email, senha, lembrar, perfil, codigo_responsavel }),
+    googleStartUrl: () => `${API_BASE}/auth/google/start`,
+    logout: () => request('POST', '/auth/logout'),
+    me: () => request('GET', '/auth/me'),
+    consentimento: (v) => request('PUT', '/auth/consentimento', { consentimento: v }),
+    vincularResponsavel: (codigo) => request('POST', '/auth/responsavel/vincular', { codigo }),
+    vincularAlunoEscola: (codigo_escolar) => request('POST', '/auth/aluno/vincular-escola', { codigo_escolar }),
+    vincularEscola: (codigo_escolar) => request('POST', '/auth/aluno/vincular-escola', { codigo_escolar }),
+    escolaCodigo: () => request('GET', '/auth/escola/codigo'),
+  },
+  notas: {
+    list: (params = {}) => request('GET', '/notas/?' + new URLSearchParams(params)),
+    create: (body) => request('POST', '/notas/', body),
+    update: (id, body) => request('PUT', `/notas/${id}`, body),
+    boletim: (alunoId, ano) => request('GET', `/notas/boletim/${alunoId}?ano_letivo=${ano}`),
+  },
+  frequencia: {
+    list: (params = {}) => request('GET', '/frequencia/?' + new URLSearchParams(params)),
+    batch: (body) => request('POST', '/frequencia/batch', body),
+    percentual: (alunoId) => request('GET', `/frequencia/percentual/${alunoId}`),
+    justificativas: (params = {}) => request('GET', '/frequencia/justificativas?' + new URLSearchParams(params)),
+    criarJustificativa: (body) => request('POST', '/frequencia/justificativas', body),
+    avaliarJustificativa: (id, status, obs) => request('PUT', `/frequencia/justificativas/${id}?status=${status}&obs=${obs || ''}`),
+  },
+  comunicados: {
+    list: (params = {}) => request('GET', '/comunicados/?' + new URLSearchParams(params)),
+    create: (body) => request('POST', '/comunicados/', body),
+    delete: (id) => request('DELETE', `/comunicados/${id}`),
+    notificacoes: () => request('GET', '/comunicados/notificacoes'),
+    marcarLida: (id) => request('PUT', `/comunicados/notificacoes/${id}/lida`),
+  },
+  chat: {
+    historico: (turmaId) => request('GET', `/chat/historico/${turmaId}`),
+  },
+  biblioteca: {
+    livros: (params = {}) => request('GET', '/biblioteca/livros?' + new URLSearchParams(params)),
+    criarLivro: (body) => request('POST', '/biblioteca/livros', body),
+    emprestimos: (params = {}) => request('GET', '/biblioteca/emprestimos?' + new URLSearchParams(params)),
+    emprestar: (body) => request('POST', '/biblioteca/emprestimos', body),
+    devolver: (id, data) => request('PUT', `/biblioteca/emprestimos/${id}/devolver?data_real=${data}`),
+  },
+  calendario: {
+    list: (params = {}) => request('GET', '/calendario/?' + new URLSearchParams(params)),
+    create: (body) => request('POST', '/calendario/', body),
+    delete: (id) => request('DELETE', `/calendario/${id}`),
+    syncSeed: () => request('POST', '/calendario/sync-seed'),
+  },
+  cronograma: {
+    list: (params = {}) => request('GET', '/cronograma/?' + new URLSearchParams(params)),
+    save: (body) => request('PUT', '/cronograma/', body),
+  },
+  laboratorios: {
+    list: () => request('GET', '/laboratorios/'),
+    reservas: (params = {}) => request('GET', '/laboratorios/reservas?' + new URLSearchParams(params)),
+    reservar: (body) => request('POST', '/laboratorios/reservas', body),
+    cancelar: (id) => request('DELETE', `/laboratorios/reservas/${id}`),
+  },
+  ranking: {
+    get: (turmaId, mes) => request('GET', `/ranking/${turmaId}?mes=${mes || ''}`),
+    recalcular: (turmaId, mes) => request('POST', `/ranking/recalcular/${turmaId}?mes=${mes}`),
+  },
+  admin: {
+    metricas: () => request('GET', '/admin/metricas'),
+    alunos: () => request('GET', '/admin/alunos'),
+    criarAluno: (body) => request('POST', '/admin/alunos', body),
+    deletarAluno: (id) => request('DELETE', `/admin/alunos/${id}`),
+    professores: () => request('GET', '/admin/professores'),
+    criarProfessor: (body) => request('POST', '/admin/professores', body),
+    profissionais: () => request('GET', '/admin/profissionais'),
+    criarProfissional: (body) => request('POST', '/admin/profissionais', body),
+    turmas: () => request('GET', '/admin/turmas'),
+    criarTurma: (body) => request('POST', '/admin/turmas', body),
+    deletarTurma: (id) => request('DELETE', `/admin/turmas/${id}`),
+    disciplinas: (turmaId) => request('GET', `/admin/disciplinas?turma_id=${turmaId || ''}`),
+    criarDisciplina: (body) => request('POST', '/admin/disciplinas', body),
+    auditoria: () => request('GET', '/admin/auditoria'),
+    usuarios: () => request('GET', '/admin/usuarios'),
+    responsaveisVinculados: () => request('GET', '/admin/responsaveis-vinculados'),
+  },
+  superadmin: {
+    dashboard:      ()           => request('GET',  '/superadmin/dashboard'),
+    escolas:        ()           => request('GET',  '/superadmin/escolas'),
+    criarEscola:    (body)       => request('POST', '/superadmin/escolas', body),
+    atualizarEscola:(id, body)   => request('PUT',  `/superadmin/escolas/${id}`, body),
+    toggleEscola:   (id)         => request('PUT',  `/superadmin/escolas/${id}/toggle`),
+    escola:         (id)         => request('GET',  `/superadmin/escolas/${id}`),
+    usuarios:       (p = {})     => request('GET',  '/superadmin/usuarios?' + new URLSearchParams(p)),
+    criarUsuario:   (body)       => request('POST', '/superadmin/usuarios', body),
+    toggleUsuario:  (id)         => request('PUT',  `/superadmin/usuarios/${id}/toggle`),
+    resetSenha:     (id, senha)  => request('PUT',  `/superadmin/usuarios/${id}/senha`, { senha }),
+    atribuirEscola: (uid, eid)   => request('PUT',  `/superadmin/usuarios/${uid}/escola`, { escola_id: eid }),
+    auditoria:      (p = {})     => request('GET',  '/superadmin/auditoria?' + new URLSearchParams(p)),
+    sistema:        ()           => request('GET',  '/superadmin/sistema'),
+    resetTestData:  ()           => request('POST', '/superadmin/sistema/reset-test-data'),
+  },
+  coordenador: {
+    turmas:            ()           => request('GET',  '/coordenador/turmas'),
+    criarTurma:        (body)       => request('POST', '/coordenador/turmas', body),
+    deletarTurma:      (id)         => request('DELETE', `/coordenador/turmas/${id}`),
+    alunos:            ()           => request('GET',  '/coordenador/alunos'),
+    designarAluno:     (alunoId, turmaId) => request('PUT', `/coordenador/alunos/${alunoId}/turma`, { turma_id: turmaId }),
+    professores:       ()           => request('GET',  '/coordenador/professores'),
+    disciplinas:       (turmaId)    => request('GET',  `/coordenador/disciplinas?turma_id=${turmaId || ''}`),
+    criarDisciplina:   (body)       => request('POST', '/coordenador/disciplinas', body),
+    atribuirProfessor: (discId, professorId) => request('PUT', `/coordenador/disciplinas/${discId}/professor`, { professor_id: professorId }),
+    removerDisciplina: (id)         => request('DELETE', `/coordenador/disciplinas/${id}`),
+  },
+  atlasAi: {
+    chat: (mensagem, historico) => request('POST', '/atlas-ai/chat', { mensagem, historico }),
+  },
+  conquistas: {
+    list: (alunoId) => request('GET', `/conquistas/${alunoId ? '?aluno_id=' + alunoId : ''}`),
+    verificar: (alunoId) => request('POST', `/conquistas/verificar/${alunoId}`),
+    catalogo: () => request('GET', '/conquistas/catalogo'),
+  },
+  mural: {
+    list: (turmaId) => request('GET', `/mural/${turmaId ? '?turma_id=' + turmaId : ''}`),
+    create: (fd) => request('POST', '/mural/', fd, true),
+    fixar: (id) => request('PUT', `/mural/${id}/fixar`),
+    delete: (id) => request('DELETE', `/mural/${id}`),
+  },
+  reunioes: {
+    slots: (params) => request('GET', '/reunioes/slots?' + new URLSearchParams(params || {})),
+    criarSlot: (data, horario) => request('POST', `/reunioes/slots?data=${data}&horario=${horario}`),
+    deletarSlot: (id) => request('DELETE', `/reunioes/slots/${id}`),
+    agendar: (slotId, motivo) => request('POST', `/reunioes/agendar/${slotId}?motivo=${encodeURIComponent(motivo || '')}`),
+    cancelar: (agId) => request('PUT', `/reunioes/agendamentos/${agId}/cancelar`),
+    meusAgendamentos: () => request('GET', '/reunioes/meus-agendamentos'),
+  },
+  documentos: {
+    list: () => request('GET', '/documentos/'),
+    solicitar: (tipo) => request('POST', `/documentos/solicitar?tipo=${tipo}`),
+    assinar: (id) => request('POST', `/documentos/${id}/assinar`),
+  },
+  analytics: {
+    risco: (turmaId) => request('GET', `/analytics/risco-reprovacao${turmaId ? '?turma_id=' + turmaId : ''}`),
+    desempenho: (turmaId) => request('GET', `/analytics/desempenho-turma/${turmaId}`),
+  },
+  saude: {
+    chamadosPsicologo: () => request('GET', '/saude/psicologo'),
+    criarChamadoPsicologo: (mensagem) => request('POST', '/saude/psicologo', { mensagem }),
+  },
+};
+
+export function resolveApiAssetUrl(path) {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path)) return path;
+  if (path.startsWith('/')) return `${API_ORIGIN}${path}`;
+  return `${API_ORIGIN}/${path}`;
+}

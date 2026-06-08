@@ -1,0 +1,409 @@
+from pydantic import BaseModel, EmailStr
+from typing import Optional, List
+from datetime import datetime
+from models.models import PerfilEnum
+
+
+# ── Auth ──────────────────────────────────────────────────────────────────────
+class LoginRequest(BaseModel):
+    email: str
+    senha: str
+    lembrar: bool = False
+
+
+class CadastroRequest(BaseModel):
+    nome: str
+    email: str
+    senha: str
+    lembrar: bool = False
+    perfil: str = "aluno"
+    codigo_responsavel: Optional[str] = None
+
+
+class TokenResponse(BaseModel):
+    access_token: Optional[str] = None
+    refresh_token: Optional[str] = None
+    token_type: str = "bearer"
+    perfil: str
+    nome: str
+    usuario_id: int
+    escola_id: Optional[int] = None
+    escola_nome: Optional[str] = None
+    pacotes: List[str] = []
+    pacote_redes_sociais_links: Optional[dict] = None
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+# ── Usuario ───────────────────────────────────────────────────────────────────
+class UsuarioBase(BaseModel):
+    nome: str
+    email: str
+    perfil: PerfilEnum
+    telefone: Optional[str] = None
+
+
+class UsuarioCreate(UsuarioBase):
+    senha: str
+
+
+class UsuarioOut(UsuarioBase):
+    id: int
+    ativo: bool
+    foto_url: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class UsuarioUpdate(BaseModel):
+    nome: Optional[str] = None
+    telefone: Optional[str] = None
+    foto_url: Optional[str] = None
+    ativo: Optional[bool] = None
+
+
+# ── Turma ─────────────────────────────────────────────────────────────────────
+class TurmaBase(BaseModel):
+    nome: str
+    serie: str
+    turno: str
+    ano_letivo: int
+    sala: Optional[str] = None
+
+
+class TurmaCreate(TurmaBase):
+    pass
+
+
+class TurmaOut(TurmaBase):
+    id: int
+    escola_id: Optional[int] = None
+    ativo: bool
+
+    class Config:
+        from_attributes = True
+
+
+# ── Disciplina ────────────────────────────────────────────────────────────────
+class DisciplinaBase(BaseModel):
+    nome: str
+    turma_id: int
+    professor_id: Optional[int] = None
+    carga_horaria: Optional[int] = None
+
+
+class DisciplinaCreate(DisciplinaBase):
+    pass
+
+
+class DisciplinaOut(DisciplinaBase):
+    id: int
+    ativo: bool
+
+    class Config:
+        from_attributes = True
+
+
+# ── Aluno ─────────────────────────────────────────────────────────────────────
+class AlunoCreate(BaseModel):
+    nome: str
+    email: str
+    senha: str
+    matricula: str
+    turma_id: Optional[int] = None
+    data_nascimento: Optional[str] = None
+    cpf: Optional[str] = None
+    endereco: Optional[str] = None
+    telefone: Optional[str] = None
+
+
+class AlunoOut(BaseModel):
+    id: int
+    matricula: str
+    codigo_responsavel: Optional[str] = None
+    turma_id: Optional[int]
+    usuario: UsuarioOut
+
+    class Config:
+        from_attributes = True
+
+
+# ── Professor ─────────────────────────────────────────────────────────────────
+class ProfessorCreate(BaseModel):
+    nome: str
+    email: str
+    senha: str
+    registro: str
+    formacao: Optional[str] = None
+    telefone: Optional[str] = None
+
+
+class ProfessorOut(BaseModel):
+    id: int
+    registro: str
+    formacao: Optional[str]
+    usuario: UsuarioOut
+
+    class Config:
+        from_attributes = True
+
+
+# ── Nota ──────────────────────────────────────────────────────────────────────
+class NotaBase(BaseModel):
+    aluno_id: int
+    disciplina_id: int
+    bimestre: int
+    nota_1: Optional[float] = None
+    nota_2: Optional[float] = None
+    nota_recuperacao: Optional[float] = None
+    observacao: Optional[str] = None
+    ano_letivo: int
+
+
+class NotaCreate(NotaBase):
+    pass
+
+
+class NotaUpdate(BaseModel):
+    nota_1: Optional[float] = None
+    nota_2: Optional[float] = None
+    nota_recuperacao: Optional[float] = None
+    observacao: Optional[str] = None
+
+
+class NotaOut(NotaBase):
+    id: int
+    media: Optional[float]
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+# ── Frequência ────────────────────────────────────────────────────────────────
+class FrequenciaCreate(BaseModel):
+    aluno_id: int
+    disciplina_id: int
+    data: str
+    presente: bool = True
+    observacao: Optional[str] = None
+
+
+class FrequenciaOut(FrequenciaCreate):
+    id: int
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+class FrequenciaBatch(BaseModel):
+    disciplina_id: int
+    data: str
+    registros: List[dict]
+
+
+# ── Comunicado ────────────────────────────────────────────────────────────────
+class ComunicadoCreate(BaseModel):
+    titulo: str
+    conteudo: str
+    segmento: str = "geral"
+    turma_id: Optional[int] = None
+    fixado: bool = False
+
+
+class ComunicadoOut(ComunicadoCreate):
+    id: int
+    autor_id: int
+    arquivo_url: Optional[str]
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+# ── Chat ──────────────────────────────────────────────────────────────────────
+class MensagemOut(BaseModel):
+    id: int
+    turma_id: int
+    usuario_id: int
+    conteudo: str
+    tipo: str
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+# ── Livro ─────────────────────────────────────────────────────────────────────
+class LivroCreate(BaseModel):
+    titulo: str
+    autor: str
+    isbn: Optional[str] = None
+    categoria: Optional[str] = None
+    editora: Optional[str] = None
+    ano_publicacao: Optional[int] = None
+    quantidade_total: int = 1
+
+
+class LivroOut(LivroCreate):
+    id: int
+    quantidade_disponivel: int
+    capa_url: Optional[str]
+
+    class Config:
+        from_attributes = True
+
+
+class EmprestimoCreate(BaseModel):
+    livro_id: int
+    aluno_id: Optional[int] = None
+    data_emprestimo: str
+    data_devolucao_prevista: str
+
+
+class EmprestimoOut(EmprestimoCreate):
+    id: int
+    status: str
+    data_devolucao_real: Optional[str]
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+# ── Evento ────────────────────────────────────────────────────────────────────
+class EventoCreate(BaseModel):
+    titulo: str
+    descricao: Optional[str] = None
+    tipo: str
+    cor: Optional[str] = "#3D5F97"
+    data_inicio: str
+    data_fim: Optional[str] = None
+    turma_id: Optional[int] = None
+    disciplina_id: Optional[int] = None
+
+
+class EventoOut(EventoCreate):
+    id: int
+    criado_por: int
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+# ── Laboratório ───────────────────────────────────────────────────────────────
+class LaboratorioCreate(BaseModel):
+    nome: str
+    tipo: str
+    capacidade: Optional[int] = None
+    descricao: Optional[str] = None
+
+
+class LaboratorioOut(LaboratorioCreate):
+    id: int
+    ativo: bool
+
+    class Config:
+        from_attributes = True
+
+
+class ReservaCreate(BaseModel):
+    laboratorio_id: int
+    data: str
+    horario_inicio: str
+    horario_fim: str
+    turma_id: Optional[int] = None
+    objetivo: Optional[str] = None
+
+
+class ReservaOut(ReservaCreate):
+    id: int
+    professor_id: int
+    status: str
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+# ── Notificação ───────────────────────────────────────────────────────────────
+class NotificacaoOut(BaseModel):
+    id: int
+    titulo: str
+    mensagem: str
+    tipo: Optional[str]
+    lida: bool
+    link: Optional[str]
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+# ── Justificativa ─────────────────────────────────────────────────────────────
+class JustificativaCreate(BaseModel):
+    aluno_id: Optional[int] = None
+    frequencia_id: Optional[int] = None
+    descricao: str
+
+
+class JustificativaOut(JustificativaCreate):
+    id: int
+    aluno_id: int
+    criado_por: Optional[int] = None
+    arquivo_url: Optional[str]
+    status: str
+    coordenador_obs: Optional[str]
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+class CronogramaAulaItem(BaseModel):
+    dia_semana: int
+    aula: int
+    horario: Optional[str] = None
+    disciplina: Optional[str] = None
+    professor_id: Optional[int] = None
+
+
+class CronogramaSave(BaseModel):
+    ano_letivo: int
+    turma_id: Optional[int] = None
+    aulas: List[CronogramaAulaItem]
+
+
+class CronogramaAulaOut(CronogramaAulaItem):
+    id: int
+    turma_id: Optional[int] = None
+    ano_letivo: int
+    criado_por: int
+    created_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+# ── Ranking ───────────────────────────────────────────────────────────────────
+class RankingOut(BaseModel):
+    posicao: int
+    aluno_id: int
+    nome_aluno: str
+    media_geral: Optional[float]
+    frequencia_percentual: Optional[float]
+    mes_referencia: str
+
+    class Config:
+        from_attributes = True
+
+
+# ── LGPD ─────────────────────────────────────────────────────────────────────
+class ConsentimentoUpdate(BaseModel):
+    consentimento: bool

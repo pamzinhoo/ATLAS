@@ -1,0 +1,669 @@
+import random
+import re
+import random
+from datetime import datetime, timedelta
+from typing import Optional
+from urllib.parse import urlparse
+
+_ESCOLA_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+
+def gerar_codigo_escolar() -> str:
+    b1 = "".join(random.choice(_ESCOLA_CODE_CHARS) for _ in range(4))
+    b2 = "".join(random.choice(_ESCOLA_CODE_CHARS) for _ in range(4))
+    return f"ES-{b1}-{b2}"
+
+
+def codigo_escolar_valido(codigo: str) -> bool:
+    return bool(codigo and re.match(r'^ES-[A-Z0-9]{4}-[A-Z0-9]{4}$', codigo))
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from database import DATABASE_URL, get_db
+from models.models import (
+    Auditoria,
+    ChatMensagem,
+    Coordenador,
+    Emprestimo,
+    Escola,
+    Frequencia,
+    Laboratorio,
+    Livro,
+    Nota,
+    Notificacao,
+    PerfilEnum,
+    Professor,
+    Turma,
+    Usuario,
+    Aluno,
+    CronogramaAula,
+    Responsavel,
+)
+from utils.security import hash_password, require_perfil, validate_email_domain
+
+router = APIRouter(tags=["Superadmin"])
+admin_only = require_perfil("admin")
+
+VISIBLE_USER_PERFIS = [
+    PerfilEnum.diretor,
+    PerfilEnum.coordenador,
+    PerfilEnum.professor,
+    PerfilEnum.aluno,
+    PerfilEnum.responsavel,
+]
+AUDIT_VISIBLE_PERFIS = [PerfilEnum.diretor, PerfilEnum.coordenador]
+PACOTE_REDES_SOCIAIS = "redes_sociais"
+PACOTES_VALIDOS = {PACOTE_REDES_SOCIAIS}
+SOCIAL_KEYS = ("instagram", "facebook", "tiktok", "whatsapp")
+SCHOOL_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+
+def _digits(value: str | None) -> str:
+    return re.sub(r"\D", "", value or "")
+
+
+def _format_cnpj(digits: str) -> str:
+    return f"{digits[:2]}.{digits[2:5]}.{digits[5:8]}/{digits[8:12]}-{digits[12:]}"
+
+
+def _is_valid_cnpj(value: str | None) -> bool:
+    digits = _digits(value)
+    if len(digits) != 14 or digits == digits[0] * 14:
+        return False
+
+    def calc_digit(base: str, weights: list[int]) -> str:
+        total = sum(int(n) * w for n, w in zip(base, weights))
+        rest = total % 11
+        return "0" if rest < 2 else str(11 - rest)
+
+    d1 = calc_digit(digits[:12], [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    d2 = calc_digit(digits[:12] + d1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    return digits[-2:] == d1 + d2
+
+
+def _normalize_social_links(raw_links) -> dict:
+    links = {}
+    source = raw_links if isinstance(raw_links, dict) else {}
+    for key in SOCIAL_KEYS:
+        value = str(source.get(key) or "").strip()
+        if not value:
+            links[key] = None
+            continue
+        parsed = urlparse(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise HTTPException(400, f"Link de {key} invalido. Use URL completa com http ou https.")
+        links[key] = value
+    return links
+
+
+def _normalize_pacotes(raw_pacotes) -> list[str]:
+    if raw_pacotes is None:
+        return []
+    if not isinstance(raw_pacotes, list):
+        raise HTTPException(400, "Pacotes invalidos")
+    pacotes = []
+    for item in raw_pacotes:
+        pacote = str(item or "").strip().lower()
+        if not pacote:
+            continue
+        if pacote not in PACOTES_VALIDOS:
+            raise HTTPException(400, f"Pacote invalido: {pacote}")
+        if pacote not in pacotes:
+            pacotes.append(pacote)
+    return pacotes
+
+
+def gerar_codigo_escolar() -> str:
+    bloco1 = "".join(random.choice(SCHOOL_CODE_CHARS) for _ in range(4))
+    bloco2 = "".join(random.choice(SCHOOL_CODE_CHARS) for _ in range(4))
+    return f"ES-{bloco1}-{bloco2}"
+
+
+def codigo_escolar_valido(codigo: str | None) -> bool:
+    return bool(re.fullmatch(r"ES-[A-Z0-9]{4}-[A-Z0-9]{4}", (codigo or "").strip().upper()))
+
+
+def gerar_codigo_escolar_unico(db: Session) -> str:
+    for _ in range(30):
+        codigo = gerar_codigo_escolar()
+        if not db.query(Escola).filter(Escola.codigo == codigo).first():
+            return codigo
+    raise HTTPException(500, "Nao foi possivel gerar codigo escolar")
+
+
+def _clean_escola_payload(body: dict, partial: bool = False) -> dict:
+    payload = {}
+
+    if not partial or "nome" in body:
+        nome = (body.get("nome") or "").strip()
+        if not nome:
+            raise HTTPException(400, "Nome da escola e obrigatorio")
+        payload["nome"] = nome
+
+    if "cnpj" in body:
+        raw_cnpj = (body.get("cnpj") or "").strip()
+        if raw_cnpj:
+            if len(raw_cnpj) > 18:
+                raise HTTPException(400, "CNPJ deve ter no maximo 18 caracteres")
+            if not _is_valid_cnpj(raw_cnpj):
+                raise HTTPException(400, "CNPJ invalido")
+            payload["cnpj"] = _format_cnpj(_digits(raw_cnpj))
+        else:
+            payload["cnpj"] = None
+
+    if "telefone" in body:
+        raw_tel = (body.get("telefone") or "").strip()
+        digits = _digits(raw_tel)
+        if raw_tel:
+            if len(raw_tel) > 20:
+                raise HTTPException(400, "Telefone deve ter no maximo 20 caracteres")
+            if len(digits) not in (10, 11):
+                raise HTTPException(400, "Telefone deve ter DDD e 10 ou 11 digitos")
+        payload["telefone"] = raw_tel or None
+
+    if "email_contato" in body:
+        email = (body.get("email_contato") or "").strip().lower()
+        if email and not validate_email_domain(email):
+            raise HTTPException(400, "E-mail de contato deve terminar com @escola.pr.gov.br")
+        payload["email_contato"] = email or None
+
+    for field in ["cidade", "endereco", "plano"]:
+        if field in body:
+            payload[field] = (body.get(field) or "").strip() or None
+
+    if "estado" in body:
+        estado = (body.get("estado") or "").strip().upper()
+        if estado and len(estado) != 2:
+            raise HTTPException(400, "UF deve ter 2 caracteres")
+        payload["estado"] = estado or None
+
+    if "max_alunos" in body:
+        try:
+            max_alunos = int(body.get("max_alunos") or 500)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Maximo de alunos invalido")
+        if max_alunos < 1:
+            raise HTTPException(400, "Maximo de alunos deve ser maior que zero")
+        payload["max_alunos"] = max_alunos
+
+    if "pacotes" in body:
+        payload["pacotes"] = _normalize_pacotes(body.get("pacotes"))
+
+    if "pacote_redes_sociais_links" in body:
+        payload["pacote_redes_sociais_links"] = _normalize_social_links(body.get("pacote_redes_sociais_links"))
+
+    pacotes = payload.get("pacotes")
+    links = payload.get("pacote_redes_sociais_links")
+    if pacotes is not None:
+        if PACOTE_REDES_SOCIAIS not in pacotes:
+            payload["pacote_redes_sociais_links"] = None
+        elif links is None and not partial:
+            payload["pacote_redes_sociais_links"] = _normalize_social_links({})
+
+    return payload
+
+
+def _log(db: Session, user: Usuario, acao: str, tabela: str, registro_id: int | None = None, dados_novos: dict | None = None):
+    db.add(Auditoria(
+        usuario_id=user.id,
+        acao=acao,
+        tabela_afetada=tabela,
+        registro_id=registro_id,
+        dados_novos=dados_novos,
+    ))
+
+
+def _school_director(db: Session, escola_id: int):
+    diretor = (
+        db.query(Usuario)
+        .filter(Usuario.escola_id == escola_id, Usuario.perfil == PerfilEnum.diretor)
+        .order_by(Usuario.nome)
+        .first()
+    )
+    if diretor:
+        return diretor
+    return (
+        db.query(Usuario)
+        .filter(Usuario.escola_id == escola_id, Usuario.perfil == PerfilEnum.coordenador)
+        .order_by(Usuario.nome)
+        .first()
+    )
+
+
+def _last_access(db: Session, user_id: int | None, action: str):
+    if not user_id:
+        return None
+    row = (
+        db.query(Auditoria)
+        .filter(Auditoria.usuario_id == user_id, Auditoria.acao == action)
+        .order_by(Auditoria.created_at.desc())
+        .first()
+    )
+    return row.created_at if row else None
+
+
+@router.get("/dashboard")
+def get_dashboard(db: Session = Depends(get_db), _=Depends(admin_only)):
+    ontem = datetime.utcnow() - timedelta(days=1)
+    escolas = db.query(Escola).order_by(Escola.nome).limit(50).all()
+    escola_cards = []
+    for escola in escolas:
+        diretor = _school_director(db, escola.id)
+        escola_cards.append({
+            "id": escola.id,
+            "nome": escola.nome,
+            "ativo": escola.ativo,
+            "diretor_nome": diretor.nome if diretor else None,
+            "diretor_email": diretor.email if diretor else None,
+            "ultimo_login": _last_access(db, diretor.id if diretor else None, "login"),
+            "ultimo_logout": _last_access(db, diretor.id if diretor else None, "logout"),
+        })
+
+    return {
+        "total_escolas": db.query(Escola).count(),
+        "escolas_ativas": db.query(Escola).filter(Escola.ativo == True).count(),
+        "acoes_hoje": db.query(Auditoria).filter(Auditoria.created_at >= ontem).count(),
+        "escolas": escola_cards,
+    }
+
+
+@router.get("/escolas")
+def list_escolas(db: Session = Depends(get_db), _=Depends(admin_only)):
+    escolas = db.query(Escola).order_by(Escola.nome).all()
+    result = []
+    for e in escolas:
+        total_u = db.query(Usuario).filter(Usuario.escola_id == e.id, Usuario.perfil.in_(VISIBLE_USER_PERFIS)).count()
+        total_a = (
+            db.query(Aluno)
+            .join(Usuario, Aluno.usuario_id == Usuario.id)
+            .filter(Usuario.escola_id == e.id)
+            .count()
+        )
+        diretor = _school_director(db, e.id)
+        result.append({
+            "id": e.id,
+            "nome": e.nome,
+            "cnpj": e.cnpj,
+            "cidade": e.cidade,
+            "estado": e.estado,
+            "plano": e.plano,
+            "pacotes": list(e.pacotes or []),
+            "pacote_redes_sociais_links": e.pacote_redes_sociais_links,
+            "max_alunos": e.max_alunos,
+            "ativo": e.ativo,
+            "email_contato": e.email_contato,
+            "telefone": e.telefone,
+            "created_at": e.created_at,
+            "total_usuarios": total_u,
+            "total_alunos": total_a,
+            "diretor_nome": diretor.nome if diretor else None,
+            "diretor_email": diretor.email if diretor else None,
+        })
+    return result
+
+
+@router.post("/escolas")
+def create_escola(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    payload = _clean_escola_payload(body)
+    if payload.get("cnpj") and db.query(Escola).filter(Escola.cnpj == payload["cnpj"]).first():
+        raise HTTPException(400, "CNPJ ja cadastrado")
+
+    # Auto-gera código único no formato ES-XXXX-XXXX
+    for _ in range(30):
+        codigo = gerar_codigo_escolar()
+        if not db.query(Escola).filter(Escola.codigo == codigo).first():
+            payload["codigo"] = codigo
+            break
+    else:
+        raise HTTPException(500, "Nao foi possivel gerar codigo unico para a escola.")
+
+    escola = Escola(**payload)
+    db.add(escola)
+    db.flush()
+    _log(db, current_user, "create", "escolas", escola.id, {
+        "nome": escola.nome,
+        "codigo": escola.codigo,
+        "pacotes": escola.pacotes or [],
+    })
+    db.commit()
+    db.refresh(escola)
+    return {"id": escola.id, "nome": escola.nome}
+
+
+@router.put("/escolas/{escola_id}")
+def update_escola(escola_id: int, body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    escola = db.query(Escola).filter(Escola.id == escola_id).first()
+    if not escola:
+        raise HTTPException(404, "Escola nao encontrada")
+    payload = _clean_escola_payload(body, partial=True)
+    if "cnpj" in payload and payload["cnpj"]:
+        exists = db.query(Escola).filter(Escola.cnpj == payload["cnpj"], Escola.id != escola_id).first()
+        if exists:
+            raise HTTPException(400, "CNPJ ja cadastrado")
+    for field, value in payload.items():
+        setattr(escola, field, value)
+    _log(db, current_user, "update", "escolas", escola.id, payload)
+    db.commit()
+    return {"message": "Escola atualizada"}
+
+
+@router.put("/escolas/{escola_id}/toggle")
+def toggle_escola(escola_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    escola = db.query(Escola).filter(Escola.id == escola_id).first()
+    if not escola:
+        raise HTTPException(404, "Escola nao encontrada")
+    escola.ativo = not escola.ativo
+    _log(db, current_user, "update", "escolas", escola.id, {"ativo": escola.ativo})
+    db.commit()
+    return {"ativo": escola.ativo, "nome": escola.nome}
+
+
+@router.get("/escolas/{escola_id}")
+def get_escola_detail(escola_id: int, db: Session = Depends(get_db), _=Depends(admin_only)):
+    escola = db.query(Escola).filter(Escola.id == escola_id).first()
+    if not escola:
+        raise HTTPException(404, "Escola nao encontrada")
+
+    usuarios = (
+        db.query(Usuario)
+        .filter(Usuario.escola_id == escola_id, Usuario.perfil.in_(VISIBLE_USER_PERFIS))
+        .order_by(Usuario.nome)
+        .all()
+    )
+    total_alunos = (
+        db.query(Aluno).join(Usuario, Aluno.usuario_id == Usuario.id)
+        .filter(Usuario.escola_id == escola_id).count()
+    )
+    total_profs = (
+        db.query(Professor).join(Usuario, Professor.usuario_id == Usuario.id)
+        .filter(Usuario.escola_id == escola_id).count()
+    )
+    diretor = _school_director(db, escola_id)
+
+    return {
+        "id": escola.id,
+        "nome": escola.nome,
+        "cnpj": escola.cnpj,
+        "cidade": escola.cidade,
+        "estado": escola.estado,
+        "endereco": escola.endereco,
+        "telefone": escola.telefone,
+        "email_contato": escola.email_contato,
+        "plano": escola.plano,
+        "pacotes": list(escola.pacotes or []),
+        "pacote_redes_sociais_links": escola.pacote_redes_sociais_links,
+        "max_alunos": escola.max_alunos,
+        "ativo": escola.ativo,
+        "created_at": escola.created_at,
+        "diretor_nome": diretor.nome if diretor else None,
+        "diretor_email": diretor.email if diretor else None,
+        "metricas": {
+            "total_usuarios": len(usuarios),
+            "total_alunos": total_alunos,
+            "total_professores": total_profs,
+        },
+        "usuarios": [
+            {
+                "id": u.id,
+                "nome": u.nome,
+                "email": u.email,
+                "perfil": u.perfil.value,
+                "ativo": u.ativo,
+                "created_at": u.created_at,
+            }
+            for u in usuarios
+        ],
+    }
+
+
+@router.get("/usuarios")
+def list_usuarios(
+    escola_id: Optional[int] = None,
+    perfil: Optional[str] = None,
+    q: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _=Depends(admin_only),
+):
+    query = db.query(Usuario).filter(Usuario.perfil.in_(VISIBLE_USER_PERFIS))
+    if escola_id:
+        query = query.filter(Usuario.escola_id == escola_id)
+    if perfil:
+        if perfil == "admin":
+            return []
+        query = query.filter(Usuario.perfil == perfil)
+    if q:
+        term = q.strip()
+        lowered = term.lower()
+        if lowered.startswith("id:") and _digits(term):
+            query = query.filter(Usuario.id == int(_digits(term)))
+        elif lowered.startswith("escola:") and _digits(term):
+            query = query.filter(Usuario.escola_id == int(_digits(term)))
+        elif lowered.startswith("turma:") and _digits(term):
+            aluno_ids = [
+                row[0] for row in db.query(Aluno.usuario_id)
+                .filter(Aluno.turma_id == int(_digits(term)))
+                .all()
+            ]
+            query = query.filter(Usuario.id.in_(aluno_ids or [0]))
+        elif lowered.startswith("professor:") and _digits(term):
+            prof = db.query(Professor).filter(Professor.id == int(_digits(term))).first()
+            query = query.filter(Usuario.id == (prof.usuario_id if prof else 0))
+        elif term.isdigit():
+            numeric_id = int(term)
+            query = query.filter(
+                (Usuario.id == numeric_id) |
+                (Usuario.escola_id == numeric_id)
+            )
+        else:
+            like = f"%{term}%"
+            query = query.filter(Usuario.nome.ilike(like) | Usuario.email.ilike(like))
+
+    usuarios = query.order_by(Usuario.nome).limit(300).all()
+    return [
+        {
+            "id": u.id,
+            "nome": u.nome,
+            "email": u.email,
+            "perfil": u.perfil.value,
+            "ativo": u.ativo,
+            "escola_id": u.escola_id,
+            "created_at": u.created_at,
+        }
+        for u in usuarios
+    ]
+
+
+@router.post("/usuarios")
+def create_usuario(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    email = (body.get("email") or "").strip().lower()
+    nome = (body.get("nome") or "").strip()
+    senha = body.get("senha") or ""
+    perfil_val = body.get("perfil", "coordenador")
+
+    if perfil_val == "admin":
+        raise HTTPException(403, "Admin e um login de desenvolvimento e nao pode ser criado pelo painel")
+    if perfil_val not in {p.value for p in VISIBLE_USER_PERFIS}:
+        raise HTTPException(400, "Perfil invalido")
+    if not nome or not email or not senha:
+        raise HTTPException(400, "Nome, e-mail e senha sao obrigatorios")
+    if not validate_email_domain(email):
+        raise HTTPException(400, "E-mail deve terminar com @escola.pr.gov.br")
+    if len(senha) < 6:
+        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if db.query(Usuario).filter(Usuario.email == email).first():
+        raise HTTPException(400, "E-mail ja cadastrado")
+
+    escola_id = body.get("escola_id")
+    if escola_id and not db.query(Escola).filter(Escola.id == escola_id).first():
+        raise HTTPException(404, "Escola nao encontrada")
+
+    user = Usuario(
+        nome=nome,
+        email=email,
+        senha_hash=hash_password(senha),
+        perfil=perfil_val,
+        escola_id=escola_id,
+        telefone=body.get("telefone"),
+    )
+    db.add(user)
+    db.flush()
+
+    if perfil_val in ("coordenador", "diretor"):
+        prefix = "DIR" if perfil_val == "diretor" else "COORD"
+        registro = body.get("registro") or f"{prefix}{user.id:04d}"
+        db.add(Coordenador(usuario_id=user.id, registro=registro))
+    elif perfil_val == "professor":
+        registro = body.get("registro") or f"PROF{user.id:04d}"
+        db.add(Professor(usuario_id=user.id, registro=registro))
+    elif perfil_val == "aluno":
+        from routers.auth import _generate_unique_responsavel_code
+        matricula = body.get("matricula") or f"USR{user.id:06d}"
+        db.add(Aluno(
+            usuario_id=user.id,
+            matricula=matricula,
+            codigo_responsavel=_generate_unique_responsavel_code(db),
+            turma_id=body.get("turma_id"),
+        ))
+    elif perfil_val == "responsavel":
+        db.add(Responsavel(usuario_id=user.id))
+
+    _log(db, current_user, "create", "usuarios", user.id, {"email": user.email, "perfil": perfil_val})
+    db.commit()
+    db.refresh(user)
+    return {"id": user.id, "nome": user.nome, "email": user.email, "perfil": user.perfil.value, "escola_id": user.escola_id}
+
+
+@router.put("/usuarios/{user_id}/toggle")
+def toggle_usuario(user_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    user = db.query(Usuario).filter(Usuario.id == user_id).first()
+    if not user:
+        raise HTTPException(404, "Usuario nao encontrado")
+    if user.perfil == PerfilEnum.admin:
+        raise HTTPException(403, "Admin nao pode ser gerenciado por esta tela")
+    user.ativo = not user.ativo
+    _log(db, current_user, "update", "usuarios", user.id, {"ativo": user.ativo})
+    db.commit()
+    return {"ativo": user.ativo}
+
+
+@router.put("/usuarios/{user_id}/senha")
+def reset_senha(user_id: int, body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    user = db.query(Usuario).filter(Usuario.id == user_id).first()
+    if not user:
+        raise HTTPException(404, "Usuario nao encontrado")
+    if user.perfil == PerfilEnum.admin:
+        raise HTTPException(403, "Admin nao pode ser gerenciado por esta tela")
+    nova = body.get("senha", "")
+    if len(nova) < 6:
+        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    user.senha_hash = hash_password(nova)
+    _log(db, current_user, "update", "usuarios", user.id, {"senha": "reset"})
+    db.commit()
+    return {"message": "Senha redefinida com sucesso"}
+
+
+@router.put("/usuarios/{user_id}/escola")
+def atribuir_escola(user_id: int, body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    user = db.query(Usuario).filter(Usuario.id == user_id).first()
+    if not user:
+        raise HTTPException(404, "Usuario nao encontrado")
+    if user.perfil == PerfilEnum.admin:
+        raise HTTPException(403, "Admin nao pode ser vinculado a escola")
+    escola_id = body.get("escola_id")
+    if escola_id and not db.query(Escola).filter(Escola.id == escola_id).first():
+        raise HTTPException(404, "Escola nao encontrada")
+    user.escola_id = escola_id
+    _log(db, current_user, "update", "usuarios", user.id, {"escola_id": escola_id})
+    db.commit()
+    return {"message": "Escola atribuida"}
+
+
+@router.get("/auditoria")
+def get_auditoria_global(
+    escola_id: Optional[int] = None,
+    acao: Optional[str] = None,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    _=Depends(admin_only),
+):
+    query = (
+        db.query(Auditoria)
+        .join(Usuario, Auditoria.usuario_id == Usuario.id)
+        .filter(Usuario.perfil.in_(AUDIT_VISIBLE_PERFIS))
+        .order_by(Auditoria.created_at.desc())
+    )
+    if escola_id:
+        query = query.filter(Usuario.escola_id == escola_id)
+    if acao:
+        query = query.filter(Auditoria.acao == acao)
+
+    logs = query.limit(min(limit, 500)).all()
+    result = []
+    for log in logs:
+        user = log.usuario
+        result.append({
+            "id": log.id,
+            "usuario_id": log.usuario_id,
+            "usuario_nome": user.nome if user else None,
+            "usuario_perfil": user.perfil.value if user else None,
+            "escola_id": user.escola_id if user else None,
+            "escola_nome": user.escola.nome if user and user.escola else None,
+            "acao": log.acao,
+            "tabela_afetada": log.tabela_afetada,
+            "ip": log.ip,
+            "created_at": log.created_at,
+        })
+    return result
+
+
+@router.get("/sistema")
+def get_sistema(db: Session = Depends(get_db), _=Depends(admin_only)):
+    import platform
+
+    parsed_db_url = urlparse(DATABASE_URL)
+    db_engine = parsed_db_url.scheme.split("+", 1)[0] or "desconhecido"
+    db_name = parsed_db_url.path.lstrip("/") or "desconhecido"
+
+    return {
+        "versao": "2.0.0",
+        "python": platform.python_version(),
+        "plataforma": platform.system(),
+        "db_engine": db_engine,
+        "db_name": db_name,
+        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "resumo": {
+            "escolas_cadastradas": db.query(Escola).count(),
+            "escolas_ativas": db.query(Escola).filter(Escola.ativo == True).count(),
+            "diretores": db.query(Usuario).filter(Usuario.perfil == PerfilEnum.diretor, Usuario.escola_id.isnot(None)).count(),
+            "coordenadores": db.query(Coordenador).count(),
+            "alunos": db.query(Aluno).count(),
+            "professores": db.query(Professor).count(),
+            "usuarios_visiveis": db.query(Usuario).filter(Usuario.perfil.in_(VISIBLE_USER_PERFIS)).count(),
+        },
+        "tabelas": {
+            "escolas": db.query(Escola).count(),
+            "usuarios": db.query(Usuario).count(),
+            "alunos": db.query(Aluno).count(),
+            "professores": db.query(Professor).count(),
+            "coordenadores": db.query(Coordenador).count(),
+            "turmas": db.query(Turma).count(),
+            "notas": db.query(Nota).count(),
+            "frequencias": db.query(Frequencia).count(),
+            "chat_msgs": db.query(ChatMensagem).count(),
+            "livros": db.query(Livro).count(),
+            "emprestimos": db.query(Emprestimo).count(),
+            "laboratorios": db.query(Laboratorio).count(),
+            "cronograma_aulas": db.query(CronogramaAula).count(),
+            "notificacoes": db.query(Notificacao).count(),
+            "auditoria": db.query(Auditoria).count(),
+        },
+    }
+
+
+@router.post("/sistema/reset-test-data")
+def reset_test_data(_=Depends(admin_only)):
+    from seed import seed
+
+    seed(reset=True)
+    return {"message": "Banco limpo. Apenas logins de teste foram recriados."}

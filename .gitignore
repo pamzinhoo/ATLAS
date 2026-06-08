@@ -1,0 +1,93 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+venv/
+env/
+.venv/
+.env.local
+.env.production
+.env.*
+backend/venv/
+backend/__pycache__/
+.env
+backend/.env
+backend/.env.*
+!backend/.env.example
+backend/env
+backend/.deps_ok
+# Database
+database/atlas.db
+database/*.db
+backend/database/atlas.db
+backend/database/*.db
+backend/*.db
+*.sqlite
+*.sqlite3
+
+# Uploads
+backend/uploads/
+
+# Node / Capacitor
+node_modules/
+capacitor/android/
+capacitor/ios/
+capacitor/.gradle/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Python
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Build frontend
+.next/
+.nuxt/
+.vercel/
+
+# Sistema
+*.bak
+*.tmp
+
+# Banco
+*.sql.gz
+*.dump
+
+# Arquivos de deploy locais
+.env.development
+.env.test
+
+# Vercel
+.vercel/
+.vercelignore
+
+# Netlify
+.netlify/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

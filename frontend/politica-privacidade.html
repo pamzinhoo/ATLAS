@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1A3557">
+  <meta name="description" content="Politica de Privacidade do ATLAS - Ambiente Tecnologico de Logistica Academica e Servicos">
+  <title>Politica de Privacidade | ATLAS</title>
+  <link rel="icon" type="image/png" href="assets/img/icons/logo-atlas.png">
+  <link rel="stylesheet" href="assets/css/main.css">
+  <script src="https://unpkg.com/@phosphor-icons/web@2.1.1" defer></script>
+  <style>
+    html, body {
+      min-height: 100%;
+      overflow: auto;
+      background: #f4f7fb;
+    }
+
+    body {
+      color: var(--text);
+    }
+
+    .policy-shell {
+      min-height: 100vh;
+      background:
+        linear-gradient(90deg, #1a3557 0, #1a3557 34%, transparent 34%),
+        #f4f7fb;
+    }
+
+    .policy-header {
+      min-height: 210px;
+      padding: 38px clamp(18px, 5vw, 72px);
+      color: #fff;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .policy-brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .policy-brand img {
+      width: 62px;
+      height: 62px;
+      object-fit: contain;
+    }
+
+    .policy-brand strong {
+      display: block;
+      font-size: 34px;
+      line-height: 1;
+      letter-spacing: 6px;
+      color: #fff;
+    }
+
+    .policy-brand span {
+      display: block;
+      max-width: 320px;
+      margin-top: 8px;
+      color: rgba(255, 255, 255, .78);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .policy-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, .32);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: none;
+      background: rgba(255, 255, 255, .08);
+      transition: background .2s, border-color .2s, transform .2s;
+    }
+
+    .policy-back:hover {
+      background: rgba(255, 255, 255, .16);
+      border-color: rgba(255, 255, 255, .58);
+      transform: translateY(-1px);
+    }
+
+    .policy-main {
+      width: min(1120px, calc(100% - 32px));
+      margin: -92px auto 48px;
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    .policy-toc,
+    .policy-card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      box-shadow: 0 18px 48px rgba(26, 53, 87, .12);
+    }
+
+    .policy-toc {
+      position: sticky;
+      top: 18px;
+      padding: 18px;
+    }
+
+    .policy-toc h2 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      color: #1a3557;
+      text-transform: uppercase;
+      letter-spacing: .9px;
+    }
+
+    .policy-toc a {
+      display: flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 8px 0;
+      border-top: 1px solid #e2e8f0;
+      color: #334155;
+      font-size: 13px;
+      line-height: 1.35;
+      text-decoration: none;
+    }
+
+    .policy-toc a:hover {
+      color: #1a3557;
+      font-weight: 700;
+    }
+
+    .policy-card {
+      padding: clamp(24px, 4vw, 46px);
+    }
+
+    .policy-kicker {
+      margin: 0 0 10px;
+      color: #3d5f97;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 1.1px;
+      text-transform: uppercase;
+    }
+
+    .policy-card h1 {
+      margin: 0 0 14px;
+      color: #1a3557;
+      font-size: clamp(32px, 5vw, 52px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .policy-lead {
+      max-width: 820px;
+      margin: 0 0 24px;
+      color: #64748b;
+      font-size: 16px;
+      line-height: 1.75;
+    }
+
+    .policy-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 30px;
+    }
+
+    .policy-meta span {
+      background: #eef6ff;
+      color: #1a3557;
+      border: 1px solid #d6e9fb;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .policy-section {
+      padding-top: 24px;
+      margin-top: 24px;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .policy-section h2 {
+      margin: 0 0 12px;
+      color: #1a3557;
+      font-size: 20px;
+      line-height: 1.25;
+      letter-spacing: 0;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .policy-section p,
+    .policy-section li {
+      color: #334155;
+      font-size: 15px;
+      line-height: 1.78;
+    }
+
+    .policy-section p {
+      margin: 0 0 10px;
+    }
+
+    .policy-section ul {
+      margin: 0;
+      padding-left: 20px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .policy-note {
+      margin: 16px 0;
+      padding: 14px 16px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-left: 4px solid #3d5f97;
+      border-radius: 8px;
+      color: #334155;
+      line-height: 1.7;
+    }
+
+    .policy-contact {
+      margin-top: 18px;
+      padding: 18px;
+      border-radius: 8px;
+      background: #1a3557;
+      color: #fff;
+    }
+
+    .policy-contact p {
+      margin: 0 0 8px;
+      color: #fff;
+    }
+
+    .policy-contact p:last-child {
+      margin-bottom: 0;
+    }
+
+    .policy-contact a {
+      color: #fff;
+      font-weight: 800;
+    }
+
+    body.dark-mode {
+      background: #0f172a;
+    }
+
+    body.dark-mode .policy-shell {
+      background:
+        linear-gradient(90deg, #0b1220 0, #0b1220 34%, transparent 34%),
+        #0f172a;
+    }
+
+    body.dark-mode .policy-toc,
+    body.dark-mode .policy-card {
+      background: #1e293b;
+      border-color: #334155;
+    }
+
+    body.dark-mode .policy-card h1,
+    body.dark-mode .policy-section h2,
+    body.dark-mode .policy-toc h2 {
+      color: #93c5fd;
+    }
+
+    body.dark-mode .policy-section,
+    body.dark-mode .policy-toc a {
+      border-color: #334155;
+    }
+
+    body.dark-mode .policy-section p,
+    body.dark-mode .policy-section li,
+    body.dark-mode .policy-toc a {
+      color: #cbd5e1;
+    }
+
+    body.dark-mode .policy-note,
+    body.dark-mode .policy-meta span {
+      background: #0f172a;
+      border-color: #334155;
+      color: #cbd5e1;
+    }
+
+    @media (max-width: 860px) {
+      .policy-shell {
+        background: #f4f7fb;
+      }
+
+      .policy-header {
+        background: #1a3557;
+        min-height: auto;
+        padding: 26px 18px 86px;
+        flex-direction: column;
+      }
+
+      .policy-main {
+        margin-top: -56px;
+        grid-template-columns: 1fr;
+      }
+
+      .policy-toc {
+        position: static;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="policy-shell">
+    <header class="policy-header">
+      <div class="policy-brand">
+        <img src="assets/img/icons/logo-atlas.png" alt="ATLAS" onerror="this.style.display='none'">
+        <div>
+          <strong>ATLAS</strong>
+          <span>Ambiente Tecnologico de Logistica Academica e Servicos</span>
+        </div>
+      </div>
+      <a class="policy-back" href="index.html" onclick="if (history.length > 1) { history.back(); return false; }">
+        <i class="ph ph-arrow-left"></i>
+        Voltar ao ATLAS
+      </a>
+    </header>
+
+    <main class="policy-main">
+      <nav class="policy-toc" aria-label="Indice da politica">
+        <h2>Nesta politica</h2>
+        <a href="#objetivo">Objetivo</a>
+        <a href="#dados">Dados coletados</a>
+        <a href="#imagem">Uso de imagem</a>
+        <a href="#finalidades">Finalidades</a>
+        <a href="#compartilhamento">Compartilhamento</a>
+        <a href="#seguranca">Seguranca</a>
+        <a href="#direitos">Direitos do usuario</a>
+        <a href="#menores">Criancas e adolescentes</a>
+        <a href="#retencao">Retencao de dados</a>
+        <a href="#cookies">Cookies</a>
+        <a href="#contato">Contato</a>
+      </nav>
+
+      <article class="policy-card">
+        <p class="policy-kicker">Privacidade e LGPD</p>
+        <h1>Politica de Privacidade</h1>
+        <p class="policy-lead">
+          Esta pagina apresenta como o ATLAS trata informacoes de alunos, responsaveis,
+          professores, coordenacao e administradores dentro de um ambiente escolar digital,
+          considerando dados academicos, comunicacao, imagens e recursos de apoio tecnologico.
+        </p>
+
+        <div class="policy-meta">
+          <span>Ultima atualizacao: 05/06/2026</span>
+          <span>Aplicavel ao site e PWA ATLAS</span>
+          <span>Base: LGPD</span>
+        </div>
+
+        <section class="policy-section" id="objetivo">
+          <h2><i class="ph ph-target"></i> 1. Objetivo</h2>
+          <p>
+            O ATLAS, Ambiente Tecnologico de Logistica Academica e Servicos, foi desenvolvido
+            para centralizar recursos escolares como avisos, frequencia, notas, boletins,
+            biblioteca, calendario, comunicados, reservas de laboratorios, ranking pedagogico
+            e assistente virtual de apoio.
+          </p>
+          <p>
+            Esta politica explica quais informacoes podem ser usadas, por que elas sao
+            necessarias e quais cuidados devem ser adotados para proteger a comunidade escolar.
+          </p>
+        </section>
+
+        <section class="policy-section" id="dados">
+          <h2><i class="ph ph-database"></i> 2. Dados coletados</h2>
+          <p>O ATLAS pode tratar dados fornecidos diretamente pelo usuario ou pela instituicao escolar, incluindo:</p>
+          <ul>
+            <li>Dados de identificacao: nome, e-mail institucional, perfil de acesso, turma, escola e vinculo com estudante.</li>
+            <li>Dados academicos: notas, boletins, frequencia, justificativas, desempenho por turma e registros pedagogicos.</li>
+            <li>Dados de comunicacao: mensagens, comunicados, notificacoes, respostas e historico de atendimento escolar.</li>
+            <li>Dados operacionais: reservas de laboratorios, emprestimos de biblioteca, eventos de calendario e logs de acesso.</li>
+            <li>Dados tecnicos: tipo de dispositivo, navegador, preferencias de acessibilidade, sessao de login e informacoes necessarias para seguranca.</li>
+          </ul>
+          <div class="policy-note">
+            O sistema deve coletar apenas os dados necessarios para a finalidade educacional,
+            administrativa, de seguranca e de melhoria do servico.
+          </div>
+        </section>
+
+        <section class="policy-section" id="imagem">
+          <h2><i class="ph ph-image"></i> 3. Uso de imagem</h2>
+          <p>
+            Imagens de estudantes, professores, servidores ou responsaveis podem aparecer no
+            ATLAS apenas quando forem necessarias para identificacao, perfil, atividades
+            pedagogicas, comunicados institucionais ou registros autorizados pela escola.
+          </p>
+          <ul>
+            <li>Fotos de perfil devem ser usadas somente para reconhecimento dentro do ambiente escolar.</li>
+            <li>Imagens de eventos, atividades ou projetos devem respeitar autorizacoes da instituicao e dos responsaveis quando aplicavel.</li>
+            <li>Nao e permitido publicar imagens com finalidade vexatoria, discriminatoria, comercial indevida ou fora do contexto escolar.</li>
+            <li>Pedidos de remocao, correcao ou restricao de imagem devem ser encaminhados aos canais responsaveis pela escola ou administracao do ATLAS.</li>
+          </ul>
+        </section>
+
+        <section class="policy-section" id="finalidades">
+          <h2><i class="ph ph-check-circle"></i> 4. Finalidades de uso</h2>
+          <p>Os dados podem ser usados para:</p>
+          <ul>
+            <li>Permitir login seguro por e-mail institucional e controle de perfis de acesso.</li>
+            <li>Exibir informacoes academicas, frequencia, boletins e comunicados ao usuario correto.</li>
+            <li>Organizar servicos escolares como biblioteca, calendario, laboratorios e atendimento.</li>
+            <li>Enviar notificacoes importantes sobre a rotina escolar.</li>
+            <li>Gerar indicadores pedagogicos e administrativos para acompanhamento da aprendizagem.</li>
+            <li>Melhorar acessibilidade, estabilidade, seguranca e experiencia de uso da plataforma.</li>
+          </ul>
+        </section>
+
+        <section class="policy-section" id="compartilhamento">
+          <h2><i class="ph ph-share-network"></i> 5. Compartilhamento</h2>
+          <p>
+            As informacoes do ATLAS sao acessadas apenas por usuarios autorizados,
+            conforme seu papel no ambiente escolar. O compartilhamento com terceiros ocorre
+            somente quando houver necessidade educacional, administrativa, tecnica,
+            cumprimento de obrigacao legal ou autorizacao apropriada.
+          </p>
+          <p>
+            O ATLAS <strong>nunca vende, aluga ou comercializa dados pessoais</strong> de
+            alunos, responsaveis, professores ou qualquer membro da comunidade escolar.
+            Dados de estudantes nao sao usados para publicidade comportamental ou
+            compartilhados com plataformas de marketing.
+          </p>
+        </section>
+
+        <section class="policy-section" id="seguranca">
+          <h2><i class="ph ph-lock-key"></i> 6. Seguranca e armazenamento</h2>
+          <ul>
+            <li>O acesso ao sistema depende de credenciais institucionais e controle de perfil.</li>
+            <li>Senhas e sessoes devem ser protegidas por mecanismos tecnicos adequados.</li>
+            <li>Registros de acesso podem ser mantidos para auditoria, prevencao de abusos e suporte.</li>
+            <li>Dados devem ser mantidos pelo tempo necessario as finalidades escolares e legais.</li>
+            <li>Preferencias locais, como acessibilidade e sessao, podem ser armazenadas no navegador do usuario.</li>
+          </ul>
+        </section>
+
+        <section class="policy-section" id="direitos">
+          <h2><i class="ph ph-user-circle-check"></i> 7. Direitos do usuario</h2>
+          <p>
+            Conforme a Lei Geral de Protecao de Dados, usuarios e responsaveis podem solicitar
+            confirmacao de tratamento, acesso, correcao, revisao, limitacao, eliminacao quando
+            cabivel e informacoes sobre compartilhamento de dados.
+          </p>
+          <p>
+            Algumas informacoes escolares podem precisar ser mantidas por obrigacao legal,
+            registro academico, prestacao de contas ou protecao da comunidade escolar.
+          </p>
+        </section>
+
+        <section class="policy-section" id="menores">
+          <h2><i class="ph ph-student"></i> 8. Criancas e adolescentes</h2>
+          <p>
+            Como o ATLAS e voltado ao ambiente educacional, o tratamento de dados de criancas
+            e adolescentes observa o melhor interesse do estudante, a finalidade escolar e as
+            autorizacoes exigidas pela instituicao e pela legislacao aplicavel.
+          </p>
+          <p>
+            Em conformidade com o Art. 14 da Lei Geral de Protecao de Dados (LGPD), o
+            tratamento de dados pessoais de criancas e adolescentes somente sera realizado
+            com o <strong>consentimento especifico e em destaque dado por pelo menos um dos
+            pais ou pelo responsavel legal</strong>.
+          </p>
+          <ul>
+            <li>O consentimento deve ser obtido pela instituicao escolar no momento da matricula ou cadastro no sistema.</li>
+            <li>Os dados de menores serao coletados exclusivamente para finalidades educacionais e administrativas.</li>
+            <li>Nenhum dado de menor sera usado para fins comerciais, publicitarios ou compartilhado sem autorizacao expressa.</li>
+            <li>Pais e responsaveis podem solicitar acesso, correcao ou exclusao dos dados do estudante a qualquer momento.</li>
+          </ul>
+          <div class="policy-note">
+            O ATLAS nao realiza qualquer tratamento de dados de menores de idade sem
+            autorizacao previa do responsavel legal, conforme exigido pela LGPD Art. 14.
+          </div>
+        </section>
+
+        <section class="policy-section" id="retencao">
+          <h2><i class="ph ph-clock"></i> 9. Retencao e exclusao de dados</h2>
+          <p>Os dados sao mantidos pelos seguintes prazos, contados a partir do encerramento do vinculo com a escola:</p>
+          <ul>
+            <li><strong>Dados academicos</strong> (notas, frequencia, boletins): mantidos por <strong>1 ano</strong> apos a saida do aluno para fins de historico.</li>
+            <li><strong>Dados financeiros</strong> (mensalidades, pagamentos): mantidos por <strong>5 anos</strong> em cumprimento a obrigacoes fiscais e legais.</li>
+            <li><strong>Dados de acesso e logs</strong>: mantidos por <strong>6 meses</strong> para fins de auditoria e seguranca.</li>
+            <li><strong>Conta excluida</strong>: todos os dados pessoais sao removidos em ate <strong>30 dias</strong> apos a solicitacao.</li>
+          </ul>
+          <div class="policy-note">
+            Algumas informacoes podem ser mantidas por prazo superior quando exigido por
+            obrigacao legal, ordem judicial ou necessidade de defesa em processo administrativo.
+          </div>
+        </section>
+
+        <section class="policy-section" id="cookies">
+          <h2><i class="ph ph-cookie"></i> 10. Cookies</h2>
+          <p>O ATLAS utiliza apenas cookies estritamente necessarios para o funcionamento da plataforma:</p>
+          <ul>
+            <li><strong>Cookies de sessao</strong>: mantem o usuario autenticado durante o uso. Sao apagados automaticamente ao fechar o navegador ou realizar logout.</li>
+            <li><strong>Cookies de preferencias</strong>: armazenam configuracoes locais como modo escuro, acessibilidade e idioma.</li>
+          </ul>
+          <p>O ATLAS <strong>nao utiliza</strong> cookies de rastreamento, publicidade comportamental ou analise de terceiros.</p>
+        </section>
+
+        <section class="policy-section" id="contato">
+          <h2><i class="ph ph-envelope-simple"></i> 11. Contato e Encarregado de Dados (DPO)</h2>
+          <p>
+            Em conformidade com a LGPD, o ATLAS possui um Encarregado de Dados (DPO) responsavel
+            por receber solicitacoes, duvidas e denuncias relacionadas ao tratamento de dados pessoais.
+          </p>
+          <p>
+            Para solicitar informacoes, revisoes, correcoes, portabilidade ou remocao de dados,
+            entre em contato diretamente com o ATLAS:
+          </p>
+          <div class="policy-contact">
+            <p><strong>Encarregado de Dados (DPO):</strong> Equipe ATLAS</p>
+            <p><strong>E-mail:</strong> <a href="mailto:privacidade@atlas.app">privacidade@atlas.app</a></p>
+            <p><strong>Prazo de resposta:</strong> ate 15 dias uteis apos o recebimento da solicitacao.</p>
+            <p style="margin-top:12px; font-size:13px; opacity:0.85">
+              Para questoes relacionadas a sistemas da Secretaria de Educacao do Parana:
+              <a href="mailto:cgs.seed@seed.pr.gov.br">cgs.seed@seed.pr.gov.br</a>
+            </p>
+          </div>
+        </section>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "appId": "br.pr.escola.atlas",
+  "appName": "ATLAS",
+  "webDir": "../frontend",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "atlas.escola.pr.gov.br"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#1A3557"
+  },
+  "ios": {
+    "contentInset": "automatic"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "launchAutoHide": true,
+      "backgroundColor": "#1A3557",
+      "androidSplashResourceName": "splash",
+      "showSpinner": false
+    },
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

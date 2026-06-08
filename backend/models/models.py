@@ -1,0 +1,538 @@
+import enum
+from sqlalchemy import (
+    Column, Integer, String, Float, Boolean,
+    DateTime, Text, ForeignKey, JSON, Enum
+)
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+from database import Base
+
+
+class PerfilEnum(str, enum.Enum):
+    aluno = "aluno"
+    professor = "professor"
+    coordenador = "coordenador"
+    diretor = "diretor"
+    responsavel = "responsavel"
+    admin = "admin"
+
+
+class Usuario(Base):
+    __tablename__ = "usuarios"
+    id = Column(Integer, primary_key=True, index=True)
+    nome = Column(String(200), nullable=False)
+    email = Column(String(200), unique=True, index=True, nullable=False)
+    senha_hash = Column(String(255), nullable=False)
+    perfil = Column(Enum(PerfilEnum), nullable=False)
+    ativo = Column(Boolean, default=True)
+    foto_url = Column(String(500), nullable=True)
+    telefone = Column(String(20), nullable=True)
+    consentimento_lgpd = Column(Boolean, default=False)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True)
+    escola_vinculada_em = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    escola = relationship("Escola", back_populates="usuarios")
+    aluno = relationship("Aluno", back_populates="usuario", uselist=False)
+    professor = relationship("Professor", back_populates="usuario", uselist=False)
+    coordenador = relationship("Coordenador", back_populates="usuario", uselist=False)
+    responsavel = relationship("Responsavel", back_populates="usuario", uselist=False)
+    notificacoes = relationship("Notificacao", back_populates="usuario", cascade="all, delete-orphan")
+    auditoria = relationship("Auditoria", back_populates="usuario")
+
+
+class Turma(Base):
+    __tablename__ = "turmas"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    nome = Column(String(100), nullable=False)
+    serie = Column(String(50), nullable=False)
+    turno = Column(String(20), nullable=False)
+    ano_letivo = Column(Integer, nullable=False)
+    sala = Column(String(20), nullable=True)
+    ativo = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    alunos = relationship("Aluno", back_populates="turma")
+    disciplinas = relationship("Disciplina", back_populates="turma")
+    chat_mensagens = relationship("ChatMensagem", back_populates="turma")
+    eventos = relationship("Evento", back_populates="turma")
+
+
+class Aluno(Base):
+    __tablename__ = "alunos"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), unique=True, nullable=False)
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=True)
+    matricula = Column(String(20), unique=True, nullable=False)
+    codigo_responsavel = Column(String(20), unique=True, index=True, nullable=True)
+    data_nascimento = Column(String(20), nullable=True)
+    cpf = Column(String(14), nullable=True)
+    endereco = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    usuario = relationship("Usuario", back_populates="aluno")
+    turma = relationship("Turma", back_populates="alunos")
+    notas = relationship("Nota", back_populates="aluno")
+    frequencias = relationship("Frequencia", back_populates="aluno")
+    responsaveis = relationship("Responsavel", back_populates="aluno")
+    emprestimos = relationship("Emprestimo", back_populates="aluno")
+    justificativas = relationship("Justificativa", back_populates="aluno")
+    documentos = relationship("Documento", back_populates="aluno")
+
+
+class Professor(Base):
+    __tablename__ = "professores"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), unique=True, nullable=False)
+    registro = Column(String(20), unique=True, nullable=False)
+    formacao = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    usuario = relationship("Usuario", back_populates="professor")
+    disciplinas = relationship("Disciplina", back_populates="professor")
+    reservas = relationship("Reserva", back_populates="professor")
+
+
+class Coordenador(Base):
+    __tablename__ = "coordenadores"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), unique=True, nullable=False)
+    registro = Column(String(20), unique=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    usuario = relationship("Usuario", back_populates="coordenador")
+
+
+class Responsavel(Base):
+    __tablename__ = "responsaveis"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), unique=True, nullable=False)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=True)
+    parentesco = Column(String(50), nullable=True)
+    cpf = Column(String(14), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    usuario = relationship("Usuario", back_populates="responsavel")
+    aluno = relationship("Aluno", back_populates="responsaveis")
+
+
+class Disciplina(Base):
+    __tablename__ = "disciplinas"
+    id = Column(Integer, primary_key=True, index=True)
+    nome = Column(String(100), nullable=False)
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=False)
+    professor_id = Column(Integer, ForeignKey("professores.id"), nullable=True)
+    carga_horaria = Column(Integer, nullable=True)
+    ativo = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    turma = relationship("Turma", back_populates="disciplinas")
+    professor = relationship("Professor", back_populates="disciplinas")
+    notas = relationship("Nota", back_populates="disciplina")
+    frequencias = relationship("Frequencia", back_populates="disciplina")
+    eventos = relationship("Evento", back_populates="disciplina")
+
+
+class Nota(Base):
+    __tablename__ = "notas"
+    id = Column(Integer, primary_key=True, index=True)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=False)
+    disciplina_id = Column(Integer, ForeignKey("disciplinas.id"), nullable=False)
+    bimestre = Column(Integer, nullable=False)
+    nota_1 = Column(Float, nullable=True)
+    nota_2 = Column(Float, nullable=True)
+    nota_recuperacao = Column(Float, nullable=True)
+    media = Column(Float, nullable=True)
+    observacao = Column(Text, nullable=True)
+    ano_letivo = Column(Integer, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    aluno = relationship("Aluno", back_populates="notas")
+    disciplina = relationship("Disciplina", back_populates="notas")
+
+
+class Frequencia(Base):
+    __tablename__ = "frequencia"
+    id = Column(Integer, primary_key=True, index=True)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=False)
+    disciplina_id = Column(Integer, ForeignKey("disciplinas.id"), nullable=False)
+    data = Column(String(20), nullable=False)
+    presente = Column(Boolean, default=True)
+    observacao = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    aluno = relationship("Aluno", back_populates="frequencias")
+    disciplina = relationship("Disciplina", back_populates="frequencias")
+    justificativa = relationship("Justificativa", back_populates="frequencia", uselist=False)
+
+
+class Justificativa(Base):
+    __tablename__ = "justificativas"
+    id = Column(Integer, primary_key=True, index=True)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=False)
+    frequencia_id = Column(Integer, ForeignKey("frequencia.id"), nullable=True)
+    criado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
+    descricao = Column(Text, nullable=False)
+    arquivo_url = Column(String(500), nullable=True)
+    status = Column(String(20), default="pendente")
+    coordenador_obs = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    aluno = relationship("Aluno", back_populates="justificativas")
+    frequencia = relationship("Frequencia", back_populates="justificativa")
+
+
+class Comunicado(Base):
+    __tablename__ = "comunicados"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    titulo = Column(String(200), nullable=False)
+    conteudo = Column(Text, nullable=False)
+    autor_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    segmento = Column(String(50), nullable=False, default="geral")
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=True)
+    arquivo_url = Column(String(500), nullable=True)
+    fixado = Column(Boolean, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class ChatMensagem(Base):
+    __tablename__ = "chat_mensagens"
+    id = Column(Integer, primary_key=True, index=True)
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=False)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    conteudo = Column(Text, nullable=False)
+    arquivo_url = Column(String(500), nullable=True)
+    tipo = Column(String(20), default="texto")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    turma = relationship("Turma", back_populates="chat_mensagens")
+
+
+class Livro(Base):
+    __tablename__ = "biblioteca_livros"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    titulo = Column(String(300), nullable=False)
+    autor = Column(String(200), nullable=False)
+    isbn = Column(String(20), nullable=True)
+    categoria = Column(String(100), nullable=True)
+    editora = Column(String(200), nullable=True)
+    ano_publicacao = Column(Integer, nullable=True)
+    quantidade_total = Column(Integer, default=1)
+    quantidade_disponivel = Column(Integer, default=1)
+    capa_url = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    emprestimos = relationship("Emprestimo", back_populates="livro")
+
+
+class Emprestimo(Base):
+    __tablename__ = "emprestimos"
+    id = Column(Integer, primary_key=True, index=True)
+    livro_id = Column(Integer, ForeignKey("biblioteca_livros.id"), nullable=False)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=False)
+    data_emprestimo = Column(String(20), nullable=False)
+    data_devolucao_prevista = Column(String(20), nullable=False)
+    data_devolucao_real = Column(String(20), nullable=True)
+    status = Column(String(20), default="ativo")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    livro = relationship("Livro", back_populates="emprestimos")
+    aluno = relationship("Aluno", back_populates="emprestimos")
+
+
+class Evento(Base):
+    __tablename__ = "eventos"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    titulo = Column(String(200), nullable=False)
+    descricao = Column(Text, nullable=True)
+    tipo = Column(String(50), nullable=False)
+    cor = Column(String(10), nullable=True, default="#3D5F97")
+    data_inicio = Column(String(30), nullable=False)
+    data_fim = Column(String(30), nullable=True)
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=True)
+    disciplina_id = Column(Integer, ForeignKey("disciplinas.id"), nullable=True)
+    criado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    turma = relationship("Turma", back_populates="eventos")
+    disciplina = relationship("Disciplina", back_populates="eventos")
+
+
+class CronogramaAula(Base):
+    __tablename__ = "cronograma_aulas"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=True)
+    dia_semana = Column(Integer, nullable=False)
+    aula = Column(Integer, nullable=False)
+    horario = Column(String(20), nullable=True)
+    disciplina = Column(String(100), nullable=True)
+    professor_id = Column(Integer, ForeignKey("professores.id"), nullable=True)
+    ano_letivo = Column(Integer, nullable=False)
+    criado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class Laboratorio(Base):
+    __tablename__ = "laboratorios"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    nome = Column(String(100), nullable=False)
+    tipo = Column(String(50), nullable=False)
+    capacidade = Column(Integer, nullable=True)
+    descricao = Column(Text, nullable=True)
+    ativo = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    reservas = relationship("Reserva", back_populates="laboratorio")
+
+
+class Reserva(Base):
+    __tablename__ = "reservas"
+    id = Column(Integer, primary_key=True, index=True)
+    laboratorio_id = Column(Integer, ForeignKey("laboratorios.id"), nullable=False)
+    professor_id = Column(Integer, ForeignKey("professores.id"), nullable=False)
+    data = Column(String(20), nullable=False)
+    horario_inicio = Column(String(10), nullable=False)
+    horario_fim = Column(String(10), nullable=False)
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=True)
+    objetivo = Column(Text, nullable=True)
+    status = Column(String(20), default="confirmada")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    laboratorio = relationship("Laboratorio", back_populates="reservas")
+    professor = relationship("Professor", back_populates="reservas")
+
+
+class Ranking(Base):
+    __tablename__ = "ranking"
+    id = Column(Integer, primary_key=True, index=True)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=False)
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=False)
+    posicao = Column(Integer, nullable=False)
+    media_geral = Column(Float, nullable=True)
+    frequencia_percentual = Column(Float, nullable=True)
+    mes_referencia = Column(String(7), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class Auditoria(Base):
+    __tablename__ = "auditoria"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
+    acao = Column(String(100), nullable=False)
+    tabela_afetada = Column(String(100), nullable=True)
+    registro_id = Column(Integer, nullable=True)
+    ip = Column(String(50), nullable=True)
+    dados_anteriores = Column(JSON, nullable=True)
+    dados_novos = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario", back_populates="auditoria")
+
+
+class Notificacao(Base):
+    __tablename__ = "notificacoes"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    titulo = Column(String(200), nullable=False)
+    mensagem = Column(Text, nullable=False)
+    tipo = Column(String(50), nullable=True)
+    lida = Column(Boolean, default=False)
+    link = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario", back_populates="notificacoes")
+
+
+class Documento(Base):
+    __tablename__ = "documentos"
+    id = Column(Integer, primary_key=True, index=True)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=True)
+    titulo = Column(String(200), nullable=False)
+    tipo = Column(String(50), nullable=False)
+    conteudo = Column(Text, nullable=True)
+    arquivo_url = Column(String(500), nullable=True)
+    assinado = Column(Boolean, default=False)
+    data_assinatura = Column(String(30), nullable=True)
+    assinatura_hash = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    aluno = relationship("Aluno", back_populates="documentos")
+
+
+class Tarefa(Base):
+    __tablename__ = "tarefas"
+    id             = Column(Integer, primary_key=True, index=True)
+    escola_id      = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    disciplina_id  = Column(Integer, ForeignKey("disciplinas.id"), nullable=False)
+    turma_id       = Column(Integer, ForeignKey("turmas.id"), nullable=True)
+    criado_por     = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    titulo         = Column(String(200), nullable=False)
+    descricao      = Column(Text, nullable=True)
+    prazo          = Column(String(30), nullable=True)
+    arquivo_url    = Column(String(500), nullable=True)
+    pontuacao_max  = Column(Float, nullable=True, default=10.0)
+    ativo          = Column(Boolean, default=True)
+    created_at     = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at     = Column(DateTime(timezone=True), onupdate=func.now())
+
+    disciplina  = relationship("Disciplina")
+    turma       = relationship("Turma")
+    entregas    = relationship("EntregaTarefa", back_populates="tarefa", cascade="all, delete-orphan")
+
+
+class EntregaTarefa(Base):
+    __tablename__ = "entregas_tarefa"
+    id            = Column(Integer, primary_key=True, index=True)
+    tarefa_id     = Column(Integer, ForeignKey("tarefas.id"), nullable=False)
+    aluno_id      = Column(Integer, ForeignKey("alunos.id"), nullable=False)
+    conteudo      = Column(Text, nullable=True)
+    arquivo_url   = Column(String(500), nullable=True)
+    nota          = Column(Float, nullable=True)
+    corrigido     = Column(Boolean, default=False)
+    feedback      = Column(Text, nullable=True)
+    data_entrega  = Column(DateTime(timezone=True), server_default=func.now())
+    created_at    = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at    = Column(DateTime(timezone=True), onupdate=func.now())
+
+    tarefa = relationship("Tarefa", back_populates="entregas")
+    aluno  = relationship("Aluno")
+
+
+class Conquista(Base):
+    __tablename__ = "conquistas"
+    id             = Column(Integer, primary_key=True, index=True)
+    aluno_id       = Column(Integer, ForeignKey("alunos.id"), nullable=False)
+    tipo           = Column(String(50), nullable=False)
+    titulo         = Column(String(200), nullable=False)
+    descricao      = Column(Text, nullable=True)
+    icone          = Column(String(10), nullable=True)
+    data_conquista = Column(String(20), nullable=False)
+    created_at     = Column(DateTime(timezone=True), server_default=func.now())
+
+    aluno = relationship("Aluno")
+
+
+class MuralPost(Base):
+    __tablename__ = "mural_posts"
+    id          = Column(Integer, primary_key=True, index=True)
+    escola_id   = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    turma_id    = Column(Integer, ForeignKey("turmas.id"), nullable=True)
+    autor_id    = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    titulo      = Column(String(200), nullable=False)
+    conteudo    = Column(Text, nullable=False)
+    tipo        = Column(String(30), default="recado")
+    arquivo_url = Column(String(500), nullable=True)
+    fixado      = Column(Boolean, default=False)
+    created_at  = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at  = Column(DateTime(timezone=True), onupdate=func.now())
+
+    turma = relationship("Turma")
+
+
+class SlotReuniao(Base):
+    __tablename__ = "slots_reuniao"
+    id           = Column(Integer, primary_key=True, index=True)
+    professor_id = Column(Integer, ForeignKey("professores.id"), nullable=False)
+    escola_id    = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    data         = Column(String(20), nullable=False)
+    horario      = Column(String(10), nullable=False)
+    disponivel   = Column(Boolean, default=True)
+    created_at   = Column(DateTime(timezone=True), server_default=func.now())
+
+    professor    = relationship("Professor")
+    agendamento  = relationship("AgendamentoReuniao", back_populates="slot", uselist=False)
+
+
+class AgendamentoReuniao(Base):
+    __tablename__ = "agendamentos_reuniao"
+    id              = Column(Integer, primary_key=True, index=True)
+    slot_id         = Column(Integer, ForeignKey("slots_reuniao.id"), nullable=False)
+    responsavel_id  = Column(Integer, ForeignKey("responsaveis.id"), nullable=False)
+    aluno_id        = Column(Integer, ForeignKey("alunos.id"), nullable=True)
+    motivo          = Column(Text, nullable=True)
+    status          = Column(String(20), default="confirmado")
+    created_at      = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at      = Column(DateTime(timezone=True), onupdate=func.now())
+
+    slot        = relationship("SlotReuniao", back_populates="agendamento")
+    responsavel = relationship("Responsavel")
+    aluno       = relationship("Aluno")
+
+
+class DiarioClasse(Base):
+    __tablename__ = "diario_classe"
+    id                   = Column(Integer, primary_key=True, index=True)
+    escola_id            = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    disciplina_id        = Column(Integer, ForeignKey("disciplinas.id"), nullable=False)
+    turma_id             = Column(Integer, ForeignKey("turmas.id"), nullable=False)
+    criado_por           = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    data                 = Column(String(20), nullable=False)
+    conteudo_ministrado  = Column(Text, nullable=False)
+    observacoes          = Column(Text, nullable=True)
+    aula_numero          = Column(Integer, nullable=True)
+    created_at           = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at           = Column(DateTime(timezone=True), onupdate=func.now())
+
+    disciplina = relationship("Disciplina")
+    turma      = relationship("Turma")
+
+
+class PushSubscription(Base):
+    __tablename__ = "push_subscriptions"
+    id          = Column(Integer, primary_key=True, index=True)
+    usuario_id  = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    endpoint    = Column(Text, nullable=False)
+    p256dh      = Column(Text, nullable=False)
+    auth_key    = Column(Text, nullable=False)
+    created_at  = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario")
+
+
+class Escola(Base):
+    __tablename__ = "escolas"
+    id = Column(Integer, primary_key=True, index=True)
+    nome = Column(String(200), nullable=False)
+    codigo = Column(String(20), unique=True, nullable=False)
+    cnpj = Column(String(18), nullable=True)
+    cidade = Column(String(100), nullable=True)
+    estado = Column(String(2), nullable=True)
+    endereco = Column(String(500), nullable=True)
+    telefone = Column(String(20), nullable=True)
+    email_contato = Column(String(200), nullable=True)
+    logo_url = Column(String(500), nullable=True)
+    plano = Column(String(50), default="basico")
+    pacotes = Column(JSON, nullable=True)
+    pacote_redes_sociais_links = Column(JSON, nullable=True)
+    max_alunos = Column(Integer, default=500)
+    ativo = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    usuarios = relationship("Usuario", back_populates="escola")

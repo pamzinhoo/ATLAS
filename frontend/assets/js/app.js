@@ -1,0 +1,1528 @@
+import { auth } from './auth.js';
+import { router } from './router.js';
+import { api } from './api.js';
+import { renderDashboard } from './dashboard.js';
+import { renderNotas } from './notas.js';
+import { renderFrequencia } from './frequencia.js';
+import { renderAvisos, renderComunicados } from './comunicados.js';
+import { renderChat } from './chat.js';
+import { renderBiblioteca } from './biblioteca.js';
+import { renderCalendario } from './calendario.js';
+import { renderCronograma } from './cronograma.js';
+import { renderRanking } from './ranking.js';
+import { renderAtlasAi } from './atlas-ai.js';
+import { renderAdmin, renderAdminEntrada } from './admin.js';
+import { renderCoordenador, renderCriarTurma, renderDesignarAluno, renderDiretorProfissionais, renderResponsaveisVinculados } from './coordenador.js';
+import { renderCantina } from './cantina.js';
+import { renderWifi, renderEmail, renderContatos, renderRedesSociais, renderManual, renderSobre, renderNoticias, renderFuncoes, renderPlataformas, renderSaude } from './static-pages.js';
+import { renderLaboratorios } from './laboratorios.js';
+import { renderTarefas } from './tarefas.js';
+import { renderMural } from './mural.js';
+import { renderReunioes } from './reunioes.js';
+import { renderDiario } from './diario.js';
+import { renderDocumentos } from './documentos.js';
+import { renderRisco } from './risco.js';
+
+// ── Icon helper (Phosphor Icons) ──────────────────────────────────────────────
+const ic = (name) => `<i class="ph ph-${name}"></i>`;
+let deferredPwaPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredPwaPrompt = event;
+  const btn = document.getElementById('config-install-pwa');
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = 'Instalar PWA';
+  }
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredPwaPrompt = null;
+  const btn = document.getElementById('config-install-pwa');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Instalado';
+  }
+});
+
+// ── Nav definitions by profile ────────────────────────────────────────────────
+const NAV_CONFIG = {
+  aluno: [
+    { icon: ic('bell'),          label: 'Avisos',     route: 'avisos' },
+    { icon: ic('check-square'),  label: 'Frequência', route: 'frequencia' },
+    {
+      icon: ic('users'), label: 'Turmas', route: 'turmas',
+      sub: [
+        { label: 'Notas',    route: 'notas' },
+        { label: 'Tarefas',  route: 'tarefas' },
+        { label: 'Mural',    route: 'mural' },
+      ]
+    },
+    {
+      icon: ic('squares-four'), label: 'Recursos', route: 'funcoes',
+      sub: [
+        { label: 'Biblioteca',  route: 'biblioteca' },
+        { label: 'Cantina',     route: 'cantina' },
+        { label: 'Documentos',  route: 'documentos' },
+      ]
+    },
+    { icon: ic('trophy'),        label: 'Ranking',    route: 'ranking' },
+    { icon: ic('robot'),         label: 'ATLAS AI',   route: 'atlas-ai' },
+    { icon: ic('heartbeat'),     label: 'Saude',      route: 'saude' },
+    { icon: ic('calendar'),      label: 'Calendário', route: 'calendario' },
+    { icon: ic('squares-four'),  label: 'Plataformas',route: 'plataformas' },
+    { icon: ic('newspaper'),     label: 'Notícias',   route: 'noticias' },
+  ],
+  professor: [
+    { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
+    { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
+    { icon: ic('clipboard-text'), label: 'Justificativas', route: 'justificativas' },
+    {
+      icon: ic('users'), label: 'Turmas', route: 'turmas',
+      sub: [
+        { label: 'Lançar Notas',  route: 'notas' },
+        { label: 'Tarefas',       route: 'tarefas' },
+        { label: 'Mural',         route: 'mural' },
+        { label: 'Diário',        route: 'diario' },
+      ]
+    },
+    { icon: ic('calendar-check'), label: 'Reuniões',    route: 'reunioes' },
+    { icon: ic('heartbeat'),      label: 'Saude',        route: 'saude' },
+    { icon: ic('flask'),          label: 'Laboratórios',route: 'laboratorios' },
+    { icon: ic('calendar'),       label: 'Calendário',  route: 'calendario' },
+    { icon: ic('megaphone'),      label: 'Comunicados', route: 'comunicados' },
+  ],
+  coordenador: [
+    { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
+    { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
+    {
+      icon: ic('users'), label: 'Turmas', route: 'turmas',
+      sub: [
+        { label: 'Notas',              route: 'notas' },
+        { label: 'Fazer justificativa', route: 'fazer-justificativa' },
+        { label: 'Criar turma',        route: 'coord-criar-turma' },
+      ]
+    },
+    {
+      icon: ic('briefcase'), label: 'Administração', route: 'administracao',
+      sub: [
+        { label: 'Adicionar profissionais', route: 'diretor-profissionais' },
+        { label: 'Log de Justificativas', route: 'justificativas' },
+        { label: 'Responsaveis vinculados', route: 'responsaveis-vinculados' },
+        { label: 'Designar aluno', route: 'designar-aluno' },
+        { label: 'Designar Professor', route: 'coord-professores' },
+        { label: 'Cronograma de aula', route: 'cronograma' },
+        { label: 'Diário de Classe',   route: 'diario' },
+        { label: 'Documentos',         route: 'documentos' },
+      ]
+    },
+    {
+      icon: ic('chart-bar'), label: 'Analytics', route: 'risco',
+      sub: [
+        { label: 'Risco de Reprovação', route: 'risco' },
+      ]
+    },
+    { icon: ic('megaphone'),     label: 'Comunicados',  route: 'comunicados' },
+    { icon: ic('heartbeat'),     label: 'Saude',        route: 'saude' },
+    { icon: ic('calendar'),      label: 'Calendário',   route: 'calendario' },
+    { icon: ic('flask'),         label: 'Laboratórios', route: 'laboratorios' },
+  ],
+  diretor: [
+    { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
+    { icon: ic('check-square'),  label: 'Frequencia',   route: 'frequencia' },
+    {
+      icon: ic('users'), label: 'Turmas', route: 'turmas',
+      sub: [
+        { label: 'Notas',              route: 'notas' },
+        { label: 'Fazer justificativa', route: 'fazer-justificativa' },
+        { label: 'Criar turma',        route: 'coord-criar-turma' },
+      ]
+    },
+    {
+      icon: ic('briefcase'), label: 'Administração', route: 'administracao',
+      sub: [
+        { label: 'Log de Justificativas', route: 'justificativas' },
+        { label: 'Responsaveis vinculados', route: 'responsaveis-vinculados' },
+        { label: 'Designar aluno', route: 'designar-aluno' },
+        { label: 'Designar Professor', route: 'coord-professores' },
+        { label: 'Cronograma de aula', route: 'cronograma' },
+        { label: 'Diário de Classe',   route: 'diario' },
+        { label: 'Documentos',         route: 'documentos' },
+      ]
+    },
+    {
+      icon: ic('chart-bar'), label: 'Analytics', route: 'risco',
+      sub: [
+        { label: 'Risco de Reprovação', route: 'risco' },
+      ]
+    },
+    { icon: ic('megaphone'),     label: 'Comunicados',  route: 'comunicados' },
+    { icon: ic('heartbeat'),     label: 'Saude',        route: 'saude' },
+    { icon: ic('calendar'),      label: 'Calendario',   route: 'calendario' },
+    { icon: ic('flask'),         label: 'Reservas',     route: 'laboratorios' },
+    { icon: ic('key'),           label: 'Código Escola', route: 'escola-config' },
+  ],
+  responsavel: [
+    { icon: ic('bell'),          label: 'Avisos',         route: 'avisos' },
+    { icon: ic('check-square'),  label: 'Frequência',     route: 'frequencia' },
+    {
+      icon: ic('student'), label: 'Acompanhamento', route: 'turmas',
+      sub: [
+        { label: 'Notas',          route: 'notas' },
+        { label: 'Justificativas', route: 'justificativas' },
+        { label: 'Tarefas',        route: 'tarefas' },
+      ]
+    },
+    { icon: ic('calendar-check'), label: 'Reuniões',      route: 'reunioes' },
+    { icon: ic('file-text'),      label: 'Documentos',    route: 'documentos' },
+    { icon: ic('heartbeat'),      label: 'Saude',         route: 'saude' },
+    { icon: ic('megaphone'),      label: 'Comunicados',   route: 'comunicados' },
+    {
+      icon: ic('squares-four'), label: 'Recursos', route: 'funcoes',
+      sub: [
+        { label: 'Biblioteca', route: 'biblioteca' },
+        { label: 'Cantina',    route: 'cantina' },
+      ]
+    },
+  ],
+  admin: [
+    { icon: ic('house'),          label: 'Admin Geral', route: 'sa-dashboard' },
+    { icon: ic('buildings'),      label: 'Escolas',    route: 'sa-escolas'   },
+    { icon: ic('users-three'),    label: 'Usuarios',   route: 'sa-usuarios'  },
+    { icon: ic('heartbeat'),      label: 'Saude',      route: 'saude'        },
+    { icon: ic('clipboard-text'), label: 'Log de Justificativas', route: 'justificativas' },
+    { icon: ic('list-bullets'),   label: 'Auditoria',  route: 'sa-auditoria' },
+    { icon: ic('cpu'),            label: 'Sistema',    route: 'sa-sistema'   },
+  ],
+};
+
+// ── Register all routes ────────────────────────────────────────────────────────
+function registerRoutes() {
+  router.register('dashboard', renderDashboard);
+  router.register('avisos', renderAvisos);
+  router.register('comunicados', renderComunicados);
+  router.register('notas', renderNotas);
+  router.register('boletim', renderNotas);
+  router.register('frequencia', renderFrequencia);
+  router.register('justificativas', renderFrequencia);
+  router.register('fazer-justificativa', renderFrequencia);
+  router.register('responsaveis-vinculados', renderResponsaveisVinculados);
+  router.register('designar-aluno', renderDesignarAluno);
+  router.register('diretor-profissionais', renderDiretorProfissionais);
+  router.register('chat', renderChat);
+  router.register('biblioteca', renderBiblioteca);
+  router.register('cantina', renderCantina);
+  router.register('calendario', renderCalendario);
+  router.register('cronograma', renderCronograma);
+  router.register('ranking', renderRanking);
+  router.register('atlas-ai', renderAtlasAi);
+  router.register('laboratorios', renderLaboratorios);
+  router.register('wifi', renderWifi);
+  router.register('email', renderEmail);
+  router.register('contatos', renderContatos);
+  router.register('redes-sociais', renderRedesSociais);
+  router.register('manual', renderManual);
+  router.register('sobre', renderSobre);
+  router.register('noticias', renderNoticias);
+  router.register('funcoes', renderFuncoes);
+  router.register('plataformas', renderPlataformas);
+  router.register('saude', renderSaude);
+  // Superadmin — painel multi-escola (perfil admin / desenvolvedor)
+  router.register('admin-entrada', renderAdminEntrada);
+  router.register('sa-dashboard', () => renderAdmin('sa-dashboard'));
+  router.register('sa-escolas',   () => renderAdmin('sa-escolas'));
+  router.register('sa-usuarios',  () => renderAdmin('sa-usuarios'));
+  router.register('sa-auditoria', () => renderAdmin('sa-auditoria'));
+  router.register('sa-sistema',   () => renderAdmin('sa-sistema'));
+  router.register('turmas', renderDashboard);
+  router.register('turmas-lista', renderDashboard);
+  router.register('coord-professores', renderCoordenador);
+  router.register('coord-criar-turma', renderCriarTurma);
+  router.register('tarefas', renderTarefas);
+  router.register('mural', renderMural);
+  router.register('reunioes', renderReunioes);
+  router.register('diario', renderDiario);
+  router.register('diario-relatorio', renderDiario);
+  router.register('documentos', renderDocumentos);
+  router.register('risco', renderRisco);
+  router.register('escola-config', renderEscolaConfig);
+}
+
+// ── Build sidebar nav ─────────────────────────────────────────────────────────
+function buildNav(perfil) {
+  const items = NAV_CONFIG[perfil] || NAV_CONFIG['aluno'];
+  const container = document.getElementById('nav-items');
+  if (!container) return;
+  if (auth.isAccessBlocked()) {
+    container.innerHTML = '';
+    return;
+  }
+
+  container.innerHTML = '';
+  items.forEach(item => {
+    const el = document.createElement('div');
+    el.className = 'nav-item';
+    el.dataset.route = item.route;
+    el.dataset.label = item.label;   // para o tooltip quando recolhido
+
+    if (item.sub) {
+      el.innerHTML = `
+        <span class="nav-icon">${item.icon}</span>
+        <span class="nav-label">${item.label}</span>
+        <span class="nav-arrow"><i class="ph ph-caret-down" style="font-size:12px"></i></span>`;
+
+      const sub = document.createElement('div');
+      sub.className = 'nav-submenu';
+      let subItems = item.sub.filter(s => perfil === 'diretor' || s.route !== 'diretor-profissionais');
+      if (
+        perfil === 'diretor' &&
+        item.route === 'administracao' &&
+        !subItems.some(s => s.route === 'diretor-profissionais')
+      ) {
+        subItems = [{ label: 'Adicionar profissionais', route: 'diretor-profissionais' }, ...subItems];
+      }
+
+      subItems.forEach(s => {
+        const si = document.createElement('div');
+        si.className = 'nav-subitem';
+        si.dataset.route = s.route;
+        si.textContent = s.label;
+        si.addEventListener('click', (e) => {
+          e.stopPropagation();
+          router.navigate(s.route);
+        });
+        sub.appendChild(si);
+      });
+
+      el.addEventListener('click', () => {
+        // Se sidebar recolhida, apenas navega para a primeira sub-rota
+        const sidebar = document.getElementById('sidebar');
+        if (sidebar?.classList.contains('collapsed')) {
+          router.navigate(subItems[0].route);
+          return;
+        }
+        el.classList.toggle('open');
+        sub.classList.toggle('open');
+      });
+
+      container.appendChild(el);
+      container.appendChild(sub);
+    } else {
+      el.innerHTML = `<span class="nav-icon">${item.icon}</span><span class="nav-label">${item.label}</span>`;
+      el.addEventListener('click', () => router.navigate(item.route));
+      container.appendChild(el);
+    }
+  });
+}
+
+// ── Notifications ─────────────────────────────────────────────────────────────
+let notificationsTimer = null;
+
+async function loadNotifications() {
+  if (auth.getPerfil() === 'admin') return;
+  try {
+    const data = await api.comunicados.notificacoes();
+    const badge = document.getElementById('notif-badge');
+    if (badge) {
+      badge.textContent = data.nao_lidas;
+      badge.style.display = data.nao_lidas > 0 ? 'flex' : 'none';
+    }
+  } catch {}
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+async function init() {
+  registerRoutes();
+  setupAtlasIntroOnce();
+
+  // Login form
+  const authCarousel = document.getElementById('auth-carousel');
+  const authLoginBtn = document.getElementById('btn-auth-login');
+  const authCadastroBtn = document.getElementById('btn-auth-cadastro');
+  const loginBtn = document.getElementById('btn-login-submit');
+  const googleBtn = document.getElementById('btn-google-login');
+  const googleCadastroBtn = document.getElementById('btn-google-cadastro');
+  const emailIn = document.getElementById('login-email');
+  const senhaIn = document.getElementById('login-senha');
+  const lembrarIn = document.getElementById('login-lembrar');
+  const errorDiv = document.getElementById('login-error');
+  const cadastroBtn = document.getElementById('btn-cadastro-submit');
+  const cadastroNomeIn = document.getElementById('cadastro-nome');
+  const cadastroEmailIn = document.getElementById('cadastro-email');
+  const cadastroPerfilIn = document.getElementById('cadastro-perfil');
+  const cadastroTokenWrap = document.getElementById('cadastro-token-wrap');
+  const cadastroTokenIn = document.getElementById('cadastro-token');
+  const cadastroSenhaIn = document.getElementById('cadastro-senha');
+  const cadastroPassToggle = document.getElementById('btn-toggle-cadastro-pass');
+  const cadastroLembrarIn = document.getElementById('cadastro-lembrar');
+  const cadastroErrorDiv = document.getElementById('cadastro-error');
+
+  const setAuthMode = (mode) => {
+    const isCadastro = mode === 'cadastro';
+    authCarousel?.classList.toggle('show-register', isCadastro);
+    errorDiv?.classList.remove('visible');
+    cadastroErrorDiv?.classList.remove('visible');
+  };
+
+  authCadastroBtn?.addEventListener('click', () => setAuthMode('cadastro'));
+  authLoginBtn?.addEventListener('click', () => setAuthMode('login'));
+  initCookieConsent();
+  ensureConfigExtraSections();
+  bindConfigExtraSections();
+  cadastroPassToggle?.addEventListener('click', () => {
+    cadastroSenhaIn.type = cadastroSenhaIn.type === 'password' ? 'text' : 'password';
+    cadastroPassToggle.innerHTML = cadastroSenhaIn.type === 'password' ? '&#128065;' : '&#128584;';
+  });
+  cadastroPerfilIn?.addEventListener('change', () => {
+    const isResponsavel = cadastroPerfilIn.value === 'responsavel';
+    if (cadastroTokenWrap) cadastroTokenWrap.style.display = isResponsavel ? 'flex' : 'none';
+    if (!isResponsavel && cadastroTokenIn) cadastroTokenIn.value = '';
+  });
+  cadastroTokenIn?.addEventListener('input', (e) => {
+    const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^ATL/, '');
+    const body = raw.slice(0, 8);
+    e.target.value = `ATL-${body.slice(0, 4)}${body.length > 4 ? '-' + body.slice(4) : ''}`.replace(/-$/, '');
+  });
+
+  const googleResult = consumeGoogleLoginResult();
+  const shouldShowAppFromGoogle = !!googleResult?.ok;
+  if (googleResult?.error && errorDiv) {
+    errorDiv.textContent = googleResult.error;
+    errorDiv.classList.add('visible');
+  }
+
+  const googleError = sessionStorage.getItem('atlas_google_error');
+  if (googleError && errorDiv) {
+    sessionStorage.removeItem('atlas_google_error');
+    errorDiv.textContent = googleError;
+    errorDiv.classList.add('visible');
+  }
+
+  loginBtn?.addEventListener('click', async () => {
+    loginBtn.disabled = true;
+    loginBtn.textContent = 'Entrando...';
+    errorDiv.classList.remove('visible');
+    try {
+      const loginData = await auth.login(emailIn.value.trim(), senhaIn.value, lembrarIn?.checked);
+      let meFromLogin = normalizeUserPayload(loginData || {});
+
+      // Confirma /me quando possivel. Se /me falhar, o login ainda continua usando o retorno do /login.
+      try {
+        const freshMe = await api.auth.me();
+        meFromLogin = normalizeUserPayload(freshMe || meFromLogin);
+        auth.updateFromMe(meFromLogin);
+      } catch {}
+
+      await showApp(meFromLogin);
+    } catch (e) {
+      errorDiv.textContent = e.message || 'Nao foi possivel entrar.';
+      errorDiv.classList.add('visible');
+    } finally {
+      loginBtn.disabled = false;
+      loginBtn.textContent = 'Entrar';
+    }
+  });
+
+  googleBtn?.addEventListener('click', () => {
+    if (errorDiv) errorDiv.classList.remove('visible');
+    googleBtn.disabled = true;
+    googleBtn.querySelector('span:last-child').textContent = 'Abrindo Google...';
+    window.location.href = api.auth.googleStartUrl();
+  });
+
+  googleCadastroBtn?.addEventListener('click', () => {
+    if (cadastroErrorDiv) cadastroErrorDiv.classList.remove('visible');
+    googleCadastroBtn.disabled = true;
+    googleCadastroBtn.querySelector('span:last-child').textContent = 'Abrindo Google...';
+    window.location.href = api.auth.googleStartUrl();
+  });
+
+  cadastroBtn?.addEventListener('click', async () => {
+    cadastroBtn.disabled = true;
+    cadastroBtn.textContent = 'Cadastrando...';
+    cadastroErrorDiv.classList.remove('visible');
+    try {
+      await auth.cadastro(
+        cadastroNomeIn.value.trim(),
+        cadastroEmailIn.value.trim(),
+        cadastroSenhaIn.value,
+        cadastroLembrarIn?.checked,
+        cadastroPerfilIn?.value || 'aluno',
+        cadastroTokenIn?.value?.trim() || null,
+      );
+      await showApp();
+    } catch (e) {
+      cadastroErrorDiv.textContent = e.message;
+      cadastroErrorDiv.classList.add('visible');
+    } finally {
+      cadastroBtn.disabled = false;
+      cadastroBtn.textContent = 'Cadastrar';
+    }
+  });
+
+  [emailIn, senhaIn].forEach(el => el?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') loginBtn?.click();
+  }));
+  [cadastroNomeIn, cadastroEmailIn, cadastroSenhaIn].forEach(el => el?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') cadastroBtn?.click();
+  }));
+
+  // Check existing session
+  if (!shouldShowAppFromGoogle && auth.loadStored() && auth.isLoggedIn()) {
+    // Valida se o token ainda é aceito pelo servidor antes de entrar
+    try {
+      const me = await api.auth.me();
+      auth.updateFromMe(me);
+      await showApp(me);
+    } catch {
+      // Token expirado ou inválido — limpa e fica na tela de login
+      await auth.logout();
+    }
+  }
+
+  // Logout
+  document.getElementById('btn-logout')?.addEventListener('click', async () => {
+    await auth.logout();
+    hideApp();
+  });
+
+  window.addEventListener('atlas:logout', (e) => {
+    hideApp(e.detail === 'expired');
+  });
+
+  // ── Sidebar retrátil ────────────────────────────────────────────────────────
+  const sidebar = document.getElementById('sidebar');
+  const hamburger = document.getElementById('sidebar-toggle');
+
+  function setSidebarCollapsed(collapsed) {
+    sidebar.classList.toggle('collapsed', collapsed);
+    document.querySelector('.header-logo')?.classList.toggle('collapsed', collapsed);
+    localStorage.setItem('atlas_sidebar_collapsed', collapsed ? '1' : '0');
+  }
+
+  hamburger?.addEventListener('click', () => {
+    setSidebarCollapsed(!sidebar.classList.contains('collapsed'));
+  });
+
+  // Restaurar estado salvo
+  if (localStorage.getItem('atlas_sidebar_collapsed') === '1') {
+    sidebar.classList.add('collapsed');
+    document.querySelector('.header-logo')?.classList.add('collapsed');
+  }
+
+  // Quick bar buttons
+  bindRouteElements();
+
+  // Notification popup close
+  document.getElementById('notif-popup-close')?.addEventListener('click', () => {
+    document.getElementById('notif-popup').style.display = 'none';
+  });
+
+  // Header perfil button
+  document.getElementById('btn-perfil')?.addEventListener('click', () => {
+    router.navigate('dashboard');
+  });
+  document.getElementById('btn-notif')?.addEventListener('click', () => {
+    router.navigate('avisos');
+  });
+
+  // ── Config modal ────────────────────────────────────────────────────────────
+  initAccessibility();
+
+  document.getElementById('btn-config')?.addEventListener('click', () => {
+    if (auth.isAccessBlocked()) {
+      renderAccessGate();
+      return;
+    }
+    // Preenche dados da conta
+    document.getElementById('config-user-nome').textContent   = auth.getNome();
+    fillConfigExtraSections(auth.user || {});
+    document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || '—');
+
+
+    // Sincroniza controles com valores salvos
+    syncAccessibilityControls();
+    document.getElementById('modal-config').classList.add('open');
+  });
+
+  document.getElementById('modal-config-close')?.addEventListener('click', () => {
+    document.getElementById('modal-config').classList.remove('open');
+  });
+  document.getElementById('config-install-pwa')?.addEventListener('click', async () => {
+    const btn = document.getElementById('config-install-pwa');
+    if (!deferredPwaPrompt) {
+      alert('Se a instalacao nao aparecer, use o menu do navegador e escolha "Instalar aplicativo".');
+      return;
+    }
+    btn.disabled = true;
+    deferredPwaPrompt.prompt();
+    await deferredPwaPrompt.userChoice.catch(() => null);
+    deferredPwaPrompt = null;
+    btn.textContent = 'Instalar PWA';
+    btn.disabled = false;
+  });
+  document.getElementById('config-logout-btn')?.addEventListener('click', async () => {
+    document.getElementById('modal-config').classList.remove('open');
+    await auth.logout();
+    hideApp(false);
+  });
+  document.getElementById('modal-config')?.addEventListener('click', (e) => {
+    if (e.target === document.getElementById('modal-config'))
+      document.getElementById('modal-config').classList.remove('open');
+  });
+
+  if (shouldShowAppFromGoogle) {
+    await showApp();
+  }
+}
+
+// Expor navegação globalmente para uso nos templates
+window.atlasNav = (route) => router.navigate(route);
+window.atlasCanAccessRoute = () => !auth.isAccessBlocked();
+window.atlasHandleBlockedRoute = () => renderAccessGate();
+
+function bindRouteElements(root = document) {
+  root.querySelectorAll('[data-route]').forEach(el => {
+    if (el.dataset.routeBound === '1') return;
+    el.dataset.routeBound = '1';
+    el.addEventListener('click', () => router.navigate(el.dataset.route));
+  });
+}
+
+function normalizeUserPayload(data = {}) {
+  return {
+    ...data,
+    id: data.id || data.usuario_id || auth.user?.id || null,
+    usuario_id: data.usuario_id || data.id || auth.user?.id || null,
+    nome: data.nome || auth.user?.nome || 'Usuario',
+    perfil: data.perfil || auth.user?.perfil || 'aluno',
+    access_status: data.access_status || 'ok',
+    pacotes: Array.isArray(data.pacotes) ? data.pacotes : [],
+  };
+}
+
+function forceAppVisible() {
+  const login = document.getElementById('login-page');
+  const appEl = document.getElementById('app');
+  document.getElementById('atlas-intro')?.classList.add('is-hidden');
+  document.querySelector('.cookie-consent')?.remove();
+  document.body.classList.remove('atlas-access-locked');
+  if (login) {
+    login.classList.remove('visible');
+    login.style.display = 'none';
+    login.style.pointerEvents = 'none';
+  }
+  if (appEl) {
+    appEl.style.display = 'flex';
+    appEl.style.flexDirection = 'column';
+    appEl.style.height = '100vh';
+  }
+}
+
+async function safeNavigateAfterLogin(perfil) {
+  const route = perfil === 'admin' ? 'admin-entrada' : 'avisos';
+  try {
+    await router.navigate(route);
+  } catch (e) {
+    const page = document.getElementById('page-content');
+    if (page) {
+      page.innerHTML = `<div class="card"><h2>Login concluido</h2><p>O acesso foi liberado, mas a rota inicial falhou: ${e?.message || e}</p></div>`;
+    }
+  }
+}
+
+function syncQuickBar() {
+  const quickBar = document.getElementById('quick-bar');
+  if (!quickBar) return;
+  if (auth.isAccessBlocked()) {
+    quickBar.style.display = 'none';
+    return;
+  }
+  quickBar.style.display = '';
+
+  const hasSocial = auth.hasPackage('redes_sociais');
+  let socialBtn = quickBar.querySelector('[data-quick-social="1"]');
+
+  if (hasSocial && !socialBtn) {
+    socialBtn = document.createElement('button');
+    socialBtn.className = 'quick-btn';
+    socialBtn.dataset.route = 'redes-sociais';
+    socialBtn.dataset.quickSocial = '1';
+    socialBtn.textContent = 'REDES SOCIAIS';
+
+    const wifiBtn = quickBar.querySelector('[data-route="wifi"]');
+    if (wifiBtn?.nextSibling) quickBar.insertBefore(socialBtn, wifiBtn.nextSibling);
+    else quickBar.appendChild(socialBtn);
+  }
+
+  if (!hasSocial && socialBtn) {
+    socialBtn.remove();
+  }
+
+  bindRouteElements(quickBar);
+}
+
+async function refreshUserContext() {
+  if (!auth.isLoggedIn()) return null;
+  try {
+    const me = await api.auth.me();
+    auth.updateFromMe(me);
+    return me;
+  } catch {
+    return null;
+  }
+}
+
+function applyAccessLockLayout() {
+  const locked = auth.isAccessBlocked();
+  document.body.classList.toggle('atlas-access-locked', locked);
+  const footer = document.querySelector('#sidebar .sidebar-footer');
+  if (footer) footer.style.display = locked ? 'none' : '';
+  const notifBtn = document.getElementById('btn-notif');
+  const perfilBtn = document.getElementById('btn-perfil');
+  if (notifBtn) notifBtn.style.display = locked ? 'none' : '';
+  if (perfilBtn) perfilBtn.style.display = locked ? 'none' : '';
+}
+
+function formatSchoolCodeInput(value) {
+  const raw = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^ES/, '');
+  const body = raw.slice(0, 8);
+  return `ES-${body.slice(0, 4)}${body.length > 4 ? '-' + body.slice(4) : ''}`.replace(/-$/, '');
+}
+
+function renderAccessGate() {
+  const me = auth.user || {};
+  const status = auth.getAccessStatus() || {};
+  const page = document.getElementById('page-content');
+  if (!page) return;
+
+  if (status.block_reason === 'responsavel' && me.perfil === 'responsavel') {
+    page.innerHTML = `
+      <div class="atlas-gate-shell">
+        <div class="atlas-gate-card">
+          <div class="atlas-gate-kicker">Vinculacao obrigatoria</div>
+          <h2>Vincule o aluno</h2>
+          <p>Informe o token do aluno para liberar o acesso.</p>
+          <div class="field">
+            <label>Token do responsavel</label>
+            <input id="responsavel-code-input" placeholder="ATL-X7K9-P4M2" maxlength="13" style="text-transform:uppercase">
+          </div>
+          <div id="responsavel-code-error" class="login-error" style="margin-top:10px"></div>
+          <div class="atlas-gate-actions">
+            <button class="btn btn-primary" id="btn-responsavel-code">Vincular aluno</button>
+            <button class="btn btn-secondary" id="btn-gate-logout">Sair</button>
+          </div>
+        </div>
+      </div>`;
+    document.getElementById('responsavel-code-input')?.addEventListener('input', (e) => {
+      const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^ATL/, '');
+      const body = raw.slice(0, 8);
+      e.target.value = `ATL-${body.slice(0, 4)}${body.length > 4 ? '-' + body.slice(4) : ''}`.replace(/-$/, '');
+    });
+    document.getElementById('btn-responsavel-code')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-responsavel-code');
+      const err = document.getElementById('responsavel-code-error');
+      const codigo = document.getElementById('responsavel-code-input')?.value?.trim();
+      if (err) err.classList.remove('visible');
+      btn.disabled = true;
+      btn.textContent = 'Vinculando...';
+      try {
+        await api.auth.vincularResponsavel(codigo);
+        await refreshUserContext();
+        applyAccessLockLayout();
+        if (auth.isAccessBlocked()) renderAccessGate();
+        else showApp();
+      } catch (e) {
+        if (err) {
+          err.textContent = e.message;
+          err.classList.add('visible');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Vincular aluno';
+      }
+    });
+  } else if (status.block_reason === 'responsavel' && me.perfil === 'aluno') {
+    const codigo = auth.getCodigoResponsavel() || '';
+    page.innerHTML = `
+      <div class="atlas-gate-shell">
+        <div class="atlas-gate-card">
+          <div class="atlas-gate-kicker">Vinculacao obrigatoria</div>
+          <h2>Aguardando responsavel</h2>
+          <p>Seu acesso sera liberado quando um responsavel concluir a vinculacao com o token abaixo.</p>
+          <div class="atlas-gate-code">${codigo}</div>
+          <div class="atlas-gate-actions">
+            <button class="btn btn-primary" id="btn-copy-responsavel-code">Copiar token</button>
+            <button class="btn btn-secondary" id="btn-refresh-gate">Atualizar status</button>
+            <button class="btn btn-secondary" id="btn-gate-logout">Sair</button>
+          </div>
+        </div>
+      </div>`;
+    document.getElementById('btn-copy-responsavel-code')?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(codigo); } catch {}
+    });
+    document.getElementById('btn-refresh-gate')?.addEventListener('click', async () => {
+      await refreshUserContext();
+      applyAccessLockLayout();
+      if (auth.isAccessBlocked()) renderAccessGate();
+      else showApp();
+    });
+  } else if (status.block_reason === 'escola' && me.perfil === 'aluno') {
+    page.innerHTML = `
+      <div class="atlas-gate-shell">
+        <div class="atlas-gate-card">
+          <div class="atlas-gate-kicker">Vinculacao escolar obrigatoria</div>
+          <h2>Informe o codigo escolar</h2>
+          <p>O acesso academico so sera liberado apos a vinculacao com uma escola valida.</p>
+          <div class="field">
+            <label>Codigo escolar</label>
+            <input id="aluno-school-code-input" placeholder="ES-6K2D-2J6M" maxlength="11" style="text-transform:uppercase">
+          </div>
+          <div id="aluno-school-code-error" class="login-error" style="margin-top:10px"></div>
+          <div class="atlas-gate-actions">
+            <button class="btn btn-primary" id="btn-aluno-school-code">Vincular escola</button>
+            <button class="btn btn-secondary" id="btn-gate-logout">Sair</button>
+          </div>
+        </div>
+      </div>`;
+    document.getElementById('aluno-school-code-input')?.addEventListener('input', (e) => {
+      e.target.value = formatSchoolCodeInput(e.target.value);
+    });
+    document.getElementById('btn-aluno-school-code')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-aluno-school-code');
+      const err = document.getElementById('aluno-school-code-error');
+      const codigo = document.getElementById('aluno-school-code-input')?.value?.trim();
+      if (err) err.classList.remove('visible');
+      btn.disabled = true;
+      btn.textContent = 'Vinculando...';
+      try {
+        await api.auth.vincularAlunoEscola(codigo);
+        await refreshUserContext();
+        applyAccessLockLayout();
+        showApp();
+      } catch (e) {
+        if (err) {
+          err.textContent = e.message;
+          err.classList.add('visible');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Vincular escola';
+      }
+    });
+  }
+
+  document.getElementById('btn-gate-logout')?.addEventListener('click', async () => {
+    await auth.logout();
+    hideApp(false);
+  });
+}
+
+function ensureConfigExtraSections() {
+  const modal = document.querySelector('#modal-config .cfg-modal');
+  const firstSection = modal?.querySelector('.cfg-section');
+  if (!modal || !firstSection || document.getElementById('config-school-code-section')) return;
+
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = `
+    <div class="cfg-section" id="config-school-code-section" style="display:none">
+      <div class="cfg-section-title"><i class="ph ph-buildings"></i> Configuracoes da Escola</div>
+      <div class="cfg-row cfg-row-col">
+        <span class="cfg-label">Codigo Escolar</span>
+        <div class="cfg-code-row">
+          <span id="config-school-code" class="cfg-code-value">-</span>
+          <button class="btn btn-secondary btn-sm" id="config-school-code-copy" type="button">Copiar</button>
+        </div>
+      </div>
+    </div>
+    <div class="cfg-section" id="config-student-school-section" style="display:none">
+      <div class="cfg-section-title"><i class="ph ph-student"></i> Configuracoes do Aluno</div>
+      <div class="cfg-row cfg-row-col" id="config-student-school-linked" style="display:none">
+        <span class="cfg-label">Escola vinculada</span>
+        <span id="config-student-school-name" class="cfg-value">-</span>
+      </div>
+      <div class="cfg-row cfg-row-col" id="config-student-school-form" style="display:none">
+        <label class="cfg-label" for="config-student-school-code">Inserir Codigo Escolar</label>
+        <input type="text" id="config-student-school-code" maxlength="11" placeholder="ES-6K2D-2J6M" style="text-transform:uppercase">
+        <div id="config-student-school-error" class="login-error"></div>
+        <button class="btn btn-primary" id="config-student-school-submit" type="button">Vincular escola</button>
+      </div>
+    </div>`;
+  firstSection.insertAdjacentElement('afterend', wrapper);
+}
+
+function bindConfigExtraSections() {
+  document.getElementById('config-school-code-copy')?.addEventListener('click', async () => {
+    const code = auth.getEscolaCodigo();
+    if (!code) return;
+    try { await navigator.clipboard.writeText(code); } catch {}
+  });
+  document.getElementById('config-student-school-code')?.addEventListener('input', (e) => {
+    e.target.value = formatSchoolCodeInput(e.target.value);
+  });
+  document.getElementById('config-student-school-submit')?.addEventListener('click', async () => {
+    const err = document.getElementById('config-student-school-error');
+    const btn = document.getElementById('config-student-school-submit');
+    const codigo = document.getElementById('config-student-school-code')?.value?.trim();
+    if (err) err.classList.remove('visible');
+    btn.disabled = true;
+    btn.textContent = 'Vinculando...';
+    try {
+      await api.auth.vincularAlunoEscola(codigo);
+      const me = await refreshUserContext();
+      fillConfigExtraSections(me);
+      applyAccessLockLayout();
+      if (!auth.isAccessBlocked()) router.navigate('avisos');
+    } catch (e) {
+      if (err) {
+        err.textContent = e.message;
+        err.classList.add('visible');
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Vincular escola';
+    }
+  });
+}
+
+function fillConfigExtraSections(me) {
+  const perfil = auth.getPerfil();
+  const schoolSection = document.getElementById('config-school-code-section');
+  const studentSection = document.getElementById('config-student-school-section');
+  const studentLinked = document.getElementById('config-student-school-linked');
+  const studentForm = document.getElementById('config-student-school-form');
+  const studentName = document.getElementById('config-student-school-name');
+  const schoolCode = document.getElementById('config-school-code');
+
+  if (schoolSection) schoolSection.style.display = perfil === 'diretor' && me?.escola_codigo ? '' : 'none';
+  if (studentSection) studentSection.style.display = perfil === 'aluno' ? '' : 'none';
+  if (schoolCode) schoolCode.textContent = me?.escola_codigo || '-';
+  if (studentName) studentName.textContent = me?.escola_nome || '-';
+  if (studentLinked) studentLinked.style.display = me?.escola_id ? '' : 'none';
+  if (studentForm) studentForm.style.display = me?.escola_id ? 'none' : '';
+}
+
+async function showApp(preloadedMe = null) {
+  try {
+    const normalizedPreloaded = preloadedMe ? normalizeUserPayload(preloadedMe) : null;
+    if (normalizedPreloaded) auth.updateFromMe(normalizedPreloaded);
+
+    const perfil = normalizedPreloaded?.perfil || auth.getPerfil() || 'aluno';
+    forceAppVisible();
+    _removeGate?.();
+
+    const label = document.getElementById('header-perfil-label');
+    if (label) label.textContent = (auth.getNome() || normalizedPreloaded?.nome || 'Usuario').split(' ')[0].toUpperCase();
+
+    let me = normalizedPreloaded || auth.user;
+    if (!preloadedMe) {
+      const fresh = await refreshUserContext();
+      if (fresh) me = normalizeUserPayload(fresh);
+    }
+    me = normalizeUserPayload(me || {});
+    auth.updateFromMe(me);
+
+    applyAccessLockLayout();
+    buildNav(perfil);
+    syncQuickBar();
+
+    const notifBtn = document.getElementById('btn-notif');
+    const notifBadge = document.getElementById('notif-badge');
+    if (notificationsTimer) clearInterval(notificationsTimer);
+    if (perfil === 'admin' || auth.isAccessBlocked()) {
+      if (notifBtn) notifBtn.style.display = 'none';
+      if (notifBadge) { notifBadge.textContent = '0'; notifBadge.style.display = 'none'; }
+    } else {
+      if (notifBtn) notifBtn.style.display = '';
+      loadNotifications();
+      notificationsTimer = setInterval(loadNotifications, 60000);
+    }
+
+    if (me.access_status && me.access_status !== 'ok') {
+      showAccessGate(me);
+      return;
+    }
+
+    if (auth.isAccessBlocked()) {
+      renderAccessGate();
+      return;
+    }
+
+    await safeNavigateAfterLogin(perfil);
+    setTimeout(() => initPushNotifications(), 3000);
+  } catch (e) {
+    // Ultimo fallback: nunca deixar o usuario preso na tela de login se a API ja autenticou.
+    forceAppVisible();
+    const page = document.getElementById('page-content');
+    if (page) {
+      page.innerHTML = `<div class="card"><h2>Login concluido</h2><p>O painel abriu em modo seguro porque ocorreu um erro na tela inicial: ${e?.message || e}</p></div>`;
+    }
+  }
+}
+
+function hideApp(showExpired = false) {
+  const appNode = document.getElementById('app');
+  const loginNode = document.getElementById('login-page');
+  if (appNode) appNode.style.display = 'none';
+  if (loginNode) {
+    loginNode.style.display = '';
+    loginNode.style.pointerEvents = '';
+    loginNode.classList.add('visible');
+  }
+  document.getElementById('nav-items').innerHTML = '';
+  document.getElementById('header-perfil-label').textContent = 'LOGIN';
+  document.body.classList.remove('atlas-access-locked');
+  const footer = document.querySelector('#sidebar .sidebar-footer');
+  if (footer) footer.style.display = '';
+  const quickBar = document.getElementById('quick-bar');
+  if (quickBar) quickBar.style.display = '';
+  if (notificationsTimer) {
+    clearInterval(notificationsTimer);
+    notificationsTimer = null;
+  }
+  const notifBtn = document.getElementById('btn-notif');
+  const notifBadge = document.getElementById('notif-badge');
+  if (notifBtn) notifBtn.style.display = '';
+  if (notifBadge) {
+    notifBadge.textContent = '0';
+    notifBadge.style.display = 'none';
+  }
+
+  // Limpar campos do form
+  const emailIn = document.getElementById('login-email');
+  const senhaIn = document.getElementById('login-senha');
+  const errorDiv = document.getElementById('login-error');
+  if (senhaIn) senhaIn.value = '';
+  if (errorDiv) {
+    if (showExpired) {
+      errorDiv.textContent = 'Sessão expirada. Faça login novamente.';
+      errorDiv.classList.add('visible');
+    } else {
+      errorDiv.classList.remove('visible');
+    }
+  }
+}
+
+document.addEventListener('DOMContentLoaded', init);
+
+// ── Service Worker + Push Notifications ───────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  navigator.serviceWorker.getRegistrations().then(regs => {
+    regs.forEach(r => r.unregister());
+  }).then(() => {
+    if (isLocal) return; // em desenvolvimento, SW/cache atrapalha o teste de login
+    return navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+function setupAtlasIntroOnce() {
+  const intro = document.getElementById('atlas-intro');
+  if (!intro) return;
+  intro.style.pointerEvents = 'none';
+  setTimeout(() => intro.classList.add('is-hidden'), 6500);
+  const key = 'atlas_intro_seen';
+  if (localStorage.getItem(key) === '1') {
+    intro.classList.add('is-hidden');
+    return;
+  }
+
+  const steps = [
+    { msg: 'Verificando credenciais', pct: 12, dur: 500 },
+    { msg: 'Carregando dados escolares', pct: 28, dur: 600 },
+    { msg: 'Sincronizando turmas', pct: 44, dur: 500 },
+    { msg: 'Preparando modulos', pct: 61, dur: 550 },
+    { msg: 'Criando ambiente seguro', pct: 75, dur: 500 },
+    { msg: 'Aplicando permissoes', pct: 88, dur: 450 },
+    { msg: 'Iniciando sistema', pct: 100, dur: 400 },
+  ];
+  const bar = document.getElementById('atlas-intro-bar');
+  const msg = document.getElementById('atlas-intro-msg');
+  const pct = document.getElementById('atlas-intro-pct');
+  const dot = document.getElementById('atlas-intro-dot');
+  let current = 0;
+
+  const finish = () => {
+    if (dot) {
+      dot.style.animation = 'none';
+      dot.style.background = '#22c55e';
+    }
+    localStorage.setItem(key, '1');
+    setTimeout(() => {
+      intro.classList.add('is-exiting');
+      setTimeout(() => intro.classList.add('is-hidden'), 850);
+    }, 600);
+  };
+
+  const runStep = () => {
+    if (current >= steps.length) {
+      finish();
+      return;
+    }
+    const step = steps[current];
+    if (msg) {
+      msg.style.opacity = '0';
+      setTimeout(() => {
+        msg.textContent = step.msg;
+        msg.style.opacity = '1';
+      }, 150);
+    }
+    if (bar) bar.style.width = step.pct + '%';
+    const startPct = current === 0 ? 0 : steps[current - 1].pct;
+    const endPct = step.pct;
+    const countDur = step.dur * .7;
+    const startTime = performance.now();
+    const animCount = (now) => {
+      const progress = Math.min((now - startTime) / countDur, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      if (pct) pct.textContent = Math.round(startPct + (endPct - startPct) * eased) + '%';
+      if (progress < 1) requestAnimationFrame(animCount);
+    };
+    requestAnimationFrame(animCount);
+    current += 1;
+    setTimeout(runStep, step.dur);
+  };
+
+  setTimeout(runStep, 2100);
+}
+
+async function initPushNotifications() {
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
+  if (Notification.permission === 'denied') return;
+  try {
+    const vapidRes = await api.get('/push/vapid-public-key');
+    const publicKey = vapidRes?.publicKey;
+    if (!publicKey) return;
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
+    });
+    const subJson = sub.toJSON();
+    await api.post('/push/subscribe', {
+      endpoint: subJson.endpoint,
+      p256dh: subJson.keys.p256dh,
+      auth_key: subJson.keys.auth,
+    });
+  } catch {}
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
+}
+
+// Expõe para chamada após login
+window.initPushNotifications = initPushNotifications;
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function consumeGoogleLoginResult() {
+  if (!window.location.hash.startsWith('#atlas_google=')) return null;
+
+  const raw = window.location.hash.slice('#atlas_google='.length);
+  window.history.replaceState(null, document.title, window.location.pathname + window.location.search);
+
+  try {
+    const payload = JSON.parse(decodeURIComponent(raw));
+    if (!payload.ok) {
+      return { ok: false, error: payload.error || 'Nao foi possivel entrar com o Google.' };
+    }
+
+    const token = payload.token;
+    localStorage.removeItem('atlas_token');
+    localStorage.removeItem('atlas_refresh');
+    sessionStorage.removeItem('atlas_token');
+    sessionStorage.removeItem('atlas_refresh');
+    auth.storeSession(token, false);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Nao foi possivel concluir o login com o Google.' };
+  }
+}
+
+function capitalize(s) {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+function initCookieConsent() {
+  if (localStorage.getItem('atlas_cookie_ok') === '1') return;
+  const banner = document.createElement('div');
+  banner.className = 'cookie-consent';
+  banner.innerHTML = `
+    <div>
+      <strong>Cookies do ATLAS</strong>
+      <span>Usamos apenas cookies e armazenamento local necessarios para login, seguranca e preferencias.</span>
+    </div>
+    <button id="btn-cookie-ok" type="button">Aceitar</button>`;
+  document.body.appendChild(banner);
+  document.getElementById('btn-cookie-ok')?.addEventListener('click', () => {
+    localStorage.setItem('atlas_cookie_ok', '1');
+    banner.remove();
+  });
+}
+
+// ── Configurações da Escola (código para diretor) ─────────────────────────────
+
+async function renderEscolaConfig() {
+  const content = document.getElementById('content');
+  if (!content) return;
+  content.innerHTML = `
+    <div class="page-header"><h1>Configurações da Escola</h1></div>
+    <div class="card" style="max-width:480px;margin-top:24px">
+      <h3 style="margin-bottom:16px">Código de Acesso da Escola</h3>
+      <p style="font-size:14px;color:var(--text-light);margin-bottom:20px;line-height:1.6">
+        Compartilhe este código com os alunos para que eles possam vincular suas contas à escola.
+        Apenas diretores podem ver este código.
+      </p>
+      <div id="escola-codigo-display"
+        style="font-size:28px;font-weight:900;letter-spacing:4px;text-align:center;
+               background:var(--sidebar-bg,#1e293b);color:#fff;border-radius:12px;
+               padding:24px;margin-bottom:16px;font-family:monospace;min-height:80px;
+               display:flex;align-items:center;justify-content:center">
+        Carregando...
+      </div>
+      <button id="btn-copiar-codigo-escola" class="btn btn-primary" style="width:100%">
+        Copiar código
+      </button>
+    </div>`;
+
+  let codigoEscola = null;
+  try {
+    const res = await api.auth.escolaCodigo();
+    codigoEscola = res.codigo;
+    document.getElementById('escola-codigo-display').textContent = codigoEscola;
+  } catch (e) {
+    document.getElementById('escola-codigo-display').textContent = 'Erro ao carregar.';
+  }
+
+  document.getElementById('btn-copiar-codigo-escola')?.addEventListener('click', () => {
+    if (!codigoEscola) return;
+    navigator.clipboard?.writeText(codigoEscola).catch(() => {});
+    const btn = document.getElementById('btn-copiar-codigo-escola');
+    btn.textContent = 'Copiado!';
+    setTimeout(() => { btn.textContent = 'Copiar código'; }, 2000);
+  });
+}
+
+// ── Gate de acesso obrigatório (vinculação bloqueante) ────────────────────────
+
+function _removeGate() {
+  document.getElementById('atlas-access-gate')?.remove();
+}
+
+function showAccessGate(me) {
+  _removeGate();
+  const gate = document.createElement('div');
+  gate.id = 'atlas-access-gate';
+  gate.style.cssText = [
+    'position:fixed', 'inset:0', 'z-index:9999',
+    'background:var(--bg,#f1f5f9)',
+    'display:flex', 'align-items:center', 'justify-content:center',
+    'flex-direction:column', 'padding:24px',
+  ].join(';');
+
+  if (me.access_status === 'pending_responsible') {
+    gate.innerHTML = me.perfil === 'aluno'
+      ? _gateHtmlAlunoEsperandoResponsavel(me.access_token_responsavel)
+      : _gateHtmlResponsavelVincular();
+  } else if (me.access_status === 'pending_school') {
+    gate.innerHTML = _gateHtmlVincularEscola();
+  }
+
+  document.body.appendChild(gate);
+  _bindGateEvents(me);
+}
+
+function _gateHtmlAlunoEsperandoResponsavel(token) {
+  return `
+    <div style="max-width:460px;width:100%;text-align:center">
+      <div style="font-size:36px;margin-bottom:8px">🔒</div>
+      <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px">
+        Vinculação com Responsável Pendente
+      </h2>
+      <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:24px;line-height:1.6">
+        Sua conta precisa ser vinculada a um responsável antes de acessar o ATLAS.
+        Compartilhe o código abaixo com seu responsável — ele deve usar esse código ao criar a conta dele.
+      </p>
+      <div style="font-size:26px;font-weight:900;letter-spacing:3px;text-align:center;
+           background:var(--sidebar-bg,#1e293b);color:#fff;border-radius:12px;
+           padding:20px 24px;margin-bottom:14px;font-family:monospace">
+        ${token || '—'}
+      </div>
+      <button id="gate-copy-token" class="btn btn-secondary" style="margin-bottom:20px">
+        Copiar código
+      </button>
+      <hr style="border:none;border-top:1px solid var(--border,#e2e8f0);margin-bottom:20px">
+      <button id="gate-check-status" class="btn btn-primary" style="width:100%;margin-bottom:10px">
+        Já vinculei — Verificar agora
+      </button>
+      <button id="gate-logout" class="btn btn-secondary" style="width:100%">Sair</button>
+    </div>`;
+}
+
+function _gateHtmlResponsavelVincular() {
+  return `
+    <div style="max-width:420px;width:100%">
+      <div style="font-size:36px;margin-bottom:8px;text-align:center">🔒</div>
+      <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
+        Vincular ao Aluno
+      </h2>
+      <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
+        Informe o código ATL do aluno para vincular sua conta de responsável.
+      </p>
+      <div class="field">
+        <label for="gate-resp-code">Código do aluno</label>
+        <input id="gate-resp-code" placeholder="ATL-XXXX-XXXX" maxlength="13"
+          style="text-transform:uppercase;font-size:18px;text-align:center;letter-spacing:2px">
+      </div>
+      <div id="gate-resp-error" class="login-error" style="margin-top:8px"></div>
+      <button id="gate-resp-submit" class="btn btn-primary" style="width:100%;margin-top:14px">
+        Vincular
+      </button>
+      <button id="gate-logout" class="btn btn-secondary" style="width:100%;margin-top:10px">Sair</button>
+    </div>`;
+}
+
+function _gateHtmlVincularEscola() {
+  return `
+    <div style="max-width:420px;width:100%">
+      <div style="font-size:36px;margin-bottom:8px;text-align:center">🏫</div>
+      <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
+        Vincular à Escola
+      </h2>
+      <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
+        Informe o código escolar para liberar o acesso completo ao ATLAS.
+        Solicite o código ao Diretor da sua escola.
+      </p>
+      <div class="field">
+        <label for="gate-school-code">Código escolar</label>
+        <input id="gate-school-code" placeholder="ES-XXXX-XXXX" maxlength="12"
+          style="text-transform:uppercase;font-size:18px;text-align:center;letter-spacing:2px">
+      </div>
+      <div id="gate-school-error" class="login-error" style="margin-top:8px"></div>
+      <button id="gate-school-submit" class="btn btn-primary" style="width:100%;margin-top:14px">
+        Vincular Escola
+      </button>
+      <button id="gate-logout" class="btn btn-secondary" style="width:100%;margin-top:10px">Sair</button>
+    </div>`;
+}
+
+function _bindGateEvents(me) {
+  // Logout sempre disponível
+  document.getElementById('gate-logout')?.addEventListener('click', async () => {
+    await auth.logout();
+    _removeGate();
+    hideApp();
+  });
+
+  // --- Aluno esperando responsável ---
+  document.getElementById('gate-copy-token')?.addEventListener('click', () => {
+    const token = me.access_token_responsavel || '';
+    navigator.clipboard?.writeText(token).catch(() => {});
+    const btn = document.getElementById('gate-copy-token');
+    if (btn) { btn.textContent = 'Copiado!'; setTimeout(() => { btn.textContent = 'Copiar código'; }, 2000); }
+  });
+
+  document.getElementById('gate-check-status')?.addEventListener('click', async () => {
+    const btn = document.getElementById('gate-check-status');
+    btn.disabled = true;
+    btn.textContent = 'Verificando...';
+    try {
+      const fresh = await api.auth.me();
+      auth.updateFromMe(fresh);
+      _removeGate();
+      if (fresh.access_status && fresh.access_status !== 'ok') {
+        showAccessGate(fresh);
+      } else {
+        router.navigate(auth.getPerfil() === 'admin' ? 'admin-entrada' : 'avisos');
+        setTimeout(() => initPushNotifications(), 3000);
+      }
+    } catch {
+      btn.disabled = false;
+      btn.textContent = 'Já vinculei — Verificar agora';
+    }
+  });
+
+  // --- Responsável: vincular ao aluno ---
+  const respCode = document.getElementById('gate-resp-code');
+  if (respCode) {
+    respCode.focus();
+    respCode.addEventListener('input', (e) => {
+      const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^ATL/, '');
+      const body = raw.slice(0, 8);
+      e.target.value = `ATL-${body.slice(0, 4)}${body.length > 4 ? '-' + body.slice(4) : ''}`.replace(/-$/, '');
+    });
+  }
+
+  document.getElementById('gate-resp-submit')?.addEventListener('click', async () => {
+    const btn = document.getElementById('gate-resp-submit');
+    const err = document.getElementById('gate-resp-error');
+    const code = document.getElementById('gate-resp-code')?.value?.trim();
+    if (err) err.classList.remove('visible');
+    btn.disabled = true;
+    btn.textContent = 'Vinculando...';
+    try {
+      await api.auth.vincularResponsavel(code);
+      const fresh = await api.auth.me();
+      auth.updateFromMe(fresh);
+      _removeGate();
+      router.navigate('avisos');
+      setTimeout(() => initPushNotifications(), 3000);
+    } catch (e) {
+      if (err) { err.textContent = e.message; err.classList.add('visible'); }
+      btn.disabled = false;
+      btn.textContent = 'Vincular';
+    }
+  });
+
+  // --- Aluno: vincular à escola ---
+  const schoolCode = document.getElementById('gate-school-code');
+  if (schoolCode) {
+    schoolCode.focus();
+    schoolCode.addEventListener('input', (e) => {
+      const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^ES/, '');
+      const body = raw.slice(0, 8);
+      e.target.value = `ES-${body.slice(0, 4)}${body.length > 4 ? '-' + body.slice(4) : ''}`.replace(/-$/, '');
+    });
+  }
+
+  document.getElementById('gate-school-submit')?.addEventListener('click', async () => {
+    const btn = document.getElementById('gate-school-submit');
+    const err = document.getElementById('gate-school-error');
+    const code = document.getElementById('gate-school-code')?.value?.trim();
+    if (err) err.classList.remove('visible');
+    btn.disabled = true;
+    btn.textContent = 'Vinculando...';
+    try {
+      await api.auth.vincularEscola(code);
+      const fresh = await api.auth.me();
+      auth.updateFromMe(fresh);
+      _removeGate();
+      router.navigate('avisos');
+      setTimeout(() => initPushNotifications(), 3000);
+    } catch (e) {
+      if (err) { err.textContent = e.message; err.classList.add('visible'); }
+      btn.disabled = false;
+      btn.textContent = 'Vincular Escola';
+    }
+  });
+}
+
+// ── Acessibilidade ────────────────────────────────────────────────────────────
+const A11Y_KEY = 'atlas_a11y';
+
+function getA11ySettings() {
+  try {
+    return JSON.parse(localStorage.getItem(A11Y_KEY)) || {};
+  } catch { return {}; }
+}
+
+function saveA11ySettings(s) {
+  localStorage.setItem(A11Y_KEY, JSON.stringify(s));
+}
+
+function applyA11ySettings(s = getA11ySettings()) {
+  const body = document.body;
+  const sidebar = document.getElementById('sidebar');
+  const contentPanel = document.getElementById('content-panel');
+  const modalConfig = document.getElementById('modal-config');
+
+  // Tamanho de fonte — aplica em todos os containers; o CSS usa em para herdar
+  const size = s.fontSize || 14;
+  if (sidebar) sidebar.style.fontSize = size + 'px';
+  if (contentPanel) contentPanel.style.fontSize = size + 'px';
+  if (modalConfig) modalConfig.style.fontSize = size + 'px';
+
+  // Saturação e contraste — aplicados apenas no content-panel (não na sidebar)
+  const sat = s.saturation ?? 100;
+  const contrast = s.contrast ? 1.4 : 1;
+  if (contentPanel) contentPanel.style.filter = `saturate(${sat}%) contrast(${contrast})`;
+
+  // Classe usada para reforçar bordas via CSS em alto contraste
+  body.classList.toggle('high-contrast', !!s.contrast);
+
+  // Sublinhar
+  body.classList.toggle('underline-links', !!s.underline);
+
+  // Tema escuro
+  body.classList.toggle('dark-mode', !!s.darkMode);
+}
+
+function syncAccessibilityControls() {
+  const s = getA11ySettings();
+
+  const fontEl = document.getElementById('cfg-font-size');
+  const fontVal = document.getElementById('cfg-font-val');
+  const satEl  = document.getElementById('cfg-saturation');
+  const satVal = document.getElementById('cfg-sat-val');
+  const contEl = document.getElementById('cfg-contrast');
+  const ulEl   = document.getElementById('cfg-underline');
+  const dmEl   = document.getElementById('cfg-dark-mode');
+
+  if (fontEl) { fontEl.value = s.fontSize || 14; }
+  if (fontVal) fontVal.textContent = (s.fontSize || 14) + 'px';
+  if (satEl)  { satEl.value = s.saturation ?? 100; }
+  if (satVal) satVal.textContent = (s.saturation ?? 100) + '%';
+  if (contEl) contEl.checked = !!s.contrast;
+  if (ulEl)   ulEl.checked   = !!s.underline;
+  if (dmEl)   dmEl.checked   = !!s.darkMode;
+}
+
+function initAccessibility() {
+  // Aplica ao carregar
+  applyA11ySettings();
+
+  // Tamanho de fonte
+  document.getElementById('cfg-font-size')?.addEventListener('input', (e) => {
+    const val = parseInt(e.target.value);
+    const s = getA11ySettings();
+    s.fontSize = val;
+    saveA11ySettings(s);
+    applyA11ySettings(s);
+    const el = document.getElementById('cfg-font-val');
+    if (el) el.textContent = val + 'px';
+  });
+
+  // Saturação
+  document.getElementById('cfg-saturation')?.addEventListener('input', (e) => {
+    const val = parseInt(e.target.value);
+    const s = getA11ySettings();
+    s.saturation = val;
+    saveA11ySettings(s);
+    applyA11ySettings(s);
+    const el = document.getElementById('cfg-sat-val');
+    if (el) el.textContent = val + '%';
+  });
+
+  // Alto contraste
+  document.getElementById('cfg-contrast')?.addEventListener('change', (e) => {
+    const s = getA11ySettings();
+    s.contrast = e.target.checked;
+    saveA11ySettings(s);
+    applyA11ySettings(s);
+  });
+
+  // Sublinhar
+  document.getElementById('cfg-underline')?.addEventListener('change', (e) => {
+    const s = getA11ySettings();
+    s.underline = e.target.checked;
+    saveA11ySettings(s);
+    applyA11ySettings(s);
+  });
+
+  // Tema escuro
+  document.getElementById('cfg-dark-mode')?.addEventListener('change', (e) => {
+    const s = getA11ySettings();
+    s.darkMode = e.target.checked;
+    saveA11ySettings(s);
+    applyA11ySettings(s);
+  });
+}
+
+// Inicializar app
+init();

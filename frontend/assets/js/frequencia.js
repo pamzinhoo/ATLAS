@@ -1,0 +1,353 @@
+import { api } from './api.js';
+import { auth } from './auth.js';
+
+export async function renderFrequencia() {
+  const perfil = auth.getPerfil();
+  if (window.atlasCurrentRoute === 'fazer-justificativa') return renderEnviarJustificativaEscola();
+  if (window.atlasCurrentRoute === 'justificativas') return renderJustificativas();
+  if (['professor', 'coordenador', 'diretor', 'admin'].includes(perfil)) return renderRegistrarFrequencia();
+  return renderVerFrequencia();
+}
+
+async function renderVerFrequencia() {
+  let freq = { total: 0, presentes: 0, faltas: 0, percentual: 100 };
+  let registros = [];
+  try {
+    freq = await api.frequencia.percentual(auth.getId());
+    registros = await api.frequencia.list();
+  } catch {}
+
+  const cor = freq.percentual >= 75 ? 'green' : freq.percentual >= 60 ? 'mid' : 'low';
+
+  return `
+    <div class="section-title">MINHA FREQUÊNCIA</div>
+    <div class="dash-grid" style="margin-bottom:20px">
+      <div class="dash-card">
+        <div class="dc-icon">📊</div>
+        <div class="dc-value" style="color:${freq.percentual>=75?'#16a34a':'#dc2626'}">${freq.percentual}%</div>
+        <div class="dc-label">Percentual</div>
+      </div>
+      <div class="dash-card">
+        <div class="dc-icon">✅</div>
+        <div class="dc-value">${freq.presentes}</div>
+        <div class="dc-label">Presenças</div>
+      </div>
+      <div class="dash-card">
+        <div class="dc-icon">❌</div>
+        <div class="dc-value" style="color:#dc2626">${freq.faltas}</div>
+        <div class="dc-label">Faltas</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+      <span style="font-size:13px;font-weight:600;min-width:80px">${freq.percentual}%</span>
+      <div class="freq-bar-wrap" style="flex:1">
+        <div class="freq-bar ${cor}" style="width:${freq.percentual}%"></div>
+      </div>
+      <span style="font-size:12px;color:var(--text-light)">${freq.percentual >= 75 ? '✓ Regular' : '⚠ Abaixo do mínimo'}</span>
+    </div>
+    ${registros.length ? `
+    <div class="section-title">HISTÓRICO</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Data</th><th>Disciplina</th><th>Situação</th></tr></thead>
+        <tbody>
+          ${registros.slice(0,20).map(r => `
+            <tr>
+              <td>${formatDate(r.data)}</td>
+              <td>Disciplina ${r.disciplina_id}</td>
+              <td><span class="badge ${r.presente?'badge-green':'badge-red'}">${r.presente?'Presente':'Falta'}</span></td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : ''}`;
+}
+
+async function renderRegistrarFrequencia() {
+  let turmas = [];
+  try { turmas = await api.admin.turmas(); } catch {}
+
+  setTimeout(() => {
+    document.getElementById('btn-carregar-freq')?.addEventListener('click', carregarAlunosFreq);
+  }, 100);
+
+  return `
+    <div class="section-title">REGISTRAR FREQUÊNCIA</div>
+    <div style="margin-bottom:16px" class="form-row">
+      <div class="field">
+        <label>Turma</label>
+        <select id="freq-turma">
+          <option value="">Selecione...</option>
+          ${turmas.map(t => `<option value="${t.id}">${t.nome}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>Data</label>
+        <input type="date" id="freq-data" value="${new Date().toISOString().split('T')[0]}">
+      </div>
+      <div class="field" style="align-self:flex-end">
+        <button class="btn btn-primary" id="btn-carregar-freq">Carregar Alunos</button>
+      </div>
+    </div>
+    <div id="freq-table-area"></div>`;
+}
+
+async function carregarAlunosFreq() {
+  const turmaId = document.getElementById('freq-turma')?.value;
+  const data = document.getElementById('freq-data')?.value;
+  const area = document.getElementById('freq-table-area');
+  if (!turmaId || !area) return;
+
+  area.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const [alunos, discs] = await Promise.all([
+      api.admin.alunos(),
+      api.admin.disciplinas(turmaId),
+    ]);
+    const turmaAlunos = alunos.filter(a => a.turma_id == turmaId);
+    if (!turmaAlunos.length) { area.innerHTML = '<p>Nenhum aluno nesta turma.</p>'; return; }
+
+    area.innerHTML = `
+      <div class="field" style="margin-bottom:12px">
+        <label>Disciplina</label>
+        <select id="freq-disc">
+          ${discs.map(d => `<option value="${d.id}">${d.nome}</option>`).join('')}
+        </select>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:12px">
+        <button class="btn btn-success btn-sm" id="btn-todos-presentes">✓ Todos Presentes</button>
+        <button class="btn btn-danger btn-sm" id="btn-todos-falta">✗ Todos Falta</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Aluno</th><th>Presença</th><th>Observação</th></tr></thead>
+          <tbody>
+            ${turmaAlunos.map(a => `
+              <tr data-aluno="${a.id}">
+                <td>${a.usuario?.nome || 'Aluno ' + a.id}</td>
+                <td>
+                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                    <input type="checkbox" class="freq-check" checked style="width:18px;height:18px;accent-color:var(--primary)">
+                    <span class="freq-status-label">Presente</span>
+                  </label>
+                </td>
+                <td><input type="text" class="freq-obs" placeholder="Observação" style="width:180px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px"></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:14px">
+        <button class="btn btn-primary" id="btn-salvar-freq">💾 Salvar Frequência</button>
+      </div>`;
+
+    area.querySelectorAll('.freq-check').forEach(cb => {
+      cb.addEventListener('change', () => {
+        cb.closest('tr').querySelector('.freq-status-label').textContent = cb.checked ? 'Presente' : 'Falta';
+      });
+    });
+    document.getElementById('btn-todos-presentes')?.addEventListener('click', () => {
+      area.querySelectorAll('.freq-check').forEach(cb => { cb.checked = true; cb.dispatchEvent(new Event('change')); });
+    });
+    document.getElementById('btn-todos-falta')?.addEventListener('click', () => {
+      area.querySelectorAll('.freq-check').forEach(cb => { cb.checked = false; cb.dispatchEvent(new Event('change')); });
+    });
+    document.getElementById('btn-salvar-freq')?.addEventListener('click', () => salvarFrequencia(turmaAlunos, data));
+  } catch (e) {
+    area.innerHTML = `<p style="color:#dc2626">Erro: ${e.message}</p>`;
+  }
+}
+
+async function salvarFrequencia(alunos, data) {
+  const discId = document.getElementById('freq-disc')?.value;
+  const rows = document.querySelectorAll('#freq-table-area tbody tr');
+  const registros = [];
+  rows.forEach(tr => {
+    registros.push({
+      aluno_id: parseInt(tr.dataset.aluno),
+      presente: tr.querySelector('.freq-check')?.checked ?? true,
+      observacao: tr.querySelector('.freq-obs')?.value || null,
+    });
+  });
+  const btn = document.getElementById('btn-salvar-freq');
+  if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
+  try {
+    const res = await api.frequencia.batch({ disciplina_id: parseInt(discId), data, registros });
+    const offline = res?.offline;
+    if (btn) {
+      btn.textContent = offline ? '📴 Salvo offline — sincronizará quando online' : '✓ Salvo!';
+      btn.classList.replace('btn-primary', 'btn-success');
+      setTimeout(() => {
+        if (btn) {
+          btn.textContent = '💾 Salvar Frequência';
+          btn.classList.replace('btn-success', 'btn-primary');
+          btn.disabled = false;
+        }
+      }, offline ? 4000 : 2000);
+    }
+    if (offline && 'serviceWorker' in navigator && 'SyncManager' in window) {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.sync.register('sync-frequencia');
+    }
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '💾 Salvar Frequência'; }
+    alert('Erro ao salvar: ' + e.message);
+  }
+}
+
+async function renderJustificativas() {
+  const perfil = auth.getPerfil();
+  if (['coordenador', 'diretor', 'admin'].includes(perfil)) return renderAdministracaoJustificativas();
+  if (perfil === 'professor') return renderEnviarJustificativaEscola();
+  if (perfil === 'responsavel') return renderEnviarJustificativaResponsavel();
+
+  return `
+    <div class="section-title">JUSTIFICATIVAS</div>
+    <p style="color:var(--text-light)">Justificativas de falta devem ser enviadas pelo responsavel vinculado ou por um professor.</p>`;
+}
+
+async function renderAdministracaoJustificativas() {
+  let justs = [];
+  try { justs = await api.frequencia.justificativas(); } catch {}
+
+  setTimeout(() => {
+    document.querySelectorAll('.btn-aprovar, .btn-rejeitar').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const status = btn.classList.contains('btn-aprovar') ? 'aprovada' : 'rejeitada';
+        try {
+          await api.frequencia.avaliarJustificativa(id, status);
+          const row = btn.closest('tr');
+          row.style.background = status === 'aprovada' ? '#dcfce7' : '#fee2e2';
+          row.querySelector('[data-status-cell]').innerHTML = `<span class="badge ${status === 'aprovada' ? 'badge-green' : 'badge-red'}">${status}</span>`;
+          row.querySelector('td:last-child').innerHTML = 'Avaliada';
+        } catch (e) { alert(e.message); }
+      });
+    });
+  }, 100);
+
+  return `
+    <div class="section-title">LOG DE JUSTIFICATIVAS</div>
+    ${justs.length === 0 ? '<p style="color:var(--text-light)">Nenhuma justificativa enviada.</p>' : `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Aluno</th><th>Descricao</th><th>Status</th><th>Data</th><th>Acoes</th></tr></thead>
+        <tbody>
+          ${justs.map(j => `
+            <tr>
+              <td>Aluno ${j.aluno_id}</td>
+              <td>${escapeHtml(j.descricao)}</td>
+              <td data-status-cell><span class="badge ${j.status === 'aprovada' ? 'badge-green' : j.status === 'rejeitada' ? 'badge-red' : 'badge-yellow'}">${j.status}</span></td>
+              <td>${formatDate(j.created_at)}</td>
+              <td>
+                ${j.status === 'pendente' ? `
+                  <button class="btn btn-success btn-sm btn-aprovar" data-id="${j.id}">Aprovar</button>
+                  <button class="btn btn-danger btn-sm btn-rejeitar" data-id="${j.id}" style="margin-left:6px">Rejeitar</button>
+                ` : 'Avaliada'}
+              </td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`}`;
+}
+
+async function renderEnviarJustificativaEscola() {
+  let alunos = [];
+  try { alunos = await api.admin.alunos(); } catch {}
+
+  setTimeout(() => {
+    document.getElementById('btn-criar-justificativa')?.addEventListener('click', async () => {
+      const alunoId = parseInt(document.getElementById('just-aluno')?.value, 10);
+      const descricao = document.getElementById('just-descricao')?.value?.trim();
+      if (!alunoId || !descricao) {
+        alert('Selecione o aluno e descreva a justificativa.');
+        return;
+      }
+      try {
+        await api.frequencia.criarJustificativa({ aluno_id: alunoId, descricao });
+        alert('Justificativa enviada para a Administracao.');
+        window.atlasNav?.('justificativas');
+      } catch (e) { alert(e.message); }
+    });
+  }, 100);
+
+  return `
+    <div class="section-title">ENVIAR JUSTIFICATIVA</div>
+    <div style="margin-bottom:16px;padding:14px;border:1px solid var(--border);border-radius:8px;background:var(--bg)">
+      <div class="form-row">
+        <div class="field">
+          <label>Aluno</label>
+          <select id="just-aluno">
+            <option value="">Selecione...</option>
+            ${alunos.map(a => `<option value="${a.id}">${a.usuario?.nome || 'Aluno ' + a.id}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field" style="grid-column:1/-1">
+          <label>Justificativa</label>
+          <textarea id="just-descricao" rows="2" placeholder="Descreva o motivo da falta..."></textarea>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="btn-criar-justificativa">Registrar justificativa</button>
+    </div>
+    <p style="color:var(--text-light);font-size:13px">A justificativa fica pendente para Coordenacao, Direcao ou Admin avaliar na aba Administracao.</p>`;
+}
+
+async function renderEnviarJustificativaResponsavel() {
+  let justs = [];
+  try { justs = await api.frequencia.justificativas(); } catch {}
+
+  setTimeout(() => {
+    document.getElementById('btn-criar-justificativa')?.addEventListener('click', async () => {
+      const descricao = document.getElementById('just-descricao')?.value?.trim();
+      if (!descricao) {
+        alert('Descreva a justificativa.');
+        return;
+      }
+      try {
+        await api.frequencia.criarJustificativa({ descricao });
+        alert('Justificativa enviada para a Administracao.');
+        window.atlasNav?.('justificativas');
+      } catch (e) { alert(e.message); }
+    });
+  }, 100);
+
+  return `
+    <div class="section-title">ENVIAR JUSTIFICATIVA</div>
+    <div style="margin-bottom:16px;padding:14px;border:1px solid var(--border);border-radius:8px;background:var(--bg)">
+      <div class="field">
+        <label>Justificativa</label>
+        <textarea id="just-descricao" rows="3" placeholder="Descreva o motivo da falta..."></textarea>
+      </div>
+      <button class="btn btn-primary" id="btn-criar-justificativa">Registrar justificativa</button>
+    </div>
+    <div class="section-title">HISTORICO</div>
+    ${justs.length === 0 ? '<p style="color:var(--text-light)">Nenhuma justificativa enviada.</p>' : `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Descricao</th><th>Status</th><th>Data</th></tr></thead>
+        <tbody>
+          ${justs.map(j => `
+            <tr>
+              <td>${escapeHtml(j.descricao)}</td>
+              <td><span class="badge ${j.status === 'aprovada' ? 'badge-green' : j.status === 'rejeitada' ? 'badge-red' : 'badge-yellow'}">${j.status}</span></td>
+              <td>${formatDate(j.created_at)}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`}`;
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '-';
+  const d = new Date(dateStr);
+  if (isNaN(d)) return dateStr;
+  return d.toLocaleDateString('pt-BR');
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch]));
+}

@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#3D5F97">
+  <meta name="description" content="ATLAS - Ambiente Tecnológico de Logística Acadêmica e Serviços">
+  <title>ATLAS - Sistema Escolar</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="assets/img/icons/logo-atlas.png">
+  <link rel="apple-touch-icon" href="assets/img/icons/logo-atlas.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/main.css?v=loginfix20260608">
+  <script src="https://unpkg.com/@phosphor-icons/web@2.1.1" defer></script>
+</head>
+<body>
+
+<!-- ── Login Page ──────────────────────────────────────────────────────────── -->
+<div id="login-page" class="visible">
+  <div class="atlas-intro" id="atlas-intro" aria-hidden="true">
+    <div class="atlas-intro-grid"></div>
+    <div class="atlas-intro-atmosphere"></div>
+    <div class="atlas-intro-corner atlas-intro-corner-tl"></div>
+    <div class="atlas-intro-corner atlas-intro-corner-tr"></div>
+    <div class="atlas-intro-corner atlas-intro-corner-bl"></div>
+    <div class="atlas-intro-corner atlas-intro-corner-br"></div>
+    <div class="atlas-intro-line"></div>
+    <div class="atlas-intro-side">Sistema Escolar - 2026</div>
+    <div class="atlas-intro-center">
+      <div class="atlas-intro-kicker">Bem-vindo ao</div>
+      <div class="atlas-intro-logo">ATLAS<span>°</span></div>
+      <div class="atlas-intro-separator"></div>
+      <div class="atlas-intro-sub">Ambiente Tecnologico de Logistica Academica e Servicos</div>
+    </div>
+    <div class="atlas-intro-status">
+      <div class="atlas-intro-progress"><div id="atlas-intro-bar"></div></div>
+      <div class="atlas-intro-status-row">
+        <div id="atlas-intro-dot"></div>
+        <div id="atlas-intro-msg">Verificando credenciais</div>
+        <div id="atlas-intro-pct">0%</div>
+      </div>
+    </div>
+    <img src="assets/img/icons/logo-atlas.png" alt="">
+    <strong>ATLAS°</strong>
+    <span>Ambiente Tecnologico de Logistica Academica e Servicos</span>
+  </div>
+
+  <!-- Lado esquerdo: apresentação -->
+  <div class="login-left">
+    <div class="login-left-inner">
+      <h1 class="login-brand">ATLAS°</h1>
+      <p class="login-tagline">Ambiente Tecnológico de<br>Logística Acadêmica e Serviços</p>
+
+      <div class="login-divider"></div>
+
+      <p class="login-features-title">O que o ATLAS oferece:</p>
+      <ul class="login-features">
+        <li><span class="lf-icon">🤖</span><div><strong>IA Integrada</strong><span>Assistente virtual pedagógico</span></div></li>
+        <li><span class="lf-icon">🏫</span><div><strong>HUB Escola</strong><span>Central de serviços escolares</span></div></li>
+        <li><span class="lf-icon">📊</span><div><strong>Notas e Boletim</strong><span>Lançamento e visualização online</span></div></li>
+        <li><span class="lf-icon">✅</span><div><strong>Frequência Digital</strong><span>Registro e justificativas</span></div></li>
+        <li><span class="lf-icon">💬</span><div><strong>Chat em Tempo Real</strong><span>Comunicação por turma</span></div></li>
+        <li><span class="lf-icon">📚</span><div><strong>Biblioteca Virtual</strong><span>Acervo e empréstimos online</span></div></li>
+        <li><span class="lf-icon">📅</span><div><strong>Calendário Escolar</strong><span>Eventos e cronogramas</span></div></li>
+        <li><span class="lf-icon">🏆</span><div><strong>Ranking por Turma</strong><span>Desempenho e evolução</span></div></li>
+        <li><span class="lf-icon">🔬</span><div><strong>Laboratórios</strong><span>Reservas sem conflito</span></div></li>
+        <li><span class="lf-icon">🔔</span><div><strong>Comunicados</strong><span>Notificações em tempo real</span></div></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Lado direito: formulário -->
+  <div class="login-right">
+    <div class="auth-carousel" id="auth-carousel">
+      <button class="auth-arrow auth-arrow-left" id="btn-auth-login" type="button" aria-label="Voltar para login">
+        <i class="ph ph-caret-left"></i>
+      </button>
+
+      <div class="auth-carousel-viewport">
+        <div class="auth-carousel-track">
+          <div class="login-form-box auth-panel">
+            <div class="login-form-header">
+              <h2>Bem-vindo de volta</h2>
+              <p>Entre com seu e-mail institucional</p>
+            </div>
+
+            <div class="form-group">
+              <label for="login-email">E-mail institucional</label>
+              <input type="email" id="login-email" placeholder="nome@escola.pr.gov.br" autocomplete="email">
+            </div>
+
+            <div class="form-group">
+              <label for="login-senha">Senha</label>
+              <div class="input-password-wrap">
+                <input type="password" id="login-senha" placeholder="Digite sua senha" autocomplete="current-password">
+                <button type="button" class="btn-toggle-pass" id="btn-toggle-pass" tabindex="-1">&#128065;</button>
+              </div>
+            </div>
+
+            <label class="login-remember">
+              <input type="checkbox" id="login-lembrar">
+              Lembrar dispositivo
+            </label>
+
+            <div id="login-error" class="login-error"></div>
+
+            <button class="btn-google" id="btn-google-login" type="button">
+              <span class="google-mark">G</span>
+              <span>Entrar com Google</span>
+            </button>
+
+            <div class="login-separator"><span>ou</span></div>
+
+            <button class="btn-login" id="btn-login-submit">Entrar</button>
+
+            <p class="login-domains">Acesso exclusivo: @escola.pr.gov.br</p>
+            <p class="login-lgpd">Ao entrar voce concorda com nossa <a href="politica-privacidade.html">Politica de Privacidade</a></p>
+          </div>
+
+          <div class="login-form-box auth-panel">
+            <div class="login-form-header">
+              <h2>Criar conta</h2>
+              <p>Cadastre-se com seu e-mail institucional</p>
+            </div>
+
+            <div class="form-group">
+              <label for="cadastro-nome">Nome completo</label>
+              <input type="text" id="cadastro-nome" placeholder="Seu nome" autocomplete="name">
+            </div>
+
+            <div class="form-group">
+              <label for="cadastro-email">E-mail institucional</label>
+              <input type="email" id="cadastro-email" placeholder="nome@escola.pr.gov.br" autocomplete="email">
+            </div>
+
+            <div class="form-group">
+              <label for="cadastro-perfil">Tipo de usuario</label>
+              <select id="cadastro-perfil">
+                <option value="aluno">Aluno</option>
+                <option value="responsavel">Responsavel</option>
+              </select>
+            </div>
+
+            <div class="form-group" id="cadastro-token-wrap" style="display:none">
+              <label for="cadastro-token">Token do aluno</label>
+              <input type="text" id="cadastro-token" placeholder="ATL-X7K9-P4M2" maxlength="13" style="text-transform:uppercase">
+            </div>
+
+            <div class="form-group">
+              <label for="cadastro-senha">Senha do ATLAS</label>
+              <div class="input-password-wrap">
+                <input type="password" id="cadastro-senha" placeholder="Crie uma senha" autocomplete="new-password">
+                <button type="button" class="btn-toggle-pass" id="btn-toggle-cadastro-pass" tabindex="-1">&#128065;</button>
+              </div>
+            </div>
+
+            <label class="login-remember">
+              <input type="checkbox" id="cadastro-lembrar">
+              Lembrar dispositivo
+            </label>
+
+            <div id="cadastro-error" class="login-error"></div>
+
+            <button class="btn-google" id="btn-google-cadastro" type="button">
+              <span class="google-mark">G</span>
+              <span>Cadastrar com Google</span>
+            </button>
+
+            <div class="login-separator"><span>ou</span></div>
+
+            <button class="btn-login" id="btn-cadastro-submit">Cadastrar</button>
+
+            <p class="login-domains">Permitido apenas: @escola.pr.gov.br</p>
+            <p class="login-lgpd">A senha criada aqui e a senha do ATLAS, nao a senha do seu e-mail.</p>
+          </div>
+        </div>
+      </div>
+
+      <button class="auth-arrow auth-arrow-right" id="btn-auth-cadastro" type="button" aria-label="Ir para cadastro">
+        <i class="ph ph-caret-right"></i>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- -- Main App ─────────────────────────────────────────────────────────────── -->
+<div id="app" style="display:none; flex-direction:column; height:100vh;">
+
+  <!-- Header -->
+  <div id="header">
+    <div class="header-logo">
+      <div class="logo-text">ATLAS</div>
+      <div class="logo-sub">Ambiente<br>Tecnologico de<br>Logistica<br>Academica e<br>Servicos</div>
+    </div>
+    <div class="header-banner">
+      <img
+        src="assets/img/banner-atlas.png"
+        alt="Banner do ATLAS"
+        class="atlas-banner-image"
+      >
+    </div>
+    <div class="header-actions">
+      <button class="header-action-btn" id="btn-perfil" title="Perfil">
+        <span class="icon">👤</span>
+        <span id="header-perfil-label">LOGIN</span>
+      </button>
+      <button class="header-action-btn" id="btn-notif" title="Notificações" style="position:relative">
+        <span class="icon">✉️</span>
+        <span>CAIXA D.E.</span>
+        <span class="notif-badge" id="notif-badge" style="display:none">0</span>
+      </button>
+      <button class="header-action-btn" id="btn-config" title="Configurações">
+        <span class="icon"><i class="ph ph-gear-six" style="font-size:26px"></i></span>
+        <span>CONFIG.</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div id="main">
+    <!-- Sidebar -->
+    <nav id="sidebar">
+      <div class="sidebar-hamburger" id="sidebar-toggle">☰</div>
+      <div id="nav-items"></div>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-footer">
+        <div class="nav-item" data-route="manual">
+          <span class="nav-icon"><i class="ph ph-book-open-text"></i></span>
+          <span class="nav-label">Manual</span>
+        </div>
+        <div class="nav-item" data-route="sobre">
+          <span class="nav-icon"><i class="ph ph-info"></i></span>
+          <span class="nav-label">Sobre</span>
+        </div>
+        <div class="nav-item" id="btn-logout">
+          <span class="nav-icon"><i class="ph ph-sign-out"></i></span>
+          <span class="nav-label">Sair</span>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Content Panel -->
+    <div id="content-panel">
+      <!-- Quick bar -->
+      <div id="quick-bar">
+        <button class="quick-btn" data-route="email">E-MAIL</button>
+        <button class="quick-btn" data-route="calendario">CALENDÁRIO</button>
+        <button class="quick-btn" data-route="cronograma">CRONOGRAMAS</button>
+        <button class="quick-btn" data-route="wifi">WI-FI</button>
+      </div>
+      <!-- Content area -->
+      <div id="content-area">
+        <div class="card">
+          <div class="card-corner"></div>
+          <div id="page-content">
+            <div class="loading"><div class="spinner"></div> Carregando...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Modal Config ──────────────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="modal-config">
+  <div class="modal cfg-modal">
+    <div class="modal-header">
+      <div style="display:flex;align-items:center;gap:10px">
+        <i class="ph ph-gear-six" style="font-size:22px;color:var(--primary)"></i>
+        <h3 style="margin:0">Configurações</h3>
+      </div>
+      <button class="modal-close" id="modal-config-close">✕</button>
+    </div>
+
+    <!-- ── Conta ── -->
+    <div class="cfg-section">
+      <div class="cfg-section-title"><i class="ph ph-user-circle"></i> Conta</div>
+      <div class="cfg-row">
+        <span class="cfg-label">Usuário</span>
+        <span id="config-user-nome" class="cfg-value">—</span>
+      </div>
+      <div class="cfg-row">
+        <span class="cfg-label">Perfil</span>
+        <span id="config-user-perfil" class="cfg-value">—</span>
+      </div>
+    </div>
+
+    <!-- ── Acessibilidade ── -->
+    <div class="cfg-section">
+      <div class="cfg-section-title"><i class="ph ph-eye"></i> Acessibilidade</div>
+
+      <!-- Tamanho de fonte -->
+      <div class="cfg-row cfg-row-col">
+        <div style="display:flex;justify-content:space-between;align-items:center;width:100%">
+          <span class="cfg-label"><i class="ph ph-text-aa"></i> Tamanho de fonte</span>
+          <span id="cfg-font-val" class="cfg-value">14px</span>
+        </div>
+        <input type="range" id="cfg-font-size" min="12" max="20" step="1" value="14" class="cfg-slider">
+        <div style="display:flex;justify-content:space-between;width:100%;margin-top:2px">
+          <span style="font-size:11px;color:#94a3b8">Pequeno</span>
+          <span style="font-size:11px;color:#94a3b8">Grande</span>
+        </div>
+      </div>
+
+      <!-- Contraste -->
+      <div class="cfg-row">
+        <span class="cfg-label"><i class="ph ph-circle-half"></i> Alto contraste</span>
+        <label class="cfg-toggle">
+          <input type="checkbox" id="cfg-contrast">
+          <span class="cfg-toggle-track"><span class="cfg-toggle-thumb"></span></span>
+        </label>
+      </div>
+
+      <!-- Saturação -->
+      <div class="cfg-row cfg-row-col">
+        <div style="display:flex;justify-content:space-between;align-items:center;width:100%">
+          <span class="cfg-label"><i class="ph ph-paint-bucket"></i> Saturação</span>
+          <span id="cfg-sat-val" class="cfg-value">100%</span>
+        </div>
+        <input type="range" id="cfg-saturation" min="0" max="200" step="10" value="100" class="cfg-slider">
+        <div style="display:flex;justify-content:space-between;width:100%;margin-top:2px">
+          <span style="font-size:11px;color:#94a3b8">Cinza</span>
+          <span style="font-size:11px;color:#94a3b8">Vívido</span>
+        </div>
+      </div>
+
+      <!-- Sublinhar links -->
+      <div class="cfg-row">
+        <span class="cfg-label"><i class="ph ph-text-underline"></i> Sempre sublinhar links</span>
+        <label class="cfg-toggle">
+          <input type="checkbox" id="cfg-underline">
+          <span class="cfg-toggle-track"><span class="cfg-toggle-thumb"></span></span>
+        </label>
+      </div>
+
+      <!-- Tema -->
+      <div class="cfg-row">
+        <span class="cfg-label"><i class="ph ph-moon-stars"></i> Tema escuro</span>
+        <label class="cfg-toggle">
+          <input type="checkbox" id="cfg-dark-mode">
+          <span class="cfg-toggle-track"><span class="cfg-toggle-thumb"></span></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- ── Sistema ── -->
+    <div class="cfg-section">
+      <div class="cfg-section-title"><i class="ph ph-info"></i> Sistema</div>
+      <div class="cfg-row">
+        <span class="cfg-label"><i class="ph ph-download-simple"></i> Aplicativo ATLAS</span>
+        <button class="btn btn-secondary btn-sm" id="config-install-pwa" type="button">Instalar PWA</button>
+      </div>
+      <div class="cfg-row">
+        <span class="cfg-label">Versão ATLAS</span>
+        <span class="cfg-value cfg-badge">2.0.0</span>
+      </div>
+      <div class="cfg-row">
+        <span class="cfg-label"><i class="ph ph-sign-out"></i> Encerrar sessao</span>
+        <button class="btn btn-danger btn-sm" id="config-logout-btn" type="button">Sair</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Notification popup -->
+<div id="notif-popup" class="notif-popup" style="display:none;">
+  <div class="notif-dot"></div>
+  <div class="notif-text" id="notif-popup-text"></div>
+  <button class="notif-x" id="notif-popup-close">✕</button>
+</div>
+
+<!-- VLibras -->
+<div vw class="enabled" id="vlibras">
+  <div vw-access-button class="active"></div>
+  <div vw-plugin-wrapper>
+    <div class="vw-plugin-top-wrapper"></div>
+  </div>
+</div>
+<script src="https://vlibras.gov.br/app/vlibras-plugin.js"></script>
+<script>new window.VLibras.Widget('https://vlibras.gov.br/app');</script>
+
+<script>
+  // Mostrar/ocultar senha
+  document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('btn-toggle-pass');
+    const inp = document.getElementById('login-senha');
+    if (btn && inp) {
+      btn.addEventListener('click', () => {
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+        btn.textContent = inp.type === 'password' ? '👁' : '🙈';
+      });
+    }
+  });
+</script>
+<script src="config.js?v=loginfix20260608"></script>
+<script src="assets/js/app.js?v=loginfix20260608" type="module"></script>
+</body>
+</html>

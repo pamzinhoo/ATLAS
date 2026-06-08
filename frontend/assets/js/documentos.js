@@ -1,0 +1,154 @@
+import { api } from './api.js';
+import { auth } from './auth.js';
+
+export async function renderDocumentos() {
+  const perfil = auth.getPerfil();
+  if (['coordenador', 'diretor', 'admin'].includes(perfil)) return renderGestaoDocumentos();
+  return renderMeusDocumentos();
+}
+
+async function renderMeusDocumentos() {
+  let docs = [];
+  try { docs = await api.get('/documentos/'); } catch {}
+
+  const TIPOS = [
+    { value: 'declaracao_matricula', label: 'Declaração de Matrícula' },
+    { value: 'historico_parcial', label: 'Histórico Escolar Parcial' },
+    { value: 'atestado_frequencia', label: 'Atestado de Frequência' },
+  ];
+
+  setTimeout(() => {
+    document.querySelectorAll('.btn-solicitar').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Solicitando...';
+        try {
+          await api.post(`/documentos/solicitar?tipo=${btn.dataset.tipo}`);
+          window.atlasNav('documentos');
+        } catch (e) {
+          alert(e.message);
+          btn.disabled = false;
+          btn.textContent = 'Solicitar';
+        }
+      });
+    });
+    document.querySelectorAll('.btn-baixar-doc').forEach(btn => {
+      btn.addEventListener('click', () => baixarDocumento(btn.dataset.id, btn.dataset.tipo));
+    });
+  }, 50);
+
+  return `
+    <div class="section-title">MEUS DOCUMENTOS</div>
+    <div class="section-title" style="font-size:12px;margin-bottom:8px">SOLICITAR NOVO</div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px">
+      ${TIPOS.map(t => `<button class="btn btn-primary btn-solicitar" data-tipo="${t.value}">${t.label}</button>`).join('')}
+    </div>
+    <div class="section-title">DOCUMENTOS EMITIDOS</div>
+    ${docs.length === 0 ? '<p style="color:var(--text-light)">Nenhum documento solicitado ainda.</p>' : ''}
+    ${docs.map(d => `
+      <div class="card" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <strong>${d.titulo}</strong>
+          <div style="font-size:12px;color:var(--text-light)">
+            ${d.assinado
+              ? `<span class="badge badge-green">Assinado em ${d.data_assinatura}</span>`
+              : '<span class="badge badge-mid">Aguardando assinatura</span>'}
+          </div>
+          <div style="font-size:11px;color:var(--text-light)">Solicitado em ${d.created_at?.slice(0, 10)}</div>
+        </div>
+        ${d.assinado ? `<button class="btn btn-primary btn-sm btn-baixar-doc" data-id="${d.id}" data-tipo="${d.tipo}">PDF</button>` : ''}
+      </div>`).join('')}`;
+}
+
+async function renderGestaoDocumentos() {
+  let docs = [];
+  try { docs = await api.get('/documentos/'); } catch {}
+
+  setTimeout(() => {
+    document.querySelectorAll('.btn-assinar-doc').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const docId = btn.dataset.id;
+        const fileInput = document.getElementById(`doc-anexo-${docId}`);
+        const fd = new FormData();
+        if (fileInput?.files?.[0]) fd.append('arquivo', fileInput.files[0]);
+        btn.disabled = true;
+        btn.textContent = 'Assinando...';
+        try {
+          await api.upload(`/documentos/${docId}/assinar`, fd);
+          window.atlasNav('documentos');
+        } catch (e) {
+          alert(e.message);
+          btn.disabled = false;
+          btn.textContent = 'Assinar';
+        }
+      });
+    });
+    document.querySelectorAll('.btn-baixar-doc').forEach(btn => {
+      btn.addEventListener('click', () => baixarDocumento(btn.dataset.id, btn.dataset.tipo));
+    });
+  }, 50);
+
+  const pendentes = docs.filter(d => !d.assinado);
+  const assinados = docs.filter(d => d.assinado);
+
+  return `
+    <div class="section-title">GESTÃO DE DOCUMENTOS</div>
+    <div class="dash-grid" style="margin-bottom:16px">
+      <div class="dash-card"><div class="dc-value">${docs.length}</div><div class="dc-label">Total</div></div>
+      <div class="dash-card"><div class="dc-value" style="color:#f59e0b">${pendentes.length}</div><div class="dc-label">Pendentes</div></div>
+      <div class="dash-card"><div class="dc-value" style="color:#16a34a">${assinados.length}</div><div class="dc-label">Assinados</div></div>
+    </div>
+    ${pendentes.length > 0 ? `
+      <div class="section-title" style="color:#f59e0b">PENDENTES DE ASSINATURA</div>
+      ${pendentes.map(d => docCard(d, true)).join('')}
+    ` : ''}
+    <div class="section-title" style="margin-top:16px">DOCUMENTOS ASSINADOS</div>
+    ${assinados.length === 0 ? '<p style="color:var(--text-light)">Nenhum documento assinado.</p>' : ''}
+    ${assinados.map(d => docCard(d, false)).join('')}`;
+}
+
+function docCard(d, pendente) {
+  return `
+    <div class="card" style="margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <strong>${d.titulo}</strong>
+          <div style="font-size:11px;color:var(--text-light)">Solicitado em ${d.created_at?.slice(0, 10)}</div>
+          ${d.assinado ? `<span class="badge badge-green" style="font-size:10px">Assinado ${d.data_assinatura}</span>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          ${pendente ? `
+            <input id="doc-anexo-${d.id}" type="file" accept="application/pdf" style="max-width:220px">
+            <button class="btn btn-success btn-sm btn-assinar-doc" data-id="${d.id}">Assinar</button>
+          ` : `<button class="btn btn-primary btn-sm btn-baixar-doc" data-id="${d.id}" data-tipo="${d.tipo}">PDF</button>`}
+        </div>
+      </div>
+    </div>`;
+}
+
+async function baixarDocumento(docId, tipo) {
+  const base = (window.ATLAS_CONFIG?.apiUrl) || 'http://localhost:8000/api';
+  try {
+    let res = await fetch(`${base}/documentos/${docId}/pdf`, {
+      credentials: 'include',
+    });
+    if (res.status === 401) {
+      await api.auth.me();
+      res = await fetch(`${base}/documentos/${docId}/pdf`, {
+        credentials: 'include',
+      });
+    }
+    if (!res.ok) throw new Error('Erro ao gerar PDF');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${tipo || 'documento'}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert('Erro: ' + e.message);
+  }
+}

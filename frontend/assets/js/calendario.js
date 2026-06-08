@@ -1,0 +1,357 @@
+import { api } from './api.js';
+import { auth } from './auth.js';
+
+const DIAS_SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const MESES = ['Janeiro', 'Fevereiro', 'Marco', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+let currentDate = new Date();
+let selectedDateKey = null;
+
+export async function renderCalendario() {
+  const perfil = auth.getPerfil();
+  const canSync = ['admin', 'diretor', 'coordenador', 'aluno'].includes(perfil);
+  const canCreate = ['admin', 'diretor', 'coordenador', 'professor'].includes(perfil);
+  const canAnnotate = perfil !== 'responsavel';
+  const canDelete = ['admin', 'diretor', 'coordenador'].includes(perfil);
+
+  const html = `
+    <div class="section-title">CALENDARIO ESCOLAR
+      <span style="float:right;display:flex;gap:8px">
+        ${canCreate ? `<button id="btn-novo-evento" style="font-size:11px;padding:4px 10px;background:#1f2937;color:#fff;border:none;border-radius:4px;cursor:pointer">+ Novo Evento</button>` : ''}
+        ${canSync ? `<button id="btn-sync-seed" style="font-size:11px;padding:4px 10px;background:#3D5F97;color:#fff;border:none;border-radius:4px;cursor:pointer">Sincronizar com SEED</button>` : ''}
+      </span>
+    </div>
+    <div class="cal-wrap">
+      <div class="cal-main" id="cal-main"></div>
+      <div class="cal-legend">
+        <div style="font-size:12px;font-weight:700;margin-bottom:8px">LEGENDA</div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#bfdbfe"></div><span>Continuidade das ferias / Inicio aulas</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#fde68a"></div><span>Inicio e termino das aulas</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#3D5F97"></div><span>Inicio e termino de trimestre</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#bbf7d0"></div><span>Estudo e Planejamento</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#1f2937"></div><span>Evento da escola</span></div>
+        <div style="margin-top:10px;font-size:12px;font-weight:700;margin-bottom:8px">EVENTOS DO MES</div>
+        <div id="cal-eventos-lista" style="display:flex;flex-direction:column;gap:8px"></div>
+        ${canAnnotate ? `
+          <div class="cal-anotacoes">
+            <label id="cal-selected-date-label">ANOTACAO DO DIA</label>
+            <textarea id="cal-anotacoes-text" maxlength="50" placeholder="Selecione um dia e escreva ate 50 caracteres"></textarea>
+            <div style="font-size:11px;color:var(--text-light);margin-top:6px"><span id="cal-anotacao-count">0</span>/50</div>
+          </div>
+        ` : ''}
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-evento" style="display:none">
+      <div class="modal" style="max-width:480px">
+        <div class="modal-header">
+          <h3>Novo Evento</h3>
+          <button class="modal-close" id="modal-evento-close">X</button>
+        </div>
+        <div class="form-row">
+          <div class="field" style="grid-column:1/-1">
+            <label>Titulo *</label>
+            <input type="text" id="ev-titulo" placeholder="Nome do evento">
+          </div>
+          <div class="field">
+            <label>Tipo</label>
+            <select id="ev-tipo">
+              <option value="evento">Evento da escola</option>
+              <option value="reuniao">Reuniao</option>
+              <option value="feriado">Feriado</option>
+              <option value="recesso">Recesso</option>
+              <option value="planejamento">Planejamento</option>
+              <option value="conselho">Conselho de Classe</option>
+              <option value="trimestre">Trimestre</option>
+              <option value="encerramento">Encerramento</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Cor</label>
+            <input type="color" id="ev-cor" value="#1f2937">
+          </div>
+          <div class="field">
+            <label>Data de inicio *</label>
+            <input type="date" id="ev-data-inicio">
+          </div>
+          <div class="field">
+            <label>Data de fim</label>
+            <input type="date" id="ev-data-fim">
+          </div>
+          <div class="field" style="grid-column:1/-1">
+            <label>Descricao</label>
+            <input type="text" id="ev-descricao" placeholder="Detalhes do evento">
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:16px">
+          <button class="btn btn-primary" id="btn-salvar-evento">Salvar Evento</button>
+          <button class="btn btn-secondary" id="btn-cancelar-evento">Cancelar</button>
+        </div>
+      </div>
+    </div>`;
+
+  setTimeout(() => {
+    renderMonth(canDelete);
+    bindCalendarNotes(canAnnotate);
+
+    document.getElementById('btn-sync-seed')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-sync-seed');
+      btn.disabled = true;
+      btn.textContent = 'Sincronizando...';
+      try {
+        const res = await api.calendario.syncSeed();
+        btn.textContent = `Importados ${res.importados}`;
+        setTimeout(() => renderMonth(canDelete), 300);
+      } catch (e) {
+        btn.textContent = `Erro: ${e.message}`;
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btn-novo-evento')?.addEventListener('click', () => {
+      const modal = document.getElementById('modal-evento');
+      if (modal) modal.style.display = 'flex';
+      const y = currentDate.getFullYear();
+      const m = String(currentDate.getMonth() + 1).padStart(2, '0');
+      document.getElementById('ev-data-inicio').value = `${y}-${m}-01`;
+    });
+
+    document.getElementById('modal-evento-close')?.addEventListener('click', fecharModalEvento);
+    document.getElementById('btn-cancelar-evento')?.addEventListener('click', fecharModalEvento);
+
+    document.getElementById('ev-tipo')?.addEventListener('change', (e) => {
+      const map = {
+        evento: '#1f2937',
+        reuniao: '#1f2937',
+        feriado: '#e74c3c',
+        recesso: '#f59e0b',
+        trimestre: '#3D5F97',
+        planejamento: '#bbf7d0',
+        encerramento: '#fde68a',
+        conselho: '#94a3b8',
+      };
+      const sel = document.getElementById('ev-cor');
+      if (sel && map[e.target.value]) sel.value = map[e.target.value];
+    });
+
+    document.getElementById('btn-salvar-evento')?.addEventListener('click', async () => {
+      const titulo = document.getElementById('ev-titulo')?.value?.trim();
+      const tipo = document.getElementById('ev-tipo')?.value;
+      const cor = document.getElementById('ev-cor')?.value;
+      const dataInicio = document.getElementById('ev-data-inicio')?.value;
+      const dataFim = document.getElementById('ev-data-fim')?.value || null;
+      const descricao = document.getElementById('ev-descricao')?.value?.trim() || null;
+
+      if (!titulo || !dataInicio) {
+        alert('Preencha titulo e data de inicio.');
+        return;
+      }
+
+      try {
+        await api.calendario.create({ titulo, tipo, cor, data_inicio: dataInicio, data_fim: dataFim, descricao });
+        fecharModalEvento();
+        await renderMonth(canDelete);
+      } catch (e) {
+        alert(e.message);
+      }
+    });
+  }, 50);
+
+  return html;
+}
+
+function bindCalendarNotes(canAnnotate) {
+  if (!canAnnotate) return;
+  const notes = document.getElementById('cal-anotacoes-text');
+  const count = document.getElementById('cal-anotacao-count');
+  if (!notes || !count) return;
+
+  notes.addEventListener('input', () => {
+    const key = selectedDateKey;
+    const store = getCalendarNotesStore();
+    const value = (notes.value || '').slice(0, 50);
+    notes.value = value;
+    count.textContent = value.length;
+    if (!key) return;
+    if (value) store[key] = value;
+    else delete store[key];
+    localStorage.setItem(calendarNotesStorageKey(), JSON.stringify(store));
+    updateCalendarDayNotes();
+  });
+}
+
+function fecharModalEvento() {
+  const modal = document.getElementById('modal-evento');
+  if (modal) modal.style.display = 'none';
+  ['ev-titulo', 'ev-descricao', 'ev-data-inicio', 'ev-data-fim'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+
+async function renderMonth(canDelete = ['admin', 'diretor', 'coordenador'].includes(auth.getPerfil())) {
+  const container = document.getElementById('cal-main');
+  if (!container) return;
+
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
+  const mesStr = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const canAnnotate = auth.getPerfil() !== 'responsavel';
+
+  let eventos = [];
+  try { eventos = await api.calendario.list({ mes: mesStr }); } catch {}
+
+  const eventMap = {};
+  eventos.forEach(ev => {
+    const day = ev.data_inicio.split('T')[0];
+    if (!eventMap[day]) eventMap[day] = [];
+    eventMap[day].push(ev);
+  });
+
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const today = new Date();
+  const diasLetivos = daysInMonth - [...Array(daysInMonth)].filter((_, i) => {
+    const d = new Date(year, month, i + 1).getDay();
+    return d === 0 || d === 6;
+  }).length - eventos.filter(ev => ev.tipo === 'feriado').length;
+
+  container.innerHTML = `
+    <div class="cal-nav">
+      <button id="cal-prev">◀</button>
+      <h3>${MESES[month]} <input id="cal-year-input" type="number" value="${year}" min="2020" max="2035" style="width:82px;margin-left:8px;padding:4px 6px;border:1px solid var(--border);border-radius:6px"></h3>
+      <button id="cal-next">▶</button>
+    </div>
+    <div class="cal-grid">
+      ${DIAS_SEMANA.map(d => `<div class="cal-day-header">${d}</div>`).join('')}
+      ${[...Array(firstDay)].map(() => '<div class="cal-day other-month"></div>').join('')}
+      ${[...Array(daysInMonth)].map((_, i) => {
+        const day = i + 1;
+        const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const isToday = today.getDate() === day && today.getMonth() === month && today.getFullYear() === year;
+        const evs = eventMap[dateKey] || [];
+        const note = getCalendarNotesStore()[dateKey] || '';
+        return `
+          <div class="cal-day ${isToday ? 'today' : ''}" data-date="${dateKey}" style="${selectedDateKey === dateKey ? 'outline:2px solid #1e40af' : ''}">
+            <div>${day}</div>
+            ${evs.slice(0, 3).map(ev => `<div class="event-dot" style="background:${ev.cor || '#3D5F97'}" title="${ev.titulo}"></div>`).join('')}
+            ${evs.length ? `<div style="margin-top:4px;font-size:10px;line-height:1.15;color:#0f172a">${evs[0].titulo}</div>` : ''}
+            ${canAnnotate && note ? `<div data-day-note="1" style="margin-top:4px;font-size:10px;line-height:1.15;word-break:break-word;color:#1e293b;background:rgba(255,255,255,.75);border-radius:4px;padding:2px 3px;max-height:34px;overflow:hidden">${note}</div>` : ''}
+          </div>`;
+      }).join('')}
+    </div>
+    <div class="cal-dias-letivos">${diasLetivos} dias letivos</div>`;
+
+  renderEventosDoMes(eventos, canDelete);
+
+  document.getElementById('cal-prev')?.addEventListener('click', () => {
+    currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
+    renderMonth(canDelete);
+  });
+  document.getElementById('cal-next')?.addEventListener('click', () => {
+    currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
+    renderMonth(canDelete);
+  });
+  document.getElementById('cal-year-input')?.addEventListener('change', (e) => {
+    const nextYear = parseInt(e.target.value, 10);
+    if (!Number.isFinite(nextYear)) return;
+    currentDate = new Date(nextYear, currentDate.getMonth(), 1);
+    renderMonth(canDelete);
+  });
+
+  if (canAnnotate) {
+    document.querySelectorAll('.cal-day[data-date]').forEach(day => {
+      day.addEventListener('click', () => {
+        selectedDateKey = day.dataset.date;
+        syncSelectedDayInput();
+        renderMonth(canDelete);
+      });
+    });
+    if (!selectedDateKey) selectedDateKey = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+    syncSelectedDayInput();
+  }
+}
+
+function renderEventosDoMes(eventos, canDelete = false) {
+  const lista = document.getElementById('cal-eventos-lista');
+  if (!lista) return;
+  if (!eventos.length) {
+    lista.innerHTML = '<p style="font-size:12px;color:var(--text-light)">Nenhum evento neste mes.</p>';
+    return;
+  }
+  lista.innerHTML = eventos.map(ev => `
+    <div style="display:flex;gap:8px;align-items:flex-start;background:var(--bg-card);border-radius:8px;padding:8px 10px;border:1px solid var(--border)">
+      <div style="width:10px;height:10px;border-radius:999px;background:${ev.cor || '#3D5F97'};margin-top:4px;flex-shrink:0"></div>
+      <div style="min-width:0;flex:1">
+        <div style="font-size:12px;font-weight:700;color:var(--text)">${ev.titulo}</div>
+        <div style="font-size:11px;color:var(--text-light)">${formatEventDate(ev.data_inicio, ev.data_fim)}${ev.tipo ? ` · ${ev.tipo}` : ''}</div>
+        ${ev.descricao ? `<div style="font-size:11px;color:var(--text-light);margin-top:2px">${ev.descricao}</div>` : ''}
+      </div>
+      ${canDelete ? `<button class="btn-del-evento" data-id="${ev.id}" title="Apagar evento" style="width:24px;height:24px;border-radius:6px;background:#fee2e2;color:#dc2626;font-weight:900;flex-shrink:0">x</button>` : ''}
+    </div>
+  `).join('');
+  lista.querySelectorAll('.btn-del-evento').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Apagar este evento do calendario?')) return;
+      try {
+        await api.calendario.delete(btn.dataset.id);
+        await renderMonth(canDelete);
+      } catch (e) {
+        alert(e.message);
+      }
+    });
+  });
+}
+
+function formatEventDate(dataInicio, dataFim) {
+  if (!dataInicio) return '-';
+  if (!dataFim || dataFim === dataInicio) return dataInicio;
+  return `${dataInicio} ate ${dataFim}`;
+}
+
+function syncSelectedDayInput() {
+  const label = document.getElementById('cal-selected-date-label');
+  const input = document.getElementById('cal-anotacoes-text');
+  const count = document.getElementById('cal-anotacao-count');
+  if (!label || !input || !count) return;
+  const store = getCalendarNotesStore();
+  const value = selectedDateKey ? (store[selectedDateKey] || '') : '';
+  label.textContent = selectedDateKey ? `ANOTACAO DO DIA ${selectedDateKey}` : 'ANOTACAO DO DIA';
+  input.value = value;
+  count.textContent = value.length;
+}
+
+function updateCalendarDayNotes() {
+  document.querySelectorAll('.cal-day[data-date]').forEach(el => {
+    const existing = el.querySelector('[data-day-note]');
+    if (existing) existing.remove();
+    const note = getCalendarNotesStore()[el.dataset.date];
+    if (!note) return;
+    const div = document.createElement('div');
+    div.dataset.dayNote = '1';
+    div.style.marginTop = '4px';
+    div.style.fontSize = '10px';
+    div.style.lineHeight = '1.15';
+    div.style.wordBreak = 'break-word';
+    div.style.color = '#1e293b';
+    div.style.background = 'rgba(255,255,255,.75)';
+    div.style.borderRadius = '4px';
+    div.style.padding = '2px 3px';
+    div.style.maxHeight = '34px';
+    div.style.overflow = 'hidden';
+    div.textContent = note;
+    el.appendChild(div);
+  });
+}
+
+function calendarNotesStorageKey() {
+  return `atlas_cal_notes_${auth.getId() || 'anon'}`;
+}
+
+function getCalendarNotesStore() {
+  try {
+    return JSON.parse(localStorage.getItem(calendarNotesStorageKey()) || '{}');
+  } catch {
+    return {};
+  }
+}

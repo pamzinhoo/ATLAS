@@ -1,0 +1,69 @@
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models.models import Auditoria, Usuario
+from utils.security import get_current_user, require_perfil
+
+router = APIRouter(tags=["Saude"])
+
+
+@router.post("/psicologo")
+def criar_chamado_psicologo(
+    body: dict,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_perfil("aluno")),
+):
+    mensagem = (body.get("mensagem") or "").strip()
+    if len(mensagem) < 10:
+        raise HTTPException(400, "Descreva brevemente o motivo do atendimento.")
+
+    aluno = current_user.aluno
+    log = Auditoria(
+        escola_id=current_user.escola_id,
+        usuario_id=current_user.id,
+        acao="chamado_psicologo",
+        tabela_afetada="saude_psicologo",
+        ip=request.client.host if request.client else None,
+        dados_novos={
+            "aluno_id": aluno.id if aluno else None,
+            "aluno_nome": current_user.nome,
+            "turma": aluno.turma.nome if aluno and aluno.turma else None,
+            "mensagem": mensagem,
+            "status": "pendente",
+        },
+    )
+    db.add(log)
+    db.commit()
+    db.refresh(log)
+    return {"message": "Chamado enviado para a equipe escolar.", "id": log.id}
+
+
+@router.get("/psicologo")
+def listar_chamados_psicologo(
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+):
+    q = (
+        db.query(Auditoria)
+        .filter(Auditoria.acao == "chamado_psicologo")
+        .order_by(Auditoria.created_at.desc())
+    )
+    if current_user.perfil.value != "admin" and current_user.escola_id:
+        q = q.filter(Auditoria.escola_id == current_user.escola_id)
+
+    logs = q.limit(max(1, min(limit, 500))).all()
+    return [
+        {
+            "id": log.id,
+            "created_at": log.created_at,
+            "usuario_id": log.usuario_id,
+            "aluno_nome": (log.dados_novos or {}).get("aluno_nome") or (log.usuario.nome if log.usuario else "-"),
+            "turma": (log.dados_novos or {}).get("turma"),
+            "mensagem": (log.dados_novos or {}).get("mensagem"),
+            "status": (log.dados_novos or {}).get("status", "pendente"),
+        }
+        for log in logs
+    ]

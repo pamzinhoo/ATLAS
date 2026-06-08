@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pymysql
+psycopg2-binary
+python-jose[cryptography]
+bcrypt
+python-multipart
+aiofiles
+pydantic-settings
+python-dotenv
+websockets
+httpx
+openpyxl
+pdfplumber
+reportlab
+pypdf
