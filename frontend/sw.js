@@ -1,4 +1,4 @@
-const CACHE = 'atlas-loginfix-20260608';
+const CACHE = 'atlas-v18';
 const ASSETS = [
   '/',
   '/index.html',
