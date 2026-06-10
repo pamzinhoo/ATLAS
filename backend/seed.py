@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from database import Base, SessionLocal, engine
 from models.models import Aluno, Coordenador, PerfilEnum, Professor, Responsavel, Usuario, Escola
+from sqlalchemy import inspect, text
 from utils.security import hash_password
 
 
@@ -62,12 +63,23 @@ def reset_database():
     Base.metadata.create_all(bind=engine)
 
 
+def ensure_seed_migrations():
+    insp = inspect(engine)
+    if "escolas" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("escolas")}
+    with engine.begin() as conn:
+        if "pix_chave" not in cols:
+            conn.execute(text("ALTER TABLE escolas ADD COLUMN pix_chave VARCHAR(200)"))
+
+
 def seed(reset: bool = False):
     if reset:
         print("Limpando banco de dados...")
         reset_database()
     else:
         Base.metadata.create_all(bind=engine)
+    ensure_seed_migrations()
 
     db = SessionLocal()
     try:

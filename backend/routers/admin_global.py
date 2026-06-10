@@ -193,6 +193,12 @@ def _clean_escola_payload(body: dict, partial: bool = False) -> dict:
     if "pacote_redes_sociais_links" in body:
         payload["pacote_redes_sociais_links"] = _normalize_social_links(body.get("pacote_redes_sociais_links"))
 
+    if "pix_chave" in body:
+        pix = (body.get("pix_chave") or "").strip()
+        if pix and len(pix) > 200:
+            raise HTTPException(400, "Chave PIX deve ter no maximo 200 caracteres")
+        payload["pix_chave"] = pix or None
+
     pacotes = payload.get("pacotes")
     links = payload.get("pacote_redes_sociais_links")
     if pacotes is not None:
@@ -290,6 +296,7 @@ def list_escolas(db: Session = Depends(get_db), _=Depends(admin_only)):
             "plano": e.plano,
             "pacotes": list(e.pacotes or []),
             "pacote_redes_sociais_links": e.pacote_redes_sociais_links,
+            "pix_chave": e.pix_chave,
             "max_alunos": e.max_alunos,
             "ativo": e.ativo,
             "email_contato": e.email_contato,
@@ -393,6 +400,7 @@ def get_escola_detail(escola_id: int, db: Session = Depends(get_db), _=Depends(a
         "plano": escola.plano,
         "pacotes": list(escola.pacotes or []),
         "pacote_redes_sociais_links": escola.pacote_redes_sociais_links,
+        "pix_chave": escola.pix_chave,
         "max_alunos": escola.max_alunos,
         "ativo": escola.ativo,
         "created_at": escola.created_at,

@@ -30,6 +30,7 @@ const moeda = (valor) => Number(valor || 0).toLocaleString('pt-BR', {
 });
 
 let cantinaContext = null;
+let pixConfig = null;
 
 const usuarioKey = () => {
   const linkedAlunoId = cantinaContext?.responsavel_aluno_id || cantinaContext?.aluno_id;
@@ -127,6 +128,7 @@ function renderHistorico(conta) {
 }
 
 function renderResponsavel(conta) {
+  const pixChave = pixConfig?.pix_chave || '';
   return `
     <div class="cantina-panel">
       <div class="cantina-balance">
@@ -146,9 +148,21 @@ function renderResponsavel(conta) {
         <div class="field">
           <label for="cantina-metodo">Forma de pagamento</label>
           <select id="cantina-metodo">
-            <option value="pix">Pix</option>
+            <option value="pix" ${pixChave ? '' : 'disabled'}>Pix${pixChave ? '' : ' indisponivel'}</option>
             <option value="debito">Cartao de debito</option>
           </select>
+        </div>
+        <div id="cantina-pix-box" style="${pixChave ? '' : 'display:none'}">
+          <div style="display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:center;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
+            <div style="width:88px;height:88px;background:
+              linear-gradient(90deg,#111 10px,transparent 10px 18px,#111 18px 28px,transparent 28px 38px,#111 38px 48px,transparent 48px 58px,#111 58px 68px,transparent 68px),
+              linear-gradient(#111 10px,transparent 10px 18px,#111 18px 28px,transparent 28px 38px,#111 38px 48px,transparent 48px 58px,#111 58px 68px,transparent 68px);
+              background-size:44px 44px;border:8px solid #fff;box-shadow:inset 0 0 0 2px #111"></div>
+            <div>
+              <strong>PIX da escola</strong>
+              <small style="display:block;color:var(--text-light);word-break:break-all">${pixChave}</small>
+            </div>
+          </div>
         </div>
         <div class="field">
           <label for="cantina-comprovante">Comprovante / identificacao</label>
@@ -196,6 +210,7 @@ function renderAluno(conta) {
 
 export async function renderCantina() {
   try { cantinaContext = await api.auth.me(); } catch { cantinaContext = null; }
+  try { pixConfig = await api.cantina.pix(); } catch { pixConfig = null; }
   const state = loadState();
   const conta = getConta(state);
   saveState(state);
@@ -230,7 +245,7 @@ export async function renderCantina() {
 window.addEventListener('atlas:page-loaded', (event) => {
   if (event.detail?.route !== 'cantina') return;
 
-  document.getElementById('cantina-add-credit')?.addEventListener('click', () => {
+  document.getElementById('cantina-add-credit')?.addEventListener('click', async () => {
     const aluno = cantinaContext?.responsavel_aluno_nome || document.getElementById('cantina-aluno')?.value?.trim() || 'Aluno vinculado';
     const valor = Number(document.getElementById('cantina-valor')?.value || 0);
     const metodo = document.getElementById('cantina-metodo')?.value;
@@ -248,7 +263,14 @@ window.addEventListener('atlas:page-loaded', (event) => {
       alert('O comprovante precisa ser um arquivo PDF.');
       return;
     }
+    if (metodo === 'pix' && !pixConfig?.pix_chave) {
+      alert('A escola ainda nao configurou a chave PIX da cantina.');
+      return;
+    }
     const metodoLabel = metodo === 'pix' ? 'Pix' : 'Cartao de debito';
+    try {
+      await api.cantina.registrarTransacao({ aluno, valor, metodo });
+    } catch {}
     registrarMovimento({
       tipo: 'Pagamento confirmado',
       descricao: `Ticket pago para ${aluno} (${comprovante.name})`,

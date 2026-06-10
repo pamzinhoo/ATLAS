@@ -23,7 +23,7 @@ import { renderDiario } from './diario.js';
 import { renderDocumentos } from './documentos.js';
 import { renderRisco } from './risco.js';
 
-// ── Icon helper (Phosphor Icons) ──────────────────────────────────────────────
+// â”€â”€ Icon helper (Phosphor Icons) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const ic = (name) => `<i class="ph ph-${name}"></i>`;
 let deferredPwaPrompt = null;
 
@@ -46,11 +46,11 @@ window.addEventListener('appinstalled', () => {
   }
 });
 
-// ── Nav definitions by profile ────────────────────────────────────────────────
+// â”€â”€ Nav definitions by profile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const NAV_CONFIG = {
   aluno: [
     { icon: ic('bell'),          label: 'Avisos',     route: 'avisos' },
-    { icon: ic('check-square'),  label: 'FrequÃªncia', route: 'frequencia' },
+    { icon: ic('check-square'),  label: 'Frequência', route: 'frequencia' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
       sub: [
@@ -76,7 +76,7 @@ const NAV_CONFIG = {
   ],
   professor: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
-    { icon: ic('check-square'),  label: 'FrequÃªncia',   route: 'frequencia' },
+    { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
     { icon: ic('clipboard-text'), label: 'Justificativas', route: 'justificativas' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
@@ -95,7 +95,7 @@ const NAV_CONFIG = {
   ],
   coordenador: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
-    { icon: ic('check-square'),  label: 'FrequÃªncia',   route: 'frequencia' },
+    { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
       sub: [
@@ -130,7 +130,7 @@ const NAV_CONFIG = {
   ],
   diretor: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
-    { icon: ic('check-square'),  label: 'Frequencia',   route: 'frequencia' },
+    { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
       sub: [
@@ -164,7 +164,7 @@ const NAV_CONFIG = {
   ],
   responsavel: [
     { icon: ic('bell'),          label: 'Avisos',         route: 'avisos' },
-    { icon: ic('check-square'),  label: 'FrequÃªncia',     route: 'frequencia' },
+    { icon: ic('check-square'),  label: 'Frequência',     route: 'frequencia' },
     {
       icon: ic('student'), label: 'Acompanhamento', route: 'turmas',
       sub: [
@@ -201,12 +201,11 @@ const NAV_CONFIG = {
     { icon: ic('cpu'),            label: 'Monitoramento Tecnico', route: 'sa-sistema' },
     { icon: ic('database'),       label: 'Backups', route: 'sa-backups' },
     { icon: ic('rocket-launch'),  label: 'Central de Atualizacoes', route: 'sa-atualizacoes' },
-    { icon: ic('gear'),           label: 'Configuracoes', route: 'sa-configuracoes' },
     { icon: ic('headset'),        label: 'Modo Suporte', route: 'sa-modo-suporte' },
   ],
 };
 
-// ── Register all routes ────────────────────────────────────────────────────────
+// â”€â”€ Register all routes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function registerRoutes() {
   router.register('dashboard', renderDashboard);
   router.register('avisos', renderAvisos);
@@ -244,7 +243,7 @@ function registerRoutes() {
   router.register('sa-usuarios',  () => renderAdmin('sa-usuarios'));
   router.register('sa-auditoria', () => renderAdmin('sa-auditoria'));
   router.register('sa-sistema',   () => renderAdmin('sa-sistema'));
-  ['financeiro', 'planos', 'suporte', 'comunicacao', 'analytics', 'modulos', 'flags', 'ai', 'backups', 'atualizacoes', 'configuracoes', 'modo-suporte']
+  ['financeiro', 'planos', 'suporte', 'comunicacao', 'analytics', 'modulos', 'flags', 'ai', 'backups', 'atualizacoes', 'modo-suporte']
     .forEach(name => router.register(`sa-${name}`, () => renderAdmin(`sa-${name}`)));
   router.register('turmas', renderDashboard);
   router.register('turmas-lista', renderDashboard);
@@ -260,7 +259,7 @@ function registerRoutes() {
   router.register('escola-config', renderEscolaConfig);
 }
 
-// ── Build sidebar nav ─────────────────────────────────────────────────────────
+// â”€â”€ Build sidebar nav â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function buildNav(perfil) {
   const items = NAV_CONFIG[perfil] || NAV_CONFIG['aluno'];
   const container = document.getElementById('nav-items');
@@ -327,7 +326,7 @@ function buildNav(perfil) {
   });
 }
 
-// ── Notifications ─────────────────────────────────────────────────────────────
+// â”€â”€ Notifications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 let notificationsTimer = null;
 
 async function loadNotifications() {
@@ -342,7 +341,7 @@ async function loadNotifications() {
   } catch {}
 }
 
-// ── Init ──────────────────────────────────────────────────────────────────────
+// â”€â”€ Init â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 async function init() {
   registerRoutes();
   setupAtlasIntroOnce();
@@ -487,7 +486,7 @@ async function init() {
       auth.updateFromMe(me);
       await showApp(me);
     } catch {
-      // Token expirado ou invÃ¡lido — limpa e fica na tela de login
+      // Token expirado ou invÃ¡lido â€” limpa e fica na tela de login
       await auth.logout();
     }
   }
@@ -502,7 +501,7 @@ async function init() {
     hideApp(e.detail === 'expired');
   });
 
-  // ── Sidebar retrÃ¡til ────────────────────────────────────────────────────────
+  // â”€â”€ Sidebar retrÃ¡til â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const sidebar = document.getElementById('sidebar');
   const hamburger = document.getElementById('sidebar-toggle');
 
@@ -538,7 +537,7 @@ async function init() {
     router.navigate('avisos');
   });
 
-  // ── Config modal ────────────────────────────────────────────────────────────
+  // â”€â”€ Config modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   initAccessibility();
 
   document.getElementById('btn-config')?.addEventListener('click', () => {
@@ -549,7 +548,7 @@ async function init() {
     // Preenche dados da conta
     document.getElementById('config-user-nome').textContent   = auth.getNome();
     fillConfigExtraSections(auth.user || {});
-    document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || '—');
+    document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || 'â€”');
 
 
     // Sincroniza controles com valores salvos
@@ -588,7 +587,7 @@ async function init() {
   }
 }
 
-// Expor navegaÃ§Ã£o globalmente para uso nos templates
+// Expor navegação globalmente para uso nos templates
 window.atlasNav = (route) => router.navigate(route);
 window.atlasCanAccessRoute = () => !auth.isAccessBlocked();
 window.atlasHandleBlockedRoute = () => renderAccessGate();
@@ -712,7 +711,7 @@ function renderAccessGate() {
     page.innerHTML = `
       <div class="atlas-gate-shell">
         <div class="atlas-gate-card">
-          <div class="atlas-gate-kicker">Vinculacao obrigatoria</div>
+          <div class="atlas-gate-kicker">Vinculação obrigatória</div>
           <h2>Vincule o aluno</h2>
           <p>Informe o token do aluno para liberar o acesso.</p>
           <div class="field">
@@ -759,7 +758,7 @@ function renderAccessGate() {
     page.innerHTML = `
       <div class="atlas-gate-shell">
         <div class="atlas-gate-card">
-          <div class="atlas-gate-kicker">Vinculacao obrigatoria</div>
+          <div class="atlas-gate-kicker">Vinculação obrigatória</div>
           <h2>Aguardando responsavel</h2>
           <p>Seu acesso sera liberado quando um responsavel concluir a vinculacao com o token abaixo.</p>
           <div class="atlas-gate-code">${codigo}</div>
@@ -783,7 +782,7 @@ function renderAccessGate() {
     page.innerHTML = `
       <div class="atlas-gate-shell">
         <div class="atlas-gate-card">
-          <div class="atlas-gate-kicker">Vinculacao escolar obrigatoria</div>
+          <div class="atlas-gate-kicker">Vinculação escolar obrigatória</div>
           <h2>Informe o codigo escolar</h2>
           <p>O acesso academico so sera liberado apos a vinculacao com uma escola valida.</p>
           <div class="field">
@@ -838,7 +837,7 @@ function ensureConfigExtraSections() {
   const wrapper = document.createElement('div');
   wrapper.innerHTML = `
     <div class="cfg-section" id="config-school-code-section" style="display:none">
-      <div class="cfg-section-title"><i class="ph ph-buildings"></i> Configuracoes da Escola</div>
+      <div class="cfg-section-title"><i class="ph ph-buildings"></i> Configurações da Escola</div>
       <div class="cfg-row cfg-row-col">
         <span class="cfg-label">Codigo Escolar</span>
         <div class="cfg-code-row">
@@ -848,7 +847,7 @@ function ensureConfigExtraSections() {
       </div>
     </div>
     <div class="cfg-section" id="config-student-school-section" style="display:none">
-      <div class="cfg-section-title"><i class="ph ph-student"></i> Configuracoes do Aluno</div>
+      <div class="cfg-section-title"><i class="ph ph-student"></i> Configurações do Aluno</div>
       <div class="cfg-row cfg-row-col" id="config-student-school-linked" style="display:none">
         <span class="cfg-label">Escola vinculada</span>
         <span id="config-student-school-name" class="cfg-value">-</span>
@@ -1007,7 +1006,7 @@ function hideApp(showExpired = false) {
   if (senhaIn) senhaIn.value = '';
   if (errorDiv) {
     if (showExpired) {
-      errorDiv.textContent = 'SessÃ£o expirada. FaÃ§a login novamente.';
+      errorDiv.textContent = 'Sessão expirada. Faça login novamente.';
       errorDiv.classList.add('visible');
     } else {
       errorDiv.classList.remove('visible');
@@ -1017,7 +1016,7 @@ function hideApp(showExpired = false) {
 
 document.addEventListener('DOMContentLoaded', init);
 
-// ── Service Worker + Push Notifications ───────────────────────────────────────
+// â”€â”€ Service Worker + Push Notifications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 if ('serviceWorker' in navigator) {
   const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
   navigator.serviceWorker.getRegistrations().then(regs => {
@@ -1131,7 +1130,7 @@ function urlBase64ToUint8Array(base64String) {
 // ExpÃµe para chamada apÃ³s login
 window.initPushNotifications = initPushNotifications;
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function consumeGoogleLoginResult() {
   if (!window.location.hash.startsWith('#atlas_google=')) return null;
 
@@ -1178,18 +1177,18 @@ function initCookieConsent() {
   });
 }
 
-// ── ConfiguraÃ§Ãµes da Escola (cÃ³digo para diretor) ─────────────────────────────
+// â”€â”€ Configurações da Escola (código para diretor) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 async function renderEscolaConfig() {
   const content = document.getElementById('content');
   if (!content) return;
   content.innerHTML = `
-    <div class="page-header"><h1>ConfiguraÃ§Ãµes da Escola</h1></div>
+    <div class="page-header"><h1>Configurações da Escola</h1></div>
     <div class="card" style="max-width:480px;margin-top:24px">
-      <h3 style="margin-bottom:16px">CÃ³digo de Acesso da Escola</h3>
+      <h3 style="margin-bottom:16px">Código de Acesso da Escola</h3>
       <p style="font-size:14px;color:var(--text-light);margin-bottom:20px;line-height:1.6">
-        Compartilhe este cÃ³digo com os alunos para que eles possam vincular suas contas Ã  escola.
-        Apenas diretores podem ver este cÃ³digo.
+        Compartilhe este código com os alunos para que eles possam vincular suas contas à escola.
+        Apenas diretores podem ver este código.
       </p>
       <div id="escola-codigo-display"
         style="font-size:28px;font-weight:900;letter-spacing:4px;text-align:center;
@@ -1199,7 +1198,7 @@ async function renderEscolaConfig() {
         Carregando...
       </div>
       <button id="btn-copiar-codigo-escola" class="btn btn-primary" style="width:100%">
-        Copiar cÃ³digo
+        Copiar código
       </button>
     </div>`;
 
@@ -1217,11 +1216,11 @@ async function renderEscolaConfig() {
     navigator.clipboard?.writeText(codigoEscola).catch(() => {});
     const btn = document.getElementById('btn-copiar-codigo-escola');
     btn.textContent = 'Copiado!';
-    setTimeout(() => { btn.textContent = 'Copiar cÃ³digo'; }, 2000);
+    setTimeout(() => { btn.textContent = 'Copiar código'; }, 2000);
   });
 }
 
-// ── Gate de acesso obrigatÃ³rio (vinculaÃ§Ã£o bloqueante) ────────────────────────
+// â”€â”€ Gate de acesso obrigatÃ³rio (vinculaÃ§Ã£o bloqueante) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function _removeGate() {
   document.getElementById('atlas-access-gate')?.remove();
@@ -1253,25 +1252,25 @@ function showAccessGate(me) {
 function _gateHtmlAlunoEsperandoResponsavel(token) {
   return `
     <div style="max-width:460px;width:100%;text-align:center">
-      <div style="font-size:36px;margin-bottom:8px">🔒</div>
+      <div style="font-size:36px;margin-bottom:8px">ðŸ”’</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px">
-        VinculaÃ§Ã£o com ResponsÃ¡vel Pendente
+        Vinculação com Responsável Pendente
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:24px;line-height:1.6">
-        Sua conta precisa ser vinculada a um responsÃ¡vel antes de acessar o ATLAS.
-        Compartilhe o cÃ³digo abaixo com seu responsÃ¡vel — ele deve usar esse cÃ³digo ao criar a conta dele.
+        Sua conta precisa ser vinculada a um responsável antes de acessar o ATLAS.
+        Compartilhe o código abaixo com seu responsável â€” ele deve usar esse código ao criar a conta dele.
       </p>
       <div style="font-size:26px;font-weight:900;letter-spacing:3px;text-align:center;
            background:var(--sidebar-bg,#1e293b);color:#fff;border-radius:12px;
            padding:20px 24px;margin-bottom:14px;font-family:monospace">
-        ${token || '—'}
+        ${token || 'â€”'}
       </div>
       <button id="gate-copy-token" class="btn btn-secondary" style="margin-bottom:20px">
-        Copiar cÃ³digo
+        Copiar código
       </button>
       <hr style="border:none;border-top:1px solid var(--border,#e2e8f0);margin-bottom:20px">
       <button id="gate-check-status" class="btn btn-primary" style="width:100%;margin-bottom:10px">
-        JÃ¡ vinculei — Verificar agora
+        Já vinculei â€” Verificar agora
       </button>
       <button id="gate-logout" class="btn btn-secondary" style="width:100%">Sair</button>
     </div>`;
@@ -1280,15 +1279,15 @@ function _gateHtmlAlunoEsperandoResponsavel(token) {
 function _gateHtmlResponsavelVincular() {
   return `
     <div style="max-width:420px;width:100%">
-      <div style="font-size:36px;margin-bottom:8px;text-align:center">🔒</div>
+      <div style="font-size:36px;margin-bottom:8px;text-align:center">ðŸ”’</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
         Vincular ao Aluno
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
-        Informe o cÃ³digo ATL do aluno para vincular sua conta de responsÃ¡vel.
+        Informe o código ATL do aluno para vincular sua conta de responsável.
       </p>
       <div class="field">
-        <label for="gate-resp-code">CÃ³digo do aluno</label>
+        <label for="gate-resp-code">Código do aluno</label>
         <input id="gate-resp-code" placeholder="ATL-XXXX-XXXX" maxlength="13"
           style="text-transform:uppercase;font-size:18px;text-align:center;letter-spacing:2px">
       </div>
@@ -1305,14 +1304,14 @@ function _gateHtmlVincularEscola() {
     <div style="max-width:420px;width:100%">
       <div style="font-size:36px;margin-bottom:8px;text-align:center">ðŸ«</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
-        Vincular Ã  Escola
+        Vincular à Escola
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
-        Informe o cÃ³digo escolar para liberar o acesso completo ao ATLAS.
-        Solicite o cÃ³digo ao Diretor da sua escola.
+        Informe o código escolar para liberar o acesso completo ao ATLAS.
+        Solicite o código ao Diretor da sua escola.
       </p>
       <div class="field">
-        <label for="gate-school-code">CÃ³digo escolar</label>
+        <label for="gate-school-code">Código escolar</label>
         <input id="gate-school-code" placeholder="ES-XXXX-XXXX" maxlength="12"
           style="text-transform:uppercase;font-size:18px;text-align:center;letter-spacing:2px">
       </div>
@@ -1325,19 +1324,19 @@ function _gateHtmlVincularEscola() {
 }
 
 function _bindGateEvents(me) {
-  // Logout sempre disponÃ­vel
+  // Logout sempre disponível
   document.getElementById('gate-logout')?.addEventListener('click', async () => {
     await auth.logout();
     _removeGate();
     hideApp();
   });
 
-  // --- Aluno esperando responsÃ¡vel ---
+  // --- Aluno esperando responsável ---
   document.getElementById('gate-copy-token')?.addEventListener('click', () => {
     const token = me.access_token_responsavel || '';
     navigator.clipboard?.writeText(token).catch(() => {});
     const btn = document.getElementById('gate-copy-token');
-    if (btn) { btn.textContent = 'Copiado!'; setTimeout(() => { btn.textContent = 'Copiar cÃ³digo'; }, 2000); }
+    if (btn) { btn.textContent = 'Copiado!'; setTimeout(() => { btn.textContent = 'Copiar código'; }, 2000); }
   });
 
   document.getElementById('gate-check-status')?.addEventListener('click', async () => {
@@ -1356,11 +1355,11 @@ function _bindGateEvents(me) {
       }
     } catch {
       btn.disabled = false;
-      btn.textContent = 'JÃ¡ vinculei — Verificar agora';
+      btn.textContent = 'Já vinculei â€” Verificar agora';
     }
   });
 
-  // --- ResponsÃ¡vel: vincular ao aluno ---
+  // --- Responsável: vincular ao aluno ---
   const respCode = document.getElementById('gate-resp-code');
   if (respCode) {
     respCode.focus();
@@ -1392,7 +1391,7 @@ function _bindGateEvents(me) {
     }
   });
 
-  // --- Aluno: vincular Ã  escola ---
+  // --- Aluno: vincular à escola ---
   const schoolCode = document.getElementById('gate-school-code');
   if (schoolCode) {
     schoolCode.focus();
@@ -1425,7 +1424,7 @@ function _bindGateEvents(me) {
   });
 }
 
-// ── Acessibilidade ────────────────────────────────────────────────────────────
+// â”€â”€ Acessibilidade â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const A11Y_KEY = 'atlas_a11y';
 
 function getA11ySettings() {
@@ -1444,13 +1443,13 @@ function applyA11ySettings(s = getA11ySettings()) {
   const contentPanel = document.getElementById('content-panel');
   const modalConfig = document.getElementById('modal-config');
 
-  // Tamanho de fonte — aplica em todos os containers; o CSS usa em para herdar
+  // Tamanho de fonte â€” aplica em todos os containers; o CSS usa em para herdar
   const size = s.fontSize || 14;
   if (sidebar) sidebar.style.fontSize = size + 'px';
   if (contentPanel) contentPanel.style.fontSize = size + 'px';
   if (modalConfig) modalConfig.style.fontSize = size + 'px';
 
-  // SaturaÃ§Ã£o e contraste — aplicados apenas no content-panel (nÃ£o na sidebar)
+  // Saturação e contraste â€” aplicados apenas no content-panel (não na sidebar)
   const sat = s.saturation ?? 100;
   const contrast = s.contrast ? 1.4 : 1;
   if (contentPanel) contentPanel.style.filter = `saturate(${sat}%) contrast(${contrast})`;
@@ -1500,7 +1499,7 @@ function initAccessibility() {
     if (el) el.textContent = val + 'px';
   });
 
-  // SaturaÃ§Ã£o
+  // Saturação
   document.getElementById('cfg-saturation')?.addEventListener('input', (e) => {
     const val = parseInt(e.target.value);
     const s = getA11ySettings();

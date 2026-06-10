@@ -530,6 +530,7 @@ class Escola(Base):
     plano = Column(String(50), default="basico")
     pacotes = Column(JSON, nullable=True)
     pacote_redes_sociais_links = Column(JSON, nullable=True)
+    pix_chave = Column(String(200), nullable=True)
     max_alunos = Column(Integer, default=500)
     ativo = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -107,6 +107,10 @@ export const api = {
     emprestar: (body) => request('POST', '/biblioteca/emprestimos', body),
     devolver: (id, data) => request('PUT', `/biblioteca/emprestimos/${id}/devolver?data_real=${data}`),
   },
+  cantina: {
+    pix: () => request('GET', '/cantina/pix'),
+    registrarTransacao: (body) => request('POST', '/cantina/transacoes', body),
+  },
   calendario: {
     list: (params = {}) => request('GET', '/calendario/?' + new URLSearchParams(params)),
     create: (body) => request('POST', '/calendario/', body),
@@ -207,6 +211,8 @@ export const api = {
   saude: {
     chamadosPsicologo: () => request('GET', '/saude/psicologo'),
     criarChamadoPsicologo: (mensagem) => request('POST', '/saude/psicologo', { mensagem }),
+    agendamentosPsicologo: () => request('GET', '/saude/psicologo/agendamentos'),
+    criarAgendamentoPsicologo: (body) => request('POST', '/saude/psicologo/agendamentos', body),
   },
 };
 

@@ -1570,6 +1570,21 @@ tbody td { padding: 10px 14px; color: var(--text); }
 /* ── Responsive ────────────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   :root { --sidebar-w: 60px; --header-h: 90px; }
+  #sidebar:not(.collapsed) {
+    width: min(82vw, 240px);
+  }
+  #sidebar:not(.collapsed) .nav-label,
+  #sidebar:not(.collapsed) .nav-arrow {
+    display: inline-flex;
+    opacity: 1;
+    width: auto;
+  }
+  #sidebar:not(.collapsed) .nav-subitem {
+    display: block;
+  }
+  #sidebar.collapsed {
+    width: 60px;
+  }
   .header-logo .logo-sub, .header-logo .logo-text { display: none; }
   .header-banner { margin: 10px; }
   .atlas-header-banner { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
@@ -1586,8 +1601,9 @@ tbody td { padding: 10px 14px; color: var(--text); }
   .atlas-banner-strip i { font-size: 18px; }
   .atlas-banner-strip b,
   .atlas-banner-strip small { font-size: 9px; }
-  .nav-item .nav-label, .nav-item .nav-arrow { display: none; }
-  .nav-subitem { display: none; }
+  #sidebar.collapsed .nav-item .nav-label,
+  #sidebar.collapsed .nav-item .nav-arrow { display: none; }
+  #sidebar.collapsed .nav-subitem { display: none; }
   .login-box { padding: 28px 20px; }
   .cal-wrap { flex-direction: column; }
   .cal-legend { width: 100%; }

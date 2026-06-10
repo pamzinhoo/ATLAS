@@ -71,9 +71,6 @@ export async function renderAdmin(section = 'sa-dashboard') {
     case 'sa-atualizacoes': return renderSaModule('Central de Atualizacoes', [
       'Historico de versoes', 'Novidades e correcoes', 'Atualizacoes programadas', 'Changelogs globais',
     ]);
-    case 'sa-configuracoes': return renderSaModule('Configuracoes da Plataforma', [
-      'Nome do sistema e logo principal', 'Tema padrao', 'E-mail, integracoes, APIs e seguranca',
-    ]);
     case 'sa-modo-suporte': return renderSaModule('Modo Suporte', [
       'Entrar como diretor, coordenador, professor ou aluno', 'Uso restrito ao admin da plataforma', 'Todas as acoes devem ser auditadas',
     ]);
@@ -155,6 +152,7 @@ function escolaFields(prefix, values = {}) {
     <div class="field"><label>UF</label><input type="text" id="${prefix}-estado" value="${esc(values.estado)}" maxlength="2" placeholder="PR"></div>
     <div class="field"><label>Telefone</label><input type="text" id="${prefix}-tel" value="${esc(values.telefone)}" maxlength="20" placeholder="(00) 00000-0000"></div>
     <div class="field" style="grid-column:1/-1"><label>E-mail de Contato</label><input type="email" id="${prefix}-email" value="${esc(values.email_contato)}" maxlength="200" placeholder="diretoria@escola.pr.gov.br"></div>
+    <div class="field" style="grid-column:1/-1"><label>Chave PIX da Cantina</label><input type="text" id="${prefix}-pix" value="${esc(values.pix_chave)}" maxlength="200" placeholder="CNPJ, e-mail, telefone ou chave aleatoria"></div>
     <div class="field">
       <label>Plano</label>
       <select id="${prefix}-plano">
@@ -189,6 +187,7 @@ function readEscolaPayload(prefix) {
     estado: g('estado'),
     telefone: g('tel'),
     email_contato: g('email'),
+    pix_chave: g('pix'),
     plano: g('plano'),
     pacotes: hasSocial ? [PACOTE_REDES_SOCIAIS] : [],
     pacote_redes_sociais_links: hasSocial ? {

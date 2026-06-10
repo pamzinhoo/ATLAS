@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 import aiofiles, os, uuid
 from database import get_db
-from models.models import Comunicado, Notificacao, Usuario, Turma
+from models.models import Aluno, Comunicado, Notificacao, PerfilEnum, Responsavel, Usuario, Turma
 from schemas.schemas import ComunicadoCreate, ComunicadoOut
 from utils.security import get_current_user, require_perfil
 
@@ -58,9 +58,42 @@ def create_comunicado(
 ):
     comunicado = Comunicado(**body.model_dump(), autor_id=current_user.id, escola_id=current_user.escola_id)
     db.add(comunicado)
+    db.flush()
+    destinatarios = _destinatarios_comunicado(db, comunicado, current_user)
+    for user in destinatarios:
+        if user.id == current_user.id:
+            continue
+        db.add(Notificacao(
+            usuario_id=user.id,
+            titulo=f"Novo comunicado: {comunicado.titulo}",
+            mensagem=comunicado.conteudo[:500],
+            tipo="comunicado",
+            link="avisos",
+        ))
     db.commit()
     db.refresh(comunicado)
     return comunicado
+
+
+def _destinatarios_comunicado(db: Session, comunicado: Comunicado, current_user: Usuario):
+    q = db.query(Usuario).filter(Usuario.ativo == True)
+    if current_user.escola_id is not None:
+        q = q.filter(Usuario.escola_id == current_user.escola_id)
+
+    if comunicado.segmento == "aluno":
+        return q.filter(Usuario.perfil == PerfilEnum.aluno).all()
+    if comunicado.segmento == "professor":
+        return q.filter(Usuario.perfil == PerfilEnum.professor).all()
+    if comunicado.segmento == "responsavel":
+        return q.filter(Usuario.perfil == PerfilEnum.responsavel).all()
+    if comunicado.segmento == "turma" and comunicado.turma_id:
+        alunos = db.query(Aluno).filter(Aluno.turma_id == comunicado.turma_id).all()
+        user_ids = {a.usuario_id for a in alunos}
+        aluno_ids = [a.id for a in alunos]
+        responsaveis = db.query(Responsavel).filter(Responsavel.aluno_id.in_(aluno_ids)).all() if aluno_ids else []
+        user_ids.update(r.usuario_id for r in responsaveis)
+        return q.filter(Usuario.id.in_(user_ids)).all() if user_ids else []
+    return q.all()
 
 
 @router.post("/{com_id}/upload")

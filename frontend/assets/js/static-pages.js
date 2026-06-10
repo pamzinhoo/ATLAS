@@ -393,8 +393,14 @@ export async function renderSaude() {
   const isAluno = perfil === 'aluno';
   const isGestor = ['coordenador', 'diretor', 'admin'].includes(perfil);
   let chamados = [];
+  let agendamentos = [];
+  let alunos = [];
   if (isGestor) {
     try { chamados = await api.saude.chamadosPsicologo(); } catch {}
+    try { agendamentos = await api.saude.agendamentosPsicologo(); } catch {}
+    try { alunos = await api.admin.alunos(); } catch {}
+  } else if (isAluno) {
+    try { agendamentos = await api.saude.agendamentosPsicologo(); } catch {}
   }
 
   if (isAluno) {
@@ -417,6 +423,28 @@ export async function renderSaude() {
           btn.disabled = false;
           btn.textContent = 'Solicitar atendimento';
         }
+      });
+    }, 50);
+  }
+  if (isGestor) {
+    setTimeout(() => {
+      document.getElementById('btn-criar-agendamento-psicologo')?.addEventListener('click', async () => {
+        const body = {
+          aluno_id: parseInt(document.getElementById('psico-aluno')?.value, 10),
+          data: document.getElementById('psico-data')?.value,
+          horario: document.getElementById('psico-horario')?.value,
+          profissional: document.getElementById('psico-profissional')?.value?.trim(),
+          observacoes: document.getElementById('psico-observacoes')?.value?.trim(),
+        };
+        if (!body.aluno_id || !body.data || !body.horario || !body.profissional) {
+          alert('Preencha aluno, data, horario e profissional.');
+          return;
+        }
+        try {
+          await api.saude.criarAgendamentoPsicologo(body);
+          alert('Agendamento criado.');
+          window.atlasNav?.('saude');
+        } catch (e) { alert(e.message); }
       });
     }, 50);
   }
@@ -463,7 +491,33 @@ export async function renderSaude() {
               </div>`
           }
         </div>
+        <div class="section-title" style="margin-bottom:12px">AGENDAR ATENDIMENTO</div>
+        <div class="card" style="margin-bottom:20px">
+          <div class="form-row">
+            <div class="field"><label>Aluno</label><select id="psico-aluno">${alunos.map(a => `<option value="${a.id}">${escapeStatic(a.usuario?.nome || a.matricula)}</option>`).join('')}</select></div>
+            <div class="field"><label>Data</label><input type="date" id="psico-data"></div>
+            <div class="field"><label>Horario</label><input type="time" id="psico-horario"></div>
+            <div class="field"><label>Profissional</label><input type="text" id="psico-profissional" maxlength="120"></div>
+            <div class="field" style="grid-column:1/-1"><label>Observacoes</label><textarea id="psico-observacoes" rows="2" maxlength="500"></textarea></div>
+          </div>
+          <button class="btn btn-primary" id="btn-criar-agendamento-psicologo" type="button" ${alunos.length ? '' : 'disabled'}>Agendar atendimento</button>
+        </div>
       ` : ''}
+      <div class="section-title" style="margin-bottom:12px">AGENDAMENTOS</div>
+      <div class="card" style="margin-bottom:20px">
+        ${agendamentos.length === 0
+          ? '<p style="color:var(--text-light);padding:8px 0">Nenhum atendimento agendado.</p>'
+          : `<div class="table-wrap"><table>
+              <thead><tr><th>Data</th><th>Horario</th><th>Aluno</th><th>Profissional</th><th>Status</th></tr></thead>
+              <tbody>${agendamentos.map(a => `<tr>
+                <td>${escapeStatic(a.data || '-')}</td>
+                <td>${escapeStatic(a.horario || '-')}</td>
+                <td>${escapeStatic(a.aluno_nome || '-')}</td>
+                <td>${escapeStatic(a.profissional || '-')}</td>
+                <td><span class="badge badge-green">${escapeStatic(a.status || 'agendado')}</span></td>
+              </tr>`).join('')}</tbody>
+            </table></div>`}
+      </div>
       <div class="card" style="margin-bottom:16px;border-left:4px solid var(--primary)">
         <h3 style="margin-bottom:8px">Psicologo escolar</h3>
         <p>Espaco para solicitar acolhimento, acompanhamento emocional ou orientacao com a equipe responsavel.</p>
