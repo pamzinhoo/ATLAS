@@ -2,38 +2,7 @@ import { api } from './api.js';
 import { auth } from './auth.js';
 
 export async function renderAvisos() {
-  let inbox = { notificacoes: [], nao_lidas: 0 };
-  try { inbox = await api.comunicados.notificacoes(); } catch {}
-  setTimeout(() => {
-    document.querySelectorAll('.btn-marcar-lida').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        try {
-          await api.comunicados.marcarLida(btn.dataset.id);
-          window.atlasNav?.('avisos');
-        } catch (e) { alert(e.message); }
-      });
-    });
-  }, 100);
-  const comunicados = await renderComunicados({ somenteLeitura: true });
-  return `
-    <div class="section-title">CAIXA DE ENTRADA</div>
-    <div class="card" style="margin-bottom:16px">
-      <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px">
-        <strong>Notificacoes escolares</strong>
-        <span class="badge ${inbox.nao_lidas ? 'badge-yellow' : 'badge-green'}">${inbox.nao_lidas || 0} nao lida(s)</span>
-      </div>
-      ${inbox.notificacoes?.length ? inbox.notificacoes.map(n => `
-        <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border)">
-          <div>
-            <strong>${escapeCom(n.titulo || 'Aviso')}</strong>
-            <div style="font-size:13px;color:var(--text-light)">${escapeCom(n.mensagem || '')}</div>
-            <div style="font-size:11px;color:var(--text-light)">${formatDate(n.created_at)}</div>
-          </div>
-          ${n.lida ? '<span class="badge badge-green">Lida</span>' : `<button class="btn btn-secondary btn-sm btn-marcar-lida" data-id="${n.id}">Marcar como lida</button>`}
-        </div>
-      `).join('') : '<p style="color:var(--text-light)">Nenhuma mensagem recebida.</p>'}
-    </div>
-    ${comunicados}`;
+  return renderComunicados({ somenteLeitura: true });
 }
 
 export async function renderComunicados(options = {}) {
@@ -173,12 +142,6 @@ export async function renderComunicados(options = {}) {
 function segmentoLabel(s) {
   const map = { geral: '🌐 Geral', aluno: '🎓 Alunos', professor: '👨‍🏫 Professores', responsavel: '👪 Responsáveis', turma: '🏫 Turma' };
   return map[s] || s;
-}
-
-function escapeCom(value) {
-  return String(value ?? '').replace(/[&<>"']/g, ch => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[ch]));
 }
 
 function formatDate(d) {

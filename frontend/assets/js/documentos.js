@@ -3,7 +3,7 @@ import { auth } from './auth.js';
 
 export async function renderDocumentos() {
   const perfil = auth.getPerfil();
-  if (['coordenador', 'diretor', 'admin'].includes(perfil)) return renderGestaoDocumentos();
+  if (['coordenador', 'diretor', 'admin'].includes(perfil)) return renderGestãoDocumentos();
   return renderMeusDocumentos();
 }
 
@@ -63,7 +63,7 @@ async function renderMeusDocumentos() {
       </div>`).join('')}`;
 }
 
-async function renderGestaoDocumentos() {
+async function renderGestãoDocumentos() {
   let docs = [];
   try { docs = await api.get('/documentos/'); } catch {}
 

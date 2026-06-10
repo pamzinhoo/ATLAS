@@ -1,6 +1,20 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+
+function renderPlanLinks(area) {
+  const pacote = auth.getSocialLinks?.() || null;
+  if (!pacote || !Array.isArray(pacote.posicoes_links) || !pacote.posicoes_links.includes(area)) return '';
+  const links = pacote.links_sociais || {};
+  const custom = pacote.link_personalizado || {};
+  const items = [
+    ['Instagram', links.instagram], ['TikTok', links.tiktok], ['Facebook', links.facebook], ['WhatsApp', links.whatsapp],
+    [custom.titulo || 'Link personalizado', custom.url, custom.icone],
+  ].filter(x => x[1]);
+  if (!items.length) return '';
+  return `<div class="section-title" style="margin-top:10px">LINKS DO PLANO ${pacote.plano ? '(' + pacote.plano + ')' : ''}</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">${items.map(([label,url,icon]) => `<a class="btn btn-secondary" href="${url}" target="_blank" rel="noopener">${icon ? `<img src="${icon}" style="width:18px;height:18px;object-fit:contain;margin-right:6px;vertical-align:middle">` : ''}${label}</a>`).join('')}</div>`;
+}
+
 export async function renderDashboard() {
   const perfil = auth.getPerfil();
   const nome = auth.getNome();
@@ -71,6 +85,7 @@ async function renderAlunoDash(nome) {
         <div class="dc-label">Tarefas Pendentes</div>
       </div>
     </div>
+    ${renderPlanLinks('dashboard_aluno')}
     ${badgesHtml}
     ${notas.length ? `
     <div class="section-title" style="margin-top:8px">MINHAS NOTAS</div>
@@ -111,6 +126,7 @@ async function renderProfDash(nome) {
   return `
     <div class="section-title">PAINEL DO PROFESSOR</div>
     <p style="margin-bottom:16px;color:var(--text-light)">Bem-vindo, <strong>${nome}</strong>!</p>
+    ${renderPlanLinks(auth.getPerfil() === 'diretor' ? 'dashboard_diretor' : 'dashboard_coordenador')}
     <div class="dash-grid">
       <div class="dash-card" onclick="window.atlasNav('notas')">
         <div class="dc-icon">📝</div>
@@ -165,6 +181,7 @@ async function renderCoordDash(nome) {
   return `
     <div class="section-title">PAINEL DA COORDENAÇÃO</div>
     <p style="margin-bottom:16px;color:var(--text-light)">Bem-vindo(a), <strong>${nome}</strong>!</p>
+    ${renderPlanLinks(auth.getPerfil() === 'diretor' ? 'dashboard_diretor' : 'dashboard_coordenador')}
     <div class="dash-grid">
       <div class="dash-card" style="cursor:pointer" onclick="window.atlasNav('risco')">
         <div class="dc-icon" style="color:#dc2626">⚠</div>

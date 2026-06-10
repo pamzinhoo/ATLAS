@@ -63,7 +63,7 @@ export function renderContatos() {
     <div class="contact-grid" style="margin-bottom:24px">
       <div class="contact-item">
         <strong>Ouvidoria da Educação:</strong>
-        ouvidoria.seed@educacao.pr.gov.br
+        ouvidoria.seed@educação.pr.gov.br
       </div>
       <div class="contact-item">
         <strong>Secretaria da escola:</strong>
@@ -88,7 +88,7 @@ export function renderContatos() {
     </div>
     <div style="text-align:center;padding:16px 0;border-top:1px solid #e2e8f0">
       <span style="font-size:15px;font-weight:700">Precisa de outro contato? </span>
-      <a href="https://www.educacao.pr.gov.br" target="_blank" style="color:var(--primary-light);font-weight:700;font-size:15px">Clique aqui</a>
+      <a href="https://www.educação.pr.gov.br" target="_blank" style="color:var(--primary-light);font-weight:700;font-size:15px">Clique aqui</a>
     </div>`;
 }
 
@@ -108,7 +108,7 @@ export function renderRedesSociais() {
     <div class="info-content" style="display:grid;gap:18px">
       <section style="background:linear-gradient(135deg,#eef4ff 0%,#f8fbff 100%);border:1px solid #d7e3f4;border-radius:18px;padding:22px">
         <h2 style="margin:0 0 8px;font-size:28px;color:var(--text)">Canais oficiais da escola</h2>
-        <p style="margin:0;color:var(--text-light);line-height:1.7">Acesse os links configurados pela administracao para acompanhar avisos, noticias e comunicados da escola.</p>
+        <p style="margin:0;color:var(--text-light);line-height:1.7">Acesse os links configurados pela administração para acompanhar avisos, noticias e comunicados da escola.</p>
       </section>
       ${ativas.length ? `
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">
@@ -133,26 +133,26 @@ export function renderRedesSociais() {
 
 export function renderManual() {
   const acessos = [
-    { icon: 'bell', titulo: 'Avisos e comunicados', texto: 'Leia recados da escola, avisos da turma e informacoes importantes enviadas pela equipe.' },
-    { icon: 'check-square', titulo: 'Frequencia', texto: 'Consulte presencas, faltas e acompanhe justificativas conforme o seu perfil.' },
+    { icon: 'bell', titulo: 'Avisos e comunicados', texto: 'Leia recados da escola, avisos da turma e informações importantes enviadas pela equipe.' },
+    { icon: 'check-square', titulo: 'Frequência', texto: 'Consulte presencas, faltas e acompanhe justificativas conforme o seu perfil.' },
     { icon: 'notebook', titulo: 'Notas e tarefas', texto: 'Veja notas, acompanhe entregas e mantenha a rotina academica organizada.' },
-    { icon: 'calendar', titulo: 'Calendario', texto: 'Confira eventos, provas, reunioes, datas letivas e cronogramas.' },
+    { icon: 'calendar', titulo: 'Calendário', texto: 'Confira eventos, provas, reunioes, datas letivas e cronogramas.' },
     { icon: 'books', titulo: 'Biblioteca e documentos', texto: 'Acesse emprestimos, materiais institucionais e arquivos escolares.' },
     { icon: 'robot', titulo: 'ATLAS AI e recursos', texto: 'Use o assistente do sistema e outros servicos complementares da plataforma.' },
   ];
 
   const perfis = [
     { nome: 'Aluno', desc: 'Consulta notas, tarefas, mural, frequencia, calendario, ranking, saude e recursos escolares.' },
-    { nome: 'Responsavel', desc: 'Acompanha o desempenho do estudante, justificativas, reunioes, comunicados e documentos.' },
+    { nome: 'Responsável', desc: 'Acompanha o desempenho do estudante, justificativas, reunioes, comunicados e documentos.' },
     { nome: 'Professor', desc: 'Registra frequencia, lanca notas, publica tarefas, usa diario, mural, laboratorios e reunioes.' },
-    { nome: 'Coordenacao e direcao', desc: 'Gerenciam turmas, documentos, justificativas, cronogramas, analytics e acompanhamento escolar.' },
+    { nome: 'Coordenação e direcao', desc: 'Gerenciam turmas, documentos, justificativas, cronogramas, analytics e acompanhamento escolar.' },
   ];
 
   const passos = [
     'Entre com seu e-mail institucional e sua senha do ATLAS.',
     'Use o menu lateral para abrir os modulos disponiveis no seu perfil.',
-    'No topo da tela, acompanhe notificacoes, perfil e configuracoes.',
-    'Dentro de cada area, utilize os botoes de acao para consultar, cadastrar, editar ou enviar informacoes.',
+    'No topo da tela, acompanhe notificações, perfil e configurações.',
+    'Dentro de cada area, utilize os botoes de ação para consultar, cadastrar, editar ou enviar informações.',
   ];
 
   return `
@@ -163,7 +163,7 @@ export function renderManual() {
           <div style="max-width:760px">
             <p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;font-weight:800;color:var(--primary);text-transform:uppercase">Guia geral da plataforma</p>
             <h2 style="margin:0 0 10px;font-size:30px;color:var(--text)">Como usar o ATLAS no dia a dia</h2>
-            <p style="margin:0;color:var(--text-light);line-height:1.7">Este manual explica as principais areas do sistema, o fluxo basico de uso e onde encontrar cada funcionalidade. O objetivo e facilitar a navegacao para alunos, responsaveis, professores e equipe gestora.</p>
+            <p style="margin:0;color:var(--text-light);line-height:1.7">Este manual explica as principais areas do sistema, o fluxo basico de uso e onde encontrar cada funcionalidade. O objetivo e facilitar a navegação para alunos, responsáveis, professores e equipe gestora.</p>
           </div>
           <div style="display:grid;gap:8px;min-width:220px">
             <button class="btn btn-primary" type="button" onclick="window.atlasNav && window.atlasNav('avisos')">
@@ -216,18 +216,18 @@ export function renderManual() {
       </section>
 
       <section>
-        <h3 style="margin:0 0 12px;color:var(--text)">Orientacoes de uso</h3>
+        <h3 style="margin:0 0 12px;color:var(--text)">Orientações de uso</h3>
         <div class="contact-grid">
-          <div class="contact-item"><strong>Mantenha seus dados atualizados:</strong><br>Revise informacoes pessoais, documentos e vinculos para evitar falhas em comunicacao e acesso.</div>
-          <div class="contact-item"><strong>Acompanhe as notificacoes:</strong><br>O sino e a caixa de entrada ajudam a nao perder avisos, reunioes, prazos e mudancas na rotina escolar.</div>
-          <div class="contact-item"><strong>Use cada modulo conforme seu perfil:</strong><br>Algumas areas aparecem apenas para determinados usuarios, como diario, analytics e administracao.</div>
-          <div class="contact-item"><strong>Saia com seguranca:</strong><br>Ao usar dispositivos compartilhados, finalize a sessao no menu lateral para proteger os dados da conta.</div>
+          <div class="contact-item"><strong>Mantenha seus dados atualizados:</strong><br>Revise informações pessoais, documentos e vinculos para evitar falhas em comunicação e acesso.</div>
+          <div class="contact-item"><strong>Acompanhe as notificações:</strong><br>O sino e a caixa de entrada ajudam a nao perder avisos, reunioes, prazos e mudancas na rotina escolar.</div>
+          <div class="contact-item"><strong>Use cada modulo conforme seu perfil:</strong><br>Algumas areas aparecem apenas para determinados usuarios, como diario, analytics e administração.</div>
+          <div class="contact-item"><strong>Saia com seguranca:</strong><br>Ao usar dispositivos compartilhados, finalize a sessão no menu lateral para proteger os dados da conta.</div>
         </div>
       </section>
 
       <section style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;padding:20px">
         <h3 style="margin:0 0 10px;color:var(--text)">Se precisar de ajuda</h3>
-        <p style="margin:0 0 12px;color:var(--text-light);line-height:1.7">Se alguma informacao nao aparecer corretamente, confirme se voce entrou com o perfil certo e tente acessar novamente a area desejada. Em caso de duvidas operacionais, consulte a pagina de contatos ou fale com a secretaria, coordenacao ou suporte tecnico da escola.</p>
+        <p style="margin:0 0 12px;color:var(--text-light);line-height:1.7">Se alguma informação nao aparecer corretamente, confirme se voce entrou com o perfil certo e tente acessar novamente a area desejada. Em caso de duvidas operacionais, consulte a pagina de contatos ou fale com a secretaria, coordenação ou suporte tecnico da escola.</p>
         <div style="display:flex;flex-wrap:wrap;gap:10px">
           <button class="btn btn-secondary" type="button" onclick="window.atlasNav && window.atlasNav('contatos')">
             <i class="ph ph-phone"></i> Abrir contatos
@@ -327,7 +327,7 @@ export function renderFuncoes() {
       icon: 'books',
       label: 'Biblioteca',
       route: 'biblioteca',
-      desc: 'Gestao do acervo escolar, emprestimos e devolucoes.',
+      desc: 'Gestão do acervo escolar, emprestimos e devolucoes.',
       itens: ['Catalogo de livros', 'Emprestar livros', 'Quantidade de livros', 'Devolucao'],
     },
     {
@@ -335,14 +335,14 @@ export function renderFuncoes() {
       label: 'Cantina',
       route: 'cantina',
       desc: 'Cardapio e controle de tickets pagos pelo responsavel.',
-      itens: ['Cardapio da cantina', 'Pagamento de tickets', 'Saldo do aluno', 'Historico de tickets'],
+      itens: ['Cardapio da cantina', 'Pagamento de tickets', 'Saldo do aluno', 'Histórico de tickets'],
     },
   ];
   const atalhos = [
     { icon: 'notebook',       label: 'Lancar Notas',   route: 'notas' },
-    { icon: 'check-square',   label: 'Frequencia',     route: 'frequencia' },
+    { icon: 'check-square',   label: 'Frequência',     route: 'frequencia' },
     { icon: 'chat-circle',    label: 'Chat da Turma',  route: 'chat' },
-    { icon: 'calendar',       label: 'Calendario',     route: 'calendario' },
+    { icon: 'calendar',       label: 'Calendário',     route: 'calendario' },
     { icon: 'trophy',         label: 'Ranking',        route: 'ranking' },
     { icon: 'robot',          label: 'ATLAS AI',       route: 'atlas-ai' },
     { icon: 'flask',          label: 'Laboratorios',   route: 'laboratorios' },
@@ -388,19 +388,13 @@ export function renderFuncoes() {
     </div>`;
 }
 
-export async function renderSaude() {
+export async function renderSaúde() {
   const perfil = auth.getPerfil();
   const isAluno = perfil === 'aluno';
   const isGestor = ['coordenador', 'diretor', 'admin'].includes(perfil);
   let chamados = [];
-  let agendamentos = [];
-  let alunos = [];
   if (isGestor) {
     try { chamados = await api.saude.chamadosPsicologo(); } catch {}
-    try { agendamentos = await api.saude.agendamentosPsicologo(); } catch {}
-    try { alunos = await api.admin.alunos(); } catch {}
-  } else if (isAluno) {
-    try { agendamentos = await api.saude.agendamentosPsicologo(); } catch {}
   }
 
   if (isAluno) {
@@ -426,28 +420,6 @@ export async function renderSaude() {
       });
     }, 50);
   }
-  if (isGestor) {
-    setTimeout(() => {
-      document.getElementById('btn-criar-agendamento-psicologo')?.addEventListener('click', async () => {
-        const body = {
-          aluno_id: parseInt(document.getElementById('psico-aluno')?.value, 10),
-          data: document.getElementById('psico-data')?.value,
-          horario: document.getElementById('psico-horario')?.value,
-          profissional: document.getElementById('psico-profissional')?.value?.trim(),
-          observacoes: document.getElementById('psico-observacoes')?.value?.trim(),
-        };
-        if (!body.aluno_id || !body.data || !body.horario || !body.profissional) {
-          alert('Preencha aluno, data, horario e profissional.');
-          return;
-        }
-        try {
-          await api.saude.criarAgendamentoPsicologo(body);
-          alert('Agendamento criado.');
-          window.atlasNav?.('saude');
-        } catch (e) { alert(e.message); }
-      });
-    }, 50);
-  }
 
   const infoCards = `
     <div class="dash-grid" style="margin-top:16px">
@@ -457,7 +429,7 @@ export async function renderSaude() {
       </div>
       <div class="dash-card">
         <i class="ph ph-chats-circle" style="font-size:28px;color:var(--primary)"></i>
-        <div class="dc-label" style="color:#1e293b;font-weight:700">Orientacao</div>
+        <div class="dc-label" style="color:#1e293b;font-weight:700">Orientação</div>
       </div>
       <div class="dash-card">
         <i class="ph ph-lock-key" style="font-size:28px;color:var(--primary)"></i>
@@ -479,7 +451,7 @@ export async function renderSaude() {
                   <tbody>
                     ${chamados.map(c => `
                       <tr>
-                        <td style="white-space:nowrap;font-size:12px">${formatSaudeDate(c.created_at)}</td>
+                        <td style="white-space:nowrap;font-size:12px">${formatSaúdeDate(c.created_at)}</td>
                         <td><strong>${escapeStatic(c.aluno_nome || '-')}</strong></td>
                         <td>${escapeStatic(c.turma || '-')}</td>
                         <td>${escapeStatic(c.mensagem || '-')}</td>
@@ -491,36 +463,10 @@ export async function renderSaude() {
               </div>`
           }
         </div>
-        <div class="section-title" style="margin-bottom:12px">AGENDAR ATENDIMENTO</div>
-        <div class="card" style="margin-bottom:20px">
-          <div class="form-row">
-            <div class="field"><label>Aluno</label><select id="psico-aluno">${alunos.map(a => `<option value="${a.id}">${escapeStatic(a.usuario?.nome || a.matricula)}</option>`).join('')}</select></div>
-            <div class="field"><label>Data</label><input type="date" id="psico-data"></div>
-            <div class="field"><label>Horario</label><input type="time" id="psico-horario"></div>
-            <div class="field"><label>Profissional</label><input type="text" id="psico-profissional" maxlength="120"></div>
-            <div class="field" style="grid-column:1/-1"><label>Observacoes</label><textarea id="psico-observacoes" rows="2" maxlength="500"></textarea></div>
-          </div>
-          <button class="btn btn-primary" id="btn-criar-agendamento-psicologo" type="button" ${alunos.length ? '' : 'disabled'}>Agendar atendimento</button>
-        </div>
       ` : ''}
-      <div class="section-title" style="margin-bottom:12px">AGENDAMENTOS</div>
-      <div class="card" style="margin-bottom:20px">
-        ${agendamentos.length === 0
-          ? '<p style="color:var(--text-light);padding:8px 0">Nenhum atendimento agendado.</p>'
-          : `<div class="table-wrap"><table>
-              <thead><tr><th>Data</th><th>Horario</th><th>Aluno</th><th>Profissional</th><th>Status</th></tr></thead>
-              <tbody>${agendamentos.map(a => `<tr>
-                <td>${escapeStatic(a.data || '-')}</td>
-                <td>${escapeStatic(a.horario || '-')}</td>
-                <td>${escapeStatic(a.aluno_nome || '-')}</td>
-                <td>${escapeStatic(a.profissional || '-')}</td>
-                <td><span class="badge badge-green">${escapeStatic(a.status || 'agendado')}</span></td>
-              </tr>`).join('')}</tbody>
-            </table></div>`}
-      </div>
       <div class="card" style="margin-bottom:16px;border-left:4px solid var(--primary)">
         <h3 style="margin-bottom:8px">Psicologo escolar</h3>
-        <p>Espaco para solicitar acolhimento, acompanhamento emocional ou orientacao com a equipe responsavel.</p>
+        <p>Espaco para solicitar acolhimento, acompanhamento emocional ou orientação com a equipe responsavel.</p>
         ${isAluno ? `
           <div class="field" style="margin-top:14px">
             <label>Motivo do atendimento</label>
@@ -546,7 +492,7 @@ function escapeStatic(value) {
   }[ch]));
 }
 
-function formatSaudeDate(value) {
+function formatSaúdeDate(value) {
   if (!value) return '-';
   try {
     return new Date(value).toLocaleString('pt-BR');
@@ -558,8 +504,8 @@ function formatSaudeDate(value) {
 export function renderPlataformas() {
   const plats = [
     { nome: 'Portal Dia a Dia Educação', url: 'https://www.educadores.diaadia.pr.gov.br', icon: 'globe', cor: '#2563eb', desc: 'Portal pedagógico da SEED-PR' },
-    { nome: 'Inglês Paraná',             url: 'https://www.educacao.pr.gov.br/Ingles-Parana', icon: 'translate', cor: '#0f766e', desc: 'Plataforma de Língua Inglesa para alunos e professores' },
-    { nome: 'Paraná Educação',           url: 'https://www.educacao.pr.gov.br',           icon: 'student', cor: '#7c3aed', desc: 'Site oficial da Secretaria da Educação' },
+    { nome: 'Inglês Paraná',             url: 'https://www.educação.pr.gov.br/Ingles-Parana', icon: 'translate', cor: '#0f766e', desc: 'Plataforma de Língua Inglesa para alunos e professores' },
+    { nome: 'Paraná Educação',           url: 'https://www.educação.pr.gov.br',           icon: 'student', cor: '#7c3aed', desc: 'Site oficial da Secretaria da Educação' },
     { nome: 'SERE Web',                  url: 'https://www.sere.pr.gov.br',               icon: 'clipboard-text', cor: '#0891b2', desc: 'Sistema de Registros Escolares' },
     { nome: 'Google Classroom',          url: 'https://classroom.google.com',             icon: 'chalkboard-teacher', cor: '#16a34a', desc: 'Google Sala de Aula' },
     { nome: 'Khan Academy',              url: 'https://pt.khanacademy.org',               icon: 'pencil-ruler', cor: '#ea580c', desc: 'Plataforma gratuita de aprendizado' },

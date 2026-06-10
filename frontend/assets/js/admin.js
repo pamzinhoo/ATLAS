@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { auth } from './auth.js';
 
 export async function renderAdminEntrada() {
   let escolas = [];
@@ -22,7 +23,7 @@ export async function renderAdminEntrada() {
     <div class="card" style="max-width:760px">
       <div class="section-title" style="margin-bottom:12px">ESCOLHER UMA ESCOLA</div>
       <p style="color:var(--text-light);line-height:1.6;margin-bottom:16px">
-        Acesse uma escola existente para ver e gerenciar diretores, coordenadores, professores, alunos e responsaveis.
+        Acesse uma escola existente para ver e gerenciar diretores, coordenadores, professores, alunos e responsáveis.
       </p>
       <div class="field">
         <label>Escola</label>
@@ -38,42 +39,20 @@ export async function renderAdminEntrada() {
 export async function renderAdmin(section = 'sa-dashboard') {
   switch (section) {
     case 'sa-escolas': return renderSaEscolas();
-    case 'sa-usuarios': return renderSaUsuarios();
+    case 'sa-usuarios': return renderSaUsuários();
     case 'sa-auditoria': return renderSaAuditoria();
     case 'sa-sistema': return renderSaSistema();
-    case 'sa-financeiro': return renderSaModule('Financeiro', [
-      'Receita mensal e anual', 'Receita por plano e por escola', 'Historico de pagamentos', 'Escolas inadimplentes',
-    ]);
-    case 'sa-planos': return renderSaModule('Gestao de Planos', [
-      'Starter, Pro e Premium', 'Valor, limites e recursos', 'Criacao de novos planos',
-    ]);
-    case 'sa-suporte': return renderSaModule('Suporte', [
-      'Tickets por escola', 'Categoria, prioridade, status e responsavel', 'Responder, encaminhar, fechar e reabrir',
-    ]);
-    case 'sa-comunicacao': return renderSaModule('Comunicacao Global', [
-      'Comunicados', 'Notificacoes internas', 'E-mails e push notifications', 'Envio para uma, varias ou todas as escolas',
-    ]);
-    case 'sa-analytics': return renderSaModule('Analytics Educacional', [
-      'Medias por escola', 'Frequencia, aprovacao e evasao', 'Uso de biblioteca, laboratorios, cantina e modulos',
-    ]);
-    case 'sa-modulos': return renderSaModule('Gestao de Modulos', [
-      'Atlas AI, Biblioteca, Cantina, Patrimonio e Saude', 'Reservas, Laboratorios, Documentos e Ranking', 'Configuracao individual por escola',
-    ]);
-    case 'sa-flags': return renderSaModule('Feature Flags', [
-      'Recursos beta', 'Novos modulos', 'Funcionalidades premium', 'Ativacao gradual por escola',
-    ]);
-    case 'sa-ai': return renderSaModule('Atlas AI', [
-      'Total de perguntas', 'Consumo por escola e global', 'Limites de uso', 'Bloquear ou liberar acesso',
-    ]);
-    case 'sa-backups': return renderSaModule('Backups', [
-      'Backup manual', 'Backup automatico', 'Download, restauracao e historico',
-    ]);
-    case 'sa-atualizacoes': return renderSaModule('Central de Atualizacoes', [
-      'Historico de versoes', 'Novidades e correcoes', 'Atualizacoes programadas', 'Changelogs globais',
-    ]);
-    case 'sa-modo-suporte': return renderSaModule('Modo Suporte', [
-      'Entrar como diretor, coordenador, professor ou aluno', 'Uso restrito ao admin da plataforma', 'Todas as acoes devem ser auditadas',
-    ]);
+    case 'sa-financeiro': return renderSaFinanceiro();
+    case 'sa-planos': return renderSaPlanos();
+    case 'sa-suporte': return renderSaSuporte();
+    case 'sa-comunicacao': return renderSaComunicacao();
+    case 'sa-analytics': return renderSaAnalytics();
+    case 'sa-modulos': return renderSaModulos();
+    case 'sa-flags': return renderSaFlags();
+    case 'sa-ai': return renderSaAI();
+    case 'sa-backups': return renderSaBackups();
+    case 'sa-atualizacoes': return renderSaAtualizacoes();
+    case 'sa-modo-suporte': return renderSaModoSuporte();
     default: return renderSaDashboard();
   }
 }
@@ -83,7 +62,7 @@ const PERFIL_LABEL = {
   coordenador: 'Coordenador',
   professor: 'Professor',
   aluno: 'Aluno',
-  responsavel: 'Responsavel',
+  responsavel: 'Responsável',
 };
 
 const PLANO_BADGE = { basico: 'badge-blue', premium: 'badge-yellow', enterprise: 'badge-green' };
@@ -94,6 +73,8 @@ function esc(value) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[ch]));
 }
+
+function apiBaseUrl(path) { return (window.ATLAS_API_BASE || 'http://localhost:8000/api') + path; }
 
 function fmtDate(d) {
   if (!d) return '-';
@@ -132,14 +113,251 @@ function renderSaModule(title, items) {
   return `
     <div class="page-header"><h2>${esc(title)}</h2></div>
     <div class="card" style="max-width:900px">
-      <div class="section-title" style="margin-bottom:14px">Modulo Admin</div>
+      <div class="section-title" style="margin-bottom:14px">Módulo Admin</div>
       <div style="display:grid;gap:10px">
         ${items.map(item => `<div style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">${esc(item)}</div>`).join('')}
       </div>
       <p style="margin-top:14px;color:var(--text-light);line-height:1.6">
-        Area reservada ao admin da plataforma. Acoes criticas devem permanecer protegidas no backend e registradas em auditoria antes da integracao operacional.
+        Área reservada ao admin da plataforma. Ações críticas devem permanecer protegidas no backend e registradas em auditoria antes da integração operacional.
       </p>
     </div>`;
+}
+
+
+function adminStore(key, fallback) {
+  try {
+    const raw = localStorage.getItem(`atlas_admin_${key}`);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch { return fallback; }
+}
+
+function saveAdminStore(key, value) {
+  localStorage.setItem(`atlas_admin_${key}`, JSON.stringify(value));
+}
+
+function nextAdminId(items) {
+  return (items.reduce((m, i) => Math.max(m, Number(i.id || 0)), 0) + 1);
+}
+
+function statusBadge(status) {
+  const map = { aberto: 'badge-yellow', andamento: 'badge-blue', resolvido: 'badge-green', fechado: 'badge-red', ativo: 'badge-green', inativo: 'badge-red', publicado: 'badge-green', rascunho: 'badge-yellow', agendado: 'badge-blue', sucesso: 'badge-green', falha: 'badge-red', beta: 'badge-yellow' };
+  return `<span class="badge ${map[status] || 'badge-blue'}">${esc(status)}</span>`;
+}
+
+async function renderSaSuporte() {
+  let escolas = [];
+  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  let tickets = adminStore('tickets', [
+    { id: 1, escola: escolas[0]?.nome || 'Escola Teste', titulo: 'Vinculação de responsável', categoria: 'Login', prioridade: 'Alta', status: 'aberto', responsavel: 'Admin', criador: 'Diretor', mensagem: 'Responsável não consegue vincular aluno.', data: new Date().toISOString() },
+    { id: 2, escola: escolas[1]?.nome || 'Escola Exemplo', titulo: 'PIX da cantina', categoria: 'Cantina', prioridade: 'Média', status: 'andamento', responsavel: 'Suporte', criador: 'Admin', mensagem: 'Validar QR Code PIX.', data: new Date().toISOString() },
+  ]);
+  const escolaPadrao = escolas[0]?.nome || 'Escola Teste ATLAS';
+  setTimeout(() => {
+    document.getElementById('btn-ticket-add')?.addEventListener('click', () => {
+      document.getElementById('ticket-modal')?.classList.add('open');
+    });
+    document.getElementById('ticket-modal-close')?.addEventListener('click', () => document.getElementById('ticket-modal')?.classList.remove('open'));
+    document.getElementById('btn-ticket-save')?.addEventListener('click', () => {
+      const titulo = document.getElementById('ticket-titulo')?.value?.trim();
+      const categoria = document.getElementById('ticket-categoria')?.value?.trim();
+      const mensagem = document.getElementById('ticket-desc')?.value?.trim();
+      const prioridade = document.getElementById('ticket-prioridade')?.value || 'Média';
+      const escola = document.getElementById('ticket-escola-modal')?.value || document.getElementById('ticket-escola')?.value || escolaPadrao;
+      if (!titulo || !categoria || !mensagem) { alert('Preencha título, categoria e descrição.'); return; }
+      tickets.push({ id: nextAdminId(tickets), escola, titulo, categoria, prioridade, status: 'aberto', responsavel: 'Admin', criador: 'Admin', mensagem, data: new Date().toISOString() });
+      saveAdminStore('tickets', tickets);
+      document.getElementById('ticket-modal')?.classList.remove('open');
+      renderSaSuporte().then(reRender);
+    });
+    document.querySelectorAll('[data-ticket-status]').forEach(btn => btn.addEventListener('click', () => {
+      const item = tickets.find(t => String(t.id) === btn.dataset.id); if (!item) return;
+      item.status = btn.dataset.ticketStatus; item.updated_at = new Date().toISOString(); saveAdminStore('tickets', tickets); renderSaSuporte().then(reRender);
+    }));
+    document.querySelectorAll('[data-ticket-delete]').forEach(btn => btn.addEventListener('click', () => {
+      if (!confirm('Excluir este ticket? Ele será removido do painel Admin e da escola.')) return;
+      tickets = tickets.filter(t => String(t.id) !== String(btn.dataset.ticketDelete));
+      saveAdminStore('tickets', tickets);
+      renderSaSuporte().then(reRender);
+    }));
+  }, 100);
+  const bySchool = document.getElementById('ticket-escola')?.value || '';
+  return `<div class="page-header"><h2>Suporte</h2></div>
+    <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap"><select id="ticket-escola" style="${selStyle()}"><option value="">Todas as escolas</option>${escolas.map(e=>`<option>${esc(e.nome)}</option>`).join('')}</select><button class="btn btn-primary" id="btn-ticket-add">+ Novo Ticket</button></div>
+    <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">${card('TCK', tickets.length, 'Tickets')} ${card('ABR', tickets.filter(t=>t.status==='aberto').length, 'Abertos')} ${card('OK', tickets.filter(t=>t.status==='resolvido').length, 'Resolvidos')}</div>
+    <div class="card"><div class="table-wrap"><table><thead><tr><th>ID</th><th>Escola</th><th>Título / Descrição</th><th>Categoria</th><th>Prioridade</th><th>Status</th><th>Responsável</th><th>Ações</th></tr></thead><tbody>${tickets.map(t=>`<tr><td>#${t.id}</td><td>${esc(t.escola)}</td><td><strong>${esc(t.titulo || t.categoria)}</strong><br><small>${esc(t.mensagem)}</small><br><small style="color:var(--text-light)">Criado por: ${esc(t.criador || '-')} • ${fmtDate(t.data)}</small></td><td>${esc(t.categoria)}</td><td>${esc(t.prioridade)}</td><td>${statusBadge(t.status)}</td><td>${esc(t.responsavel)}</td><td><button class="btn btn-secondary btn-sm" data-ticket-status="andamento" data-id="${t.id}">Andamento</button> <button class="btn btn-success btn-sm" data-ticket-status="resolvido" data-id="${t.id}">Resolver</button> <button class="btn btn-danger btn-sm" data-ticket-status="fechado" data-id="${t.id}">Fechar</button> <button class="btn btn-danger btn-sm" data-ticket-delete="${t.id}">Excluir</button></td></tr>`).join('')}</tbody></table></div></div>
+    <div class="modal-overlay" id="ticket-modal"><div class="modal" style="max-width:640px"><div class="modal-header"><h3>Novo ticket de suporte</h3><button class="modal-close" id="ticket-modal-close">x</button></div><div class="form-row"><div class="field"><label>Escola</label><select id="ticket-escola-modal">${escolas.map(e=>`<option>${esc(e.nome)}</option>`).join('') || `<option>${esc(escolaPadrao)}</option>`}</select></div><div class="field"><label>Prioridade</label><select id="ticket-prioridade"><option>Baixa</option><option selected>Média</option><option>Alta</option><option>Crítica</option></select></div><div class="field"><label>Categoria</label><input id="ticket-categoria" placeholder="Login, Cantina, Comunicação..."></div><div class="field"><label>Título</label><input id="ticket-titulo" placeholder="Resumo do problema"></div><div class="field" style="grid-column:1/-1"><label>Descrição</label><textarea id="ticket-desc" rows="5" placeholder="Explique o problema com detalhes"></textarea></div></div><button class="btn btn-primary" id="btn-ticket-save" style="width:100%;margin-top:12px">Criar ticket</button></div></div>`;
+}
+
+export function renderDiretorSuporte() {
+  const escola = auth.getEscolaNome?.() || 'Escola vinculada';
+  let tickets = adminStore('tickets', []);
+  const meus = tickets.filter(t => t.escola === escola || t.criador === 'Diretor');
+  setTimeout(() => {
+    document.getElementById('btn-dir-ticket-add')?.addEventListener('click', () => document.getElementById('dir-ticket-modal')?.classList.add('open'));
+    document.getElementById('dir-ticket-modal-close')?.addEventListener('click', () => document.getElementById('dir-ticket-modal')?.classList.remove('open'));
+    document.getElementById('btn-dir-ticket-save')?.addEventListener('click', () => {
+      const titulo = document.getElementById('dir-ticket-titulo')?.value?.trim();
+      const categoria = document.getElementById('dir-ticket-categoria')?.value?.trim();
+      const mensagem = document.getElementById('dir-ticket-desc')?.value?.trim();
+      const prioridade = document.getElementById('dir-ticket-prioridade')?.value || 'Média';
+      if (!titulo || !categoria || !mensagem) { alert('Preencha título, categoria e descrição.'); return; }
+      tickets.push({ id: nextAdminId(tickets), escola, titulo, categoria, prioridade, status: 'aberto', responsavel: 'Admin', criador: 'Diretor', mensagem, data: new Date().toISOString() });
+      saveAdminStore('tickets', tickets);
+      document.getElementById('dir-ticket-modal')?.classList.remove('open');
+      reRender(renderDiretorSuporte());
+    });
+  }, 100);
+  return `<div class="page-header"><h2>Suporte</h2></div><div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="btn btn-primary" id="btn-dir-ticket-add">+ Abrir Ticket</button></div><div class="card"><div class="table-wrap"><table><thead><tr><th>ID</th><th>Título</th><th>Categoria</th><th>Prioridade</th><th>Status</th><th>Descrição</th></tr></thead><tbody>${meus.map(t=>`<tr><td>#${t.id}</td><td><strong>${esc(t.titulo || '-')}</strong><br><small>${fmtDate(t.data)}</small></td><td>${esc(t.categoria)}</td><td>${esc(t.prioridade)}</td><td>${statusBadge(t.status)}</td><td>${esc(t.mensagem)}</td></tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:24px">Nenhum ticket aberto.</td></tr>'}</tbody></table></div></div><div class="modal-overlay" id="dir-ticket-modal"><div class="modal" style="max-width:640px"><div class="modal-header"><h3>Abrir ticket para o Admin</h3><button class="modal-close" id="dir-ticket-modal-close">x</button></div><div class="form-row"><div class="field"><label>Prioridade</label><select id="dir-ticket-prioridade"><option>Baixa</option><option selected>Média</option><option>Alta</option><option>Crítica</option></select></div><div class="field"><label>Categoria</label><input id="dir-ticket-categoria" placeholder="Login, Cantina, Comunicação..."></div><div class="field" style="grid-column:1/-1"><label>Título</label><input id="dir-ticket-titulo" placeholder="Resumo do problema"></div><div class="field" style="grid-column:1/-1"><label>Descrição</label><textarea id="dir-ticket-desc" rows="5" placeholder="Explique o problema com detalhes"></textarea></div></div><button class="btn btn-primary" id="btn-dir-ticket-save" style="width:100%;margin-top:12px">Enviar ticket</button></div></div>`;
+}
+
+async function renderSaComunicacao() {
+  let escolas = [];
+  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  let msgs = adminStore('comunicados_globais', [
+    { id: 1, titulo: 'Boas-vindas ao ATLAS', conteudo: 'Comunicado inicial da plataforma.', destino: 'Todas as escolas', canal: 'Interno', status: 'publicado', data: new Date().toISOString() },
+  ]);
+  setTimeout(() => {
+    document.getElementById('btn-com-enviar')?.addEventListener('click', async () => {
+      const titulo = document.getElementById('com-titulo')?.value?.trim();
+      const conteudo = document.getElementById('com-conteudo')?.value?.trim();
+      const destino = document.getElementById('com-destino')?.value || 'Todas as escolas';
+      const canal = document.getElementById('com-canal')?.value || 'Interno';
+      if (!titulo || !conteudo) { alert('Informe título e mensagem.'); return; }
+      const registro = { id: nextAdminId(msgs), titulo, conteudo, destino, canal, status: 'publicado', data: new Date().toISOString() };
+      try {
+        await api.adminPlatform.enviarComunicado({ titulo, conteudo, destino, canal });
+        registro.backend = true;
+      } catch (e) {
+        registro.status = 'publicado_local';
+        registro.erro = e.message;
+      }
+      msgs.push(registro);
+      saveAdminStore('comunicados_globais', msgs);
+      renderSaComunicacao().then(reRender);
+    });
+  }, 100);
+  return `<div class="page-header"><h2>Comunicação Global</h2></div>
+  <div class="card" style="margin-bottom:16px"><div class="form-row"><div class="field"><label>Título</label><input id="com-titulo" placeholder="Comunicado para escolas"></div><div class="field"><label>Destino</label><select id="com-destino"><option>Todas as escolas</option>${escolas.map(e=>`<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('')}</select></div><div class="field"><label>Canal</label><select id="com-canal"><option>Interno</option><option>E-mail</option><option>Push</option></select></div><div class="field" style="grid-column:1/-1"><label>Mensagem</label><textarea id="com-conteudo" rows="5" placeholder="Digite o comunicado"></textarea></div></div><button class="btn btn-primary" id="btn-com-enviar">Enviar comunicado</button><p style="color:var(--text-light);font-size:0.88em;margin-top:8px">Canal Interno cria comunicado e notificação para usuários da escola selecionada. E-mail/Push ficam registrados para integração real depois.</p></div>
+  <div class="card"><div class="table-wrap"><table><thead><tr><th>Título</th><th>Destino</th><th>Canal</th><th>Status</th><th>Data</th></tr></thead><tbody>${msgs.map(m=>`<tr><td><strong>${esc(m.titulo)}</strong><br><small>${esc(m.conteudo || '')}</small></td><td>${esc(m.destino)}</td><td>${esc(m.canal)}</td><td>${statusBadge(m.status)}</td><td>${fmtDate(m.data)}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+async function renderSaAnalytics() {
+  let escolas = [];
+  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  const rows = escolas.map((e, i) => ({ nome: e.nome, notas: (7 + (i % 3) * .4).toFixed(1), freq: `${88 + (i % 5)}%`, modulos: 6 + (i % 4), risco: i % 4 === 0 ? 'Médio' : 'Baixo' }));
+  return `<div class="page-header"><h2>Analytics Educacional</h2></div>
+  <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">${card('ESC', escolas.length, 'Escolas')} ${card('MED', rows[0]?.notas || '7.6', 'Média geral')} ${card('FRQ', rows[0]?.freq || '91%', 'Frequência média')}</div>
+  <div class="card"><div class="table-wrap"><table><thead><tr><th>Escola</th><th>Média de notas</th><th>Frequência</th><th>Módulos ativos</th><th>Risco</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.nome)}</strong></td><td>${r.notas}</td><td>${r.freq}</td><td>${r.modulos}</td><td>${esc(r.risco)}</td></tr>`).join('') || '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-light)">Cadastre escolas para visualizar indicadores.</td></tr>'}</tbody></table></div></div>`;
+}
+
+async function renderSaModulos() {
+  let escolas = [];
+  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  const mods = ['Atlas AI','Biblioteca','Cantina','Patrimônio','Saúde','Reservas','Laboratórios','Documentos','Ranking'];
+  let cfg = adminStore('modulos', {});
+  setTimeout(() => {
+    document.querySelectorAll('[data-modulo]').forEach(ch => ch.addEventListener('change', () => {
+      const escola = document.getElementById('mod-escola')?.value || 'global';
+      cfg[escola] = cfg[escola] || {};
+      cfg[escola][ch.dataset.modulo] = ch.checked;
+      saveAdminStore('modulos', cfg);
+    }));
+    document.getElementById('mod-escola')?.addEventListener('change', async () => reRender(await renderSaModulos()));
+  }, 100);
+  const escolaAtual = escolas[0]?.nome || 'global';
+  return `<div class="page-header"><h2>Gestão de Módulos</h2></div><div class="card"><div class="field" style="max-width:360px"><label>Escola</label><select id="mod-escola">${escolas.map(e=>`<option>${esc(e.nome)}</option>`).join('') || '<option>global</option>'}</select></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px">${mods.map(m=>`<label style="display:flex;justify-content:space-between;align-items:center;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg)"><strong>${esc(m)}</strong><input type="checkbox" data-modulo="${esc(m)}" ${(cfg[escolaAtual]?.[m] ?? true) ? 'checked' : ''}></label>`).join('')}</div></div>`;
+}
+
+async function renderSaFlags() {
+  let flags = adminStore('flags', [{ id:1, nome:'novo-dashboard', alvo:'Escola piloto', status:'beta' }]);
+  setTimeout(()=>{ document.getElementById('btn-flag-add')?.addEventListener('click',()=>{ const nome=prompt('Nome da feature flag:'); if(!nome)return; flags.push({id:nextAdminId(flags), nome, alvo:'Manual', status:'ativo'}); saveAdminStore('flags',flags); renderSaFlags().then(reRender); }); document.querySelectorAll('[data-flag-toggle]').forEach(b=>b.addEventListener('click',()=>{ const f=flags.find(x=>String(x.id)===b.dataset.flagToggle); if(f){f.status=f.status==='ativo'?'inativo':'ativo'; saveAdminStore('flags',flags); renderSaFlags().then(reRender);}})); },100);
+  return `<div class="page-header"><h2>Feature Flags</h2></div><div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="btn btn-primary" id="btn-flag-add">+ Nova Flag</button></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Flag</th><th>Alvo</th><th>Status</th><th>Ação</th></tr></thead><tbody>${flags.map(f=>`<tr><td><strong>${esc(f.nome)}</strong></td><td>${esc(f.alvo)}</td><td>${statusBadge(f.status)}</td><td><button class="btn btn-secondary btn-sm" data-flag-toggle="${f.id}">Ativar/Desativar</button></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+async function renderSaAI() {
+  let escolas = [];
+  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  let limites = adminStore('ai_limites', { global: 1000, usado: 127, escolas: {} });
+  if (!limites || typeof limites !== 'object' || Array.isArray(limites)) limites = { global: 1000, usado: 127, escolas: {} };
+  if (!limites.escolas || typeof limites.escolas !== 'object' || Array.isArray(limites.escolas)) limites.escolas = {};
+  if (!Number.isFinite(Number(limites.global))) limites.global = 1000;
+  if (!Number.isFinite(Number(limites.usado))) limites.usado = 127;
+  const escolaAtual = escolas[0]?.id || 'global';
+  setTimeout(()=>{
+    document.getElementById('ai-escola')?.addEventListener('change', async () => reRender(await renderSaAI()));
+    document.getElementById('btn-ai-save')?.addEventListener('click', async ()=>{
+      const escola_id = document.getElementById('ai-escola')?.value || 'global';
+      const bloqueado = !!document.getElementById('ai-bloq')?.checked;
+      const limite = Number(document.getElementById('ai-limite')?.value || 0);
+      limites.global = limite;
+      limites.escolas[escola_id] = { bloqueado, limite, updated_at: new Date().toISOString() };
+      saveAdminStore('ai_limites',limites);
+      try { await api.adminPlatform.salvarAiEscola({ escola_id, bloqueado, limite }); } catch {}
+      alert('Configuração da Atlas AI salva para a escola.');
+      reRender(await renderSaAI());
+    });
+  },100);
+  const cfg = limites.escolas[escolaAtual] || { bloqueado:false, limite:limites.global };
+  return `<div class="page-header"><h2>Atlas AI</h2></div><div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">${card('IA', limites.usado, 'Perguntas usadas')} ${card('LIM', cfg.limite || limites.global, 'Limite da escola')} ${card('STS', cfg.bloqueado ? 'Bloqueado' : 'Liberado', 'Status')}</div><div class="card" style="max-width:680px"><div class="field"><label>Escola</label><select id="ai-escola">${escolas.map(e=>`<option value="${esc(e.id)}" ${String(e.id)===String(escolaAtual)?'selected':''}>${esc(e.nome)}</option>`).join('') || '<option value="global">Global</option>'}</select></div><div class="field"><label>Limite de perguntas para a escola</label><input type="number" id="ai-limite" value="${esc(cfg.limite || limites.global)}"></div><label style="display:flex;gap:10px;align-items:center;margin:12px 0"><input type="checkbox" id="ai-bloq" ${cfg.bloqueado?'checked':''}> Bloquear Atlas AI para esta escola</label><button class="btn btn-primary" id="btn-ai-save">Salvar configuração</button></div>`;
+}
+
+async function renderSaBackups() {
+  let data = {items: []};
+  try { data = await api.adminPlatform.listarBackups(); } catch {}
+  setTimeout(()=>{
+    document.getElementById('btn-backup-manual')?.addEventListener('click', async()=>{
+      try { const b = await api.adminPlatform.gerarBackup(); alert(`Backup gerado: ${b.filename}`); reRender(await renderSaBackups()); }
+      catch(e){ alert(e.message); }
+    });
+  },100);
+  return `<div class="page-header"><h2>Backups</h2></div><div class="card" style="margin-bottom:16px"><button class="btn btn-primary" id="btn-backup-manual">Salvar manualmente o banco</button><p style="color:var(--text-light);margin-top:10px">SQLite: copia o arquivo .db real. Para backup automático a cada 24h, agende no servidor uma chamada para /admin-global/backups/manual.</p></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Tamanho real</th><th>Criado em</th><th>Download</th></tr></thead><tbody>${(data.items||[]).map(b=>`<tr><td>${esc(b.filename)}</td><td>${storageLabel((b.size_bytes || 0) / 1024 / 1024)}</td><td>${fmtDate(b.created_at)}</td><td><a class="btn btn-secondary btn-sm" href="${apiBaseUrl('/admin-global/backups/download/'+encodeURIComponent(b.filename))}" target="_blank">Baixar</a></td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:24px">Nenhum backup gerado.</td></tr>'}</tbody></table></div></div>`;
+}
+
+async function renderSaAtualizacoes() {
+  let updates = [];
+  try { updates = (await api.adminPlatform.listarAtualizacoes()).items || []; } catch { updates = adminStore('updates', []); }
+  setTimeout(()=>{
+    document.getElementById('btn-update-add')?.addEventListener('click', async ()=>{
+      const titulo = document.getElementById('upd-titulo')?.value?.trim();
+      const versao = document.getElementById('upd-versao')?.value?.trim();
+      const descricao = document.getElementById('upd-desc')?.value?.trim();
+      if(!titulo || !descricao){ alert('Informe título e descrição.'); return; }
+      try { await api.adminPlatform.publicarAtualizacao({titulo, versao, descricao}); }
+      catch(e){ const local=adminStore('updates', []); local.unshift({id:nextAdminId(local), versao:versao||`2.0.${local.length+1}`, titulo, descricao, status:'publicado_local', data:new Date().toISOString()}); saveAdminStore('updates', local); }
+      reRender(await renderSaAtualizacoes());
+    });
+    document.querySelectorAll('[data-update-delete]').forEach(btn => btn.addEventListener('click', async () => {
+      if (!confirm('Excluir este changelog?')) return;
+      try { await api.adminPlatform.excluirAtualizacao(btn.dataset.updateDelete); }
+      catch { const local = adminStore('updates', []).filter(u => String(u.id) !== String(btn.dataset.updateDelete)); saveAdminStore('updates', local); }
+      reRender(await renderSaAtualizacoes());
+    }));
+  },100);
+  return `<div class="page-header"><h2>Central de Atualizações</h2></div>
+    <div class="card" style="margin-bottom:16px"><div class="form-row"><div class="field"><label>Versão</label><input id="upd-versao" placeholder="Ex: 2.1.0"></div><div class="field"><label>Título</label><input id="upd-titulo" placeholder="Nova atualização"></div><div class="field" style="grid-column:1/-1"><label>Descrição</label><textarea id="upd-desc" rows="4" placeholder="O que mudou nessa versão"></textarea></div></div><button class="btn btn-primary" id="btn-update-add">Publicar changelog</button><p style="color:var(--text-light);margin-top:8px">O changelog publicado aparece para Diretores na aba Atualizações e gera notificação.</p></div>
+    <div class="card"><div class="table-wrap"><table><thead><tr><th>Versão</th><th>Título</th><th>Descrição</th><th>Status</th><th>Data</th><th>Ações</th></tr></thead><tbody>${updates.map(u=>`<tr><td><strong>${esc(u.versao)}</strong></td><td>${esc(u.titulo)}</td><td>${esc(u.descricao || '')}</td><td>${statusBadge(u.status)}</td><td>${fmtDate(u.data)}</td><td><button class="btn btn-danger btn-sm" data-update-delete="${u.id}">Excluir</button></td></tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:24px">Nenhum changelog publicado.</td></tr>'}</tbody></table></div></div>`;
+}
+
+async function renderSaModoSuporte() {
+  let escolas = [];
+  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  let logs = adminStore('modo_suporte_logs', []);
+  setTimeout(()=>{ document.getElementById('btn-ms-entrar')?.addEventListener('click',()=>{
+    const sel=document.getElementById('ms-escola');
+    const escola=sel?.selectedOptions?.[0]?.textContent || '-';
+    const escolaId=sel?.value || null;
+    const perfil=document.getElementById('ms-perfil')?.value||'diretor';
+    logs.unshift({id:nextAdminId(logs), escola, perfil, data:new Date().toISOString()});
+    saveAdminStore('modo_suporte_logs',logs);
+    const suporteUser = { id: 900000 + Date.now(), usuario_id: 900000 + Date.now(), nome: `Suporte ${perfil}`, perfil, escola_id: escolaId, escola_nome: escola, access_status: 'ok', pacotes: [] };
+    const previousUser = localStorage.getItem('atlas_user') || sessionStorage.getItem('atlas_user') || '';
+    localStorage.setItem('atlas_modo_suporte_admin_backup', previousUser);
+    localStorage.setItem('atlas_user', JSON.stringify(suporteUser));
+    sessionStorage.setItem('atlas_user', JSON.stringify(suporteUser));
+    alert(`Modo suporte iniciado como ${perfil} em ${escola}. A tela será recarregada nesse perfil.`);
+    window.location.reload();
+  }); },100);
+  return `<div class="page-header"><h2>Modo Suporte</h2></div><div class="card" style="max-width:680px;margin-bottom:16px"><div class="form-row"><div class="field"><label>Escola</label><select id="ms-escola">${escolas.map(e=>`<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('') || '<option value="1">Escola Teste</option>'}</select></div><div class="field"><label>Entrar como</label><select id="ms-perfil"><option>diretor</option><option>coordenador</option><option>professor</option><option>aluno</option></select></div></div><button class="btn btn-primary" id="btn-ms-entrar">Entrar em modo suporte</button><p style="color:var(--text-light);margin-top:8px">Modo suporte simula o perfil escolhido na escola selecionada e registra auditoria local de teste.</p></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Escola</th><th>Perfil</th><th>Data</th></tr></thead><tbody>${logs.map(l=>`<tr><td>${esc(l.escola)}</td><td>${esc(l.perfil)}</td><td>${fmtDate(l.data)}</td></tr>`).join('') || '<tr><td colspan="3" style="padding:24px;text-align:center;color:var(--text-light)">Nenhum uso registrado.</td></tr>'}</tbody></table></div></div>`;
 }
 
 function escolaFields(prefix, values = {}) {
@@ -152,13 +370,10 @@ function escolaFields(prefix, values = {}) {
     <div class="field"><label>UF</label><input type="text" id="${prefix}-estado" value="${esc(values.estado)}" maxlength="2" placeholder="PR"></div>
     <div class="field"><label>Telefone</label><input type="text" id="${prefix}-tel" value="${esc(values.telefone)}" maxlength="20" placeholder="(00) 00000-0000"></div>
     <div class="field" style="grid-column:1/-1"><label>E-mail de Contato</label><input type="email" id="${prefix}-email" value="${esc(values.email_contato)}" maxlength="200" placeholder="diretoria@escola.pr.gov.br"></div>
-    <div class="field" style="grid-column:1/-1"><label>Chave PIX da Cantina</label><input type="text" id="${prefix}-pix" value="${esc(values.pix_chave)}" maxlength="200" placeholder="CNPJ, e-mail, telefone ou chave aleatoria"></div>
     <div class="field">
       <label>Plano</label>
       <select id="${prefix}-plano">
-        <option value="basico" ${values.plano === 'basico' ? 'selected' : ''}>Basico</option>
-        <option value="premium" ${values.plano === 'premium' ? 'selected' : ''}>Premium</option>
-        <option value="enterprise" ${values.plano === 'enterprise' ? 'selected' : ''}>Enterprise</option>
+        ${(window.__ATLAS_PLANOS_ADMIN__ || [{nome:'Starter'},{nome:'Pro'},{nome:'Premium'}]).map(p => `<option value="${esc(p.nome)}" ${String(values.plano || '').toLowerCase() === String(p.nome).toLowerCase() ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}
       </select>
     </div>
     <div class="field"><label>Max. de Alunos</label><input type="number" id="${prefix}-max" value="${esc(values.max_alunos || 500)}" min="1"></div>
@@ -187,7 +402,6 @@ function readEscolaPayload(prefix) {
     estado: g('estado'),
     telefone: g('tel'),
     email_contato: g('email'),
-    pix_chave: g('pix'),
     plano: g('plano'),
     pacotes: hasSocial ? [PACOTE_REDES_SOCIAIS] : [],
     pacote_redes_sociais_links: hasSocial ? {
@@ -249,7 +463,7 @@ async function renderSaDashboard() {
       <tr>
         <td><strong>${esc(l.escola_nome || 'Sem escola vinculada')}</strong></td>
         <td>${esc(l.usuario_nome || '-')}</td>
-        <td><span class="badge ${badge[l.acao] || 'badge-blue'}">${esc(l.acao)}</span></td>
+        <td><span class="badge ${badge[l.ação] || 'badge-blue'}">${esc(l.ação)}</span></td>
         <td style="font-size:0.84em;white-space:nowrap">${fmtDate(l.created_at)}</td>
         <td style="font-size:0.82em;color:var(--text-light)">${esc(l.ip || '-')}</td>
       </tr>`).join('') ||
@@ -261,7 +475,7 @@ async function renderSaDashboard() {
     <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin-bottom:20px">
       ${card('ESC', m.total_escolas, 'Total Escolas')}
       ${card('ON', m.escolas_ativas, 'Escolas Ativas')}
-      ${card('LOG', m.acoes_hoje ?? 0, 'Acoes Hoje')}
+      ${card('LOG', m.ações_hoje ?? 0, 'Ações Hoje')}
     </div>
 
     <div class="card" style="margin-bottom:20px">
@@ -288,16 +502,275 @@ async function renderSaDashboard() {
       <div class="section-title" style="margin-bottom:14px">Acessos Recentes de Diretores/Coordenadores</div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Escola</th><th>Diretor/Coordenador</th><th>Acao</th><th>Data/Hora</th><th>IP</th></tr></thead>
+          <thead><tr><th>Escola</th><th>Diretor/Coordenador</th><th>Ação</th><th>Data/Hora</th><th>IP</th></tr></thead>
           <tbody id="sa-recent-tbody"><tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:20px">Carregando...</td></tr></tbody>
         </table>
       </div>
     </div>`;
 }
 
+
+function money(value) {
+  return Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function storageLabel(mb) {
+  const n = Number(mb || 0);
+  if (n >= 1024) return `${(n / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} GB`;
+  return `${n} MB`;
+}
+
+function readPlanoPayload(prefix) {
+  const g = id => document.getElementById(`${prefix}-${id}`)?.value?.trim() || '';
+  const recursoChecks = [...document.querySelectorAll(`[data-plano-prefix="${prefix}"][data-recurso]`)]
+    .filter(x => x.checked)
+    .map(x => x.dataset.recurso);
+  const extras = g('recursos-extra').split(',').map(x => x.trim()).filter(Boolean);
+  return {
+    nome: g('nome'),
+    descricao: g('descricao'),
+    valor_mensal: Number(g('valor-mensal') || 0),
+    valor_anual: Number(g('valor-anual') || 0),
+    limite_alunos: Number(g('limite-alunos') || 0),
+    limite_professores: Number(g('limite-professores') || 0),
+    limite_responsaveis: Number(g('limite-responsaveis') || 0),
+    limite_armazenamento_mb: Number(g('armazenamento') || 0),
+    recursos: [...new Set([...recursoChecks, ...extras])],
+    links_sociais: {
+      instagram: g('link-instagram'),
+      tiktok: g('link-tiktok'),
+      facebook: g('link-facebook'),
+      whatsapp: g('link-whatsapp'),
+    },
+    link_personalizado: {
+      titulo: g('link-personalizado-titulo'),
+      url: g('link-personalizado-url'),
+      icone: g('link-personalizado-icone'),
+    },
+    posicoes_links: [...document.querySelectorAll(`[data-plano-prefix="${prefix}"][data-posicao]`)]
+      .filter(x => x.checked).map(x => x.dataset.posicao),
+  };
+}
+
+function planoForm(prefix, values = {}) {
+  const recursosBase = ['Comunicados', 'Notas', 'Frequência', 'Documentos', 'Cantina', 'Reservas', 'Biblioteca', 'Laboratórios', 'Saúde', 'Ranking', 'Atlas AI', 'Patrimônio'];
+  const selected = new Set(values.recursos || []);
+  return `
+    <div class="form-row">
+      <div class="field"><label>Nome do plano *</label><input id="${prefix}-nome" value="${esc(values.nome || '')}" placeholder="Ex: Pro"></div>
+      <div class="field"><label>Descrição</label><input id="${prefix}-descricao" value="${esc(values.descricao || '')}" placeholder="Descrição curta"></div>
+      <div class="field"><label>Preço mensal</label><input type="number" step="0.01" id="${prefix}-valor-mensal" value="${esc(values.valor_mensal ?? 0)}"></div>
+      <div class="field"><label>Preço anual</label><input type="number" step="0.01" id="${prefix}-valor-anual" value="${esc(values.valor_anual ?? 0)}"></div>
+      <div class="field"><label>Limite de alunos</label><input type="number" id="${prefix}-limite-alunos" value="${esc(values.limite_alunos ?? 0)}"></div>
+      <div class="field"><label>Limite de professores</label><input type="number" id="${prefix}-limite-professores" value="${esc(values.limite_professores ?? 0)}"></div>
+      <div class="field"><label>Limite de responsáveis</label><input type="number" id="${prefix}-limite-responsaveis" value="${esc(values.limite_responsaveis ?? 0)}"></div>
+      <div class="field"><label>Armazenamento (MB)</label><input type="number" id="${prefix}-armazenamento" value="${esc(values.limite_armazenamento_mb ?? 0)}"></div>
+      <div class="field" style="grid-column:1/-1"><label>Recursos</label>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:8px">
+          ${recursosBase.map(r => `<label style="display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 10px"><input type="checkbox" data-plano-prefix="${prefix}" data-recurso="${esc(r)}" ${selected.has(r) ? 'checked' : ''}>${esc(r)}</label>`).join('')}
+        </div>
+      </div>
+      <div class="field" style="grid-column:1/-1"><label>Recursos extras separados por vírgula</label><input id="${prefix}-recursos-extra" placeholder="Ex: Relatórios avançados, Suporte prioritário"></div>
+      <div class="field"><label>Instagram</label><input id="${prefix}-link-instagram" value="${esc(values.links_sociais?.instagram || '')}" placeholder="https://instagram.com/... "></div>
+      <div class="field"><label>TikTok</label><input id="${prefix}-link-tiktok" value="${esc(values.links_sociais?.tiktok || '')}" placeholder="https://tiktok.com/@..."></div>
+      <div class="field"><label>Facebook</label><input id="${prefix}-link-facebook" value="${esc(values.links_sociais?.facebook || '')}" placeholder="https://facebook.com/..."></div>
+      <div class="field"><label>WhatsApp</label><input id="${prefix}-link-whatsapp" value="${esc(values.links_sociais?.whatsapp || '')}" placeholder="https://wa.me/55..."></div>
+      <div class="field"><label>Nome do link personalizado</label><input id="${prefix}-link-personalizado-titulo" value="${esc(values.link_personalizado?.titulo || '')}" placeholder="Ex: Matrículas"></div>
+      <div class="field"><label>URL personalizada</label><input id="${prefix}-link-personalizado-url" value="${esc(values.link_personalizado?.url || '')}" placeholder="https://..."></div>
+      <div class="field" style="grid-column:1/-1"><label>PNG/JPEG do link personalizado</label><input type="file" id="${prefix}-link-personalizado-upload" accept="image/png,image/jpeg" onchange="window.atlasPlanoIconUpload && window.atlasPlanoIconUpload(event, '${prefix}')"><input type="hidden" id="${prefix}-link-personalizado-icone" value="${esc(values.link_personalizado?.icone || '')}"><small style="color:var(--text-light)">Aceita apenas .png, .jpg ou .jpeg.</small><div id="${prefix}-link-personalizado-preview" style="margin-top:8px">${values.link_personalizado?.icone ? `<img src="${esc(values.link_personalizado.icone)}" style="width:42px;height:42px;object-fit:cover;border-radius:8px">` : ''}</div></div>
+      <div class="field" style="grid-column:1/-1"><label>Onde os links deste plano aparecem</label>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px">
+          ${[
+            ['dashboard_aluno','Dashboard do aluno'],
+            ['dashboard_diretor','Dashboard do diretor'],
+            ['dashboard_coordenador','Dashboard do coordenador'],
+            ['dashboard_responsavel','Dashboard do responsável'],
+            ['atalhos','Área de atalhos'],
+            ['banner','Banner superior'],
+          ].map(([v,l]) => `<label style="display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 10px"><input type="checkbox" data-plano-prefix="${prefix}" data-posicao="${v}" ${(values.posicoes_links || []).includes(v) ? 'checked' : ''}>${l}</label>`).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+window.atlasPlanoIconUpload = function(event, prefix) {
+  const file = event.target.files?.[0];
+  const hidden = document.getElementById(`${prefix}-link-personalizado-icone`);
+  const preview = document.getElementById(`${prefix}-link-personalizado-preview`);
+  if (!file) return;
+  const okTypes = ['image/png', 'image/jpeg'];
+  const okName = /\.(png|jpe?g)$/i.test(file.name || '');
+  if (!okTypes.includes(file.type) || !okName) {
+    alert('Arquivo inválido. Envie apenas PNG, JPG ou JPEG.');
+    event.target.value = '';
+    if (hidden) hidden.value = '';
+    if (preview) preview.innerHTML = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (hidden) hidden.value = String(reader.result || '');
+    if (preview) preview.innerHTML = `<img src="${reader.result}" style="width:42px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">`;
+  };
+  reader.readAsDataURL(file);
+};
+
+async function renderSaPlanos() {
+  let planos = [];
+  let erro = '';
+  try { planos = await api.adminPlatform.planos(); } catch (e) { erro = e.message; }
+
+  const totalReceita = planos.filter(p => p.ativo).reduce((acc, p) => acc + Number(p.valor_mensal || 0), 0);
+
+  setTimeout(() => {
+    const modal = document.getElementById('modal-sa-plano');
+    const close = () => modal?.classList.remove('open');
+    document.getElementById('btn-sa-novo-plano')?.addEventListener('click', () => {
+      document.getElementById('sa-plano-modal-title').textContent = 'Novo Plano';
+      document.getElementById('sa-plano-id').value = '';
+      document.getElementById('sa-plano-form').innerHTML = planoForm('sa-p', { ativo: true });
+      modal?.classList.add('open');
+    });
+    document.getElementById('modal-sa-plano-close')?.addEventListener('click', close);
+    document.querySelectorAll('.btn-sa-editar-plano').forEach(btn => btn.addEventListener('click', () => {
+      const plano = planos.find(p => String(p.id) === String(btn.dataset.id));
+      if (!plano) return;
+      document.getElementById('sa-plano-modal-title').textContent = `Editar ${plano.nome}`;
+      document.getElementById('sa-plano-id').value = plano.id;
+      document.getElementById('sa-plano-form').innerHTML = planoForm('sa-p', plano);
+      modal?.classList.add('open');
+    }));
+    document.getElementById('btn-sa-salvar-plano')?.addEventListener('click', async () => {
+      const id = document.getElementById('sa-plano-id')?.value;
+      const body = readPlanoPayload('sa-p');
+      if (!body.nome) { alert('Informe o nome do plano.'); return; }
+      try {
+        if (id) await api.adminPlatform.atualizarPlano(id, body);
+        else await api.adminPlatform.criarPlano(body);
+        close();
+        reRender(await renderSaPlanos());
+      } catch (e) { alert(e.message); }
+    });
+    document.querySelectorAll('.btn-sa-duplicar-plano').forEach(btn => btn.addEventListener('click', async () => {
+      try { await api.adminPlatform.duplicarPlano(btn.dataset.id); reRender(await renderSaPlanos()); }
+      catch (e) { alert(e.message); }
+    }));
+    document.querySelectorAll('.btn-sa-toggle-plano').forEach(btn => btn.addEventListener('click', async () => {
+      try { await api.adminPlatform.togglePlano(btn.dataset.id); reRender(await renderSaPlanos()); }
+      catch (e) { alert(e.message); }
+    }));
+    document.querySelectorAll('.btn-sa-excluir-plano').forEach(btn => btn.addEventListener('click', async () => {
+      if (!confirm('Excluir este plano?')) return;
+      try { await api.adminPlatform.excluirPlano(btn.dataset.id); reRender(await renderSaPlanos()); }
+      catch (e) { alert(e.message); }
+    }));
+  }, 100);
+
+  return `
+    <div class="page-header"><h2>Gestão de Planos</h2></div>
+    ${erro ? `<div class="alert alert-error" style="margin-bottom:12px">${esc(erro)}</div>` : ''}
+    <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">
+      ${card('PLN', planos.length, 'Planos cadastrados')}
+      ${card('ON', planos.filter(p => p.ativo).length, 'Planos ativos')}
+      ${card('R$', money(totalReceita), 'Soma mensal base')}
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+      <button class="btn btn-primary" id="btn-sa-novo-plano">+ Criar Plano</button>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Plano</th><th>Valor</th><th>Limites</th><th>Armazenamento</th><th>Recursos</th><th>Status</th><th>Ações</th></tr></thead>
+          <tbody>
+            ${planos.map(p => `
+              <tr>
+                <td><strong>${esc(p.nome)}</strong><br><small style="color:var(--text-light)">${esc(p.descricao || '-')}</small></td>
+                <td>${money(p.valor_mensal)}<br><small style="color:var(--text-light)">${money(p.valor_anual)} / ano</small></td>
+                <td><small>${esc(p.limite_alunos)} alunos<br>${esc(p.limite_professores)} professores<br>${esc(p.limite_responsaveis)} responsáveis</small></td>
+                <td>${storageLabel(p.limite_armazenamento_mb)}</td>
+                <td style="max-width:280px">${(p.recursos || []).slice(0,6).map(r => `<span class="badge badge-blue" style="margin:2px">${esc(r)}</span>`).join('')}${(p.recursos || []).length > 6 ? `<span class="badge">+${(p.recursos || []).length - 6}</span>` : ''}</td>
+                <td><span class="badge ${p.ativo ? 'badge-green' : 'badge-red'}">${p.ativo ? 'Ativo' : 'Inativo'}</span></td>
+                <td><div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button class="btn btn-primary btn-sm btn-sa-editar-plano" data-id="${p.id}">Editar</button>
+                  <button class="btn btn-secondary btn-sm btn-sa-duplicar-plano" data-id="${p.id}">Duplicar</button>
+                  <button class="btn btn-sm ${p.ativo ? 'btn-danger' : 'btn-success'} btn-sa-toggle-plano" data-id="${p.id}">${p.ativo ? 'Desativar' : 'Ativar'}</button>
+                  <button class="btn btn-danger btn-sm btn-sa-excluir-plano" data-id="${p.id}">Excluir</button>
+                </div></td>
+              </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-light);padding:30px">Nenhum plano cadastrado.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-overlay" id="modal-sa-plano">
+      <div class="modal" style="max-width:760px">
+        <div class="modal-header"><h3 id="sa-plano-modal-title">Novo Plano</h3><button class="modal-close" id="modal-sa-plano-close">x</button></div>
+        <input type="hidden" id="sa-plano-id">
+        <div id="sa-plano-form">${planoForm('sa-p')}</div>
+        <button class="btn btn-primary" id="btn-sa-salvar-plano" style="width:100%;margin-top:14px">Salvar Plano</button>
+      </div>
+    </div>`;
+}
+
+async function renderSaFinanceiro() {
+  let escolas = [];
+  let planos = [];
+  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  try { planos = await api.adminPlatform.planos(); } catch {}
+  let fin = adminStore('financeiro_escolas', {});
+  const planoValor = Object.fromEntries(planos.map(p => [String(p.nome).toLowerCase(), Number(p.valor_mensal || 0)]));
+  const getStatus = (e) => fin[e.id]?.status || (e.ativo ? 'em_dia' : 'suspensa');
+  const receitaMensal = escolas.filter(e => getStatus(e) === 'em_dia').reduce((acc, e) => acc + (planoValor[String(e.plano || '').toLowerCase()] || 0), 0);
+
+  setTimeout(() => {
+    document.querySelectorAll('[data-fin-status]').forEach(btn => btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      fin[id] = fin[id] || {};
+      fin[id].status = btn.dataset.finStatus;
+      fin[id].updated_at = new Date().toISOString();
+      saveAdminStore('financeiro_escolas', fin);
+      renderSaFinanceiro().then(reRender);
+    }));
+    document.getElementById('btn-fin-auto')?.addEventListener('click', () => {
+      escolas.forEach(e => {
+        fin[e.id] = fin[e.id] || {};
+        fin[e.id].status = e.ativo ? 'em_dia' : 'suspensa';
+        fin[e.id].updated_at = new Date().toISOString();
+      });
+      saveAdminStore('financeiro_escolas', fin);
+      renderSaFinanceiro().then(reRender);
+    });
+  }, 100);
+
+  const label = { em_dia: 'Em dia', inadimplente: 'Inadimplente', teste: 'Teste', suspensa: 'Suspensa' };
+  const cls = { em_dia: 'badge-green', inadimplente: 'badge-red', teste: 'badge-yellow', suspensa: 'badge-blue' };
+  return `
+    <div class="page-header"><h2>Financeiro</h2></div>
+    <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">
+      ${card('R$', money(receitaMensal), 'Receita mensal estimada')}
+      ${card('ANO', money(receitaMensal * 12), 'Receita anual estimada')}
+      ${card('ESC', escolas.length, 'Escolas cadastradas')}
+      ${card('ATR', escolas.filter(e => getStatus(e) === 'inadimplente').length, 'Inadimplentes')}
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+      <button class="btn btn-secondary" id="btn-fin-auto">Aplicar status automático</button>
+    </div>
+    <div class="card">
+      <div class="section-title" style="margin-bottom:14px">Status financeiro por escola</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Escola</th><th>Plano</th><th>Status financeiro</th><th>Valor mensal estimado</th><th>Atualizado</th><th>Ações manuais</th></tr></thead>
+        <tbody>${escolas.map(e => {
+          const val = planoValor[String(e.plano || '').toLowerCase()] || 0;
+          const st = getStatus(e);
+          return `<tr><td><strong>${esc(e.nome)}</strong></td><td>${esc(e.plano || '-')}</td><td><span class="badge ${cls[st] || 'badge-blue'}">${label[st] || st}</span></td><td>${money(st === 'em_dia' ? val : 0)}</td><td>${fmtDate(fin[e.id]?.updated_at)}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-success btn-sm" data-id="${e.id}" data-fin-status="em_dia">Em dia</button><button class="btn btn-danger btn-sm" data-id="${e.id}" data-fin-status="inadimplente">Inadimplente</button><button class="btn btn-secondary btn-sm" data-id="${e.id}" data-fin-status="teste">Teste</button><button class="btn btn-secondary btn-sm" data-id="${e.id}" data-fin-status="suspensa">Suspensa</button></div></td></tr>`;
+        }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:30px">Nenhuma escola cadastrada.</td></tr>'}</tbody>
+      </table></div>
+    </div>`;
+}
+
 async function renderSaEscolas() {
   let escolas = [];
   try { escolas = await api.adminPlatform.escolas(); } catch {}
+  try { window.__ATLAS_PLANOS_ADMIN__ = (await api.adminPlatform.planos()).filter(p => p.ativo); } catch { window.__ATLAS_PLANOS_ADMIN__ = []; }
 
   setTimeout(() => {
     bindMasks();
@@ -331,7 +804,7 @@ async function renderSaEscolas() {
   }, 100);
 
   return `
-    <div class="page-header"><h2>Gestao de Escolas</h2></div>
+    <div class="page-header"><h2>Gestão de Escolas</h2></div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px">
       ${filterInput('sa-esc-filtro')}
       <button class="btn btn-primary" id="btn-sa-nova-escola" style="margin-left:auto">+ Nova Escola</button>
@@ -339,7 +812,7 @@ async function renderSaEscolas() {
     <div class="card">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Nome</th><th>Diretor</th><th>Contato</th><th>Plano</th><th>Pacotes</th><th>Usuarios</th><th>Status</th><th>Acoes</th></tr></thead>
+          <thead><tr><th>Nome</th><th>Diretor</th><th>Contato</th><th>Plano</th><th>Pacotes</th><th>Usuários</th><th>Status</th><th>Ações</th></tr></thead>
           <tbody id="sa-esc-tbody">
             ${escolas.map(e => `
               <tr>
@@ -383,7 +856,7 @@ async function renderSaEscolaDetalhe(id) {
       ${(e.pacotes || []).includes(PACOTE_REDES_SOCIAIS) ? '<span class="badge badge-blue">Pacote Redes Sociais</span>' : ''}
     </div>
     <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));margin-bottom:20px">
-      ${card('USR', m.total_usuarios, 'Usuarios')}
+      ${card('USR', m.total_usuarios, 'Usuários')}
       ${card('ALU', m.total_alunos, 'Alunos')}
       ${card('PROF', m.total_professores, 'Professores')}
       ${card('DIR', e.diretor_nome || '-', 'Diretor/Coord.')}
@@ -408,16 +881,16 @@ async function renderSaEscolaDetalhe(id) {
             <option value="coordenador">Coordenador</option>
             <option value="professor">Professor</option>
             <option value="aluno">Aluno</option>
-            <option value="responsavel">Responsavel</option>
+            <option value="responsavel">Responsável</option>
           </select></div>
         </div>
-        <button class="btn btn-success" id="btn-det-criar-user" data-escola="${e.id}" style="width:100%;margin-top:10px">Criar Usuario</button>
+        <button class="btn btn-success" id="btn-det-criar-user" data-escola="${e.id}" style="width:100%;margin-top:10px">Criar Diretor</button>
       </div>
     </div>
     <div class="card">
-      <div class="section-title" style="margin-bottom:14px">Usuarios desta Escola (${users.length})</div>
+      <div class="section-title" style="margin-bottom:14px">Usuários desta Escola (${users.length})</div>
       <div class="table-wrap"><table>
-        <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Criado em</th><th>Acoes</th></tr></thead>
+        <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Criado em</th><th>Ações</th></tr></thead>
         <tbody>${users.map(u => userRow(u, false, {}, true, e.id)).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:24px">Nenhum usuario nesta escola</td></tr>'}</tbody>
       </table></div>
     </div>`;
@@ -454,69 +927,70 @@ function bindEscolaDetalhe() {
   }, 100);
 }
 
-async function renderSaUsuarios() {
+async function renderSaUsuários() {
   let escolas = [], usuarios = [];
-  try { [escolas, usuarios] = await Promise.all([api.adminPlatform.escolas(), api.adminPlatform.usuarios()]); } catch {}
+  try {
+    escolas = await api.adminPlatform.escolas();
+    const todos = await api.adminPlatform.usuarios({});
+    usuarios = todos.filter(u => ['diretor','coordenador'].includes(String(u.perfil)));
+  } catch {}
   const escolaOpts = escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
 
   setTimeout(() => {
     const doFilter = async () => {
-      const p = {};
-      const q = document.getElementById('sa-u-busca')?.value || '';
+      const q = (document.getElementById('sa-u-busca')?.value || '').toLowerCase();
       const escola = document.getElementById('sa-u-escola')?.value || '';
-      const perfil = document.getElementById('sa-u-perfil-fil')?.value || '';
-      if (q) p.q = q;
-      if (escola) p.escola_id = escola;
-      if (perfil) p.perfil = perfil;
-      try { renderUsersTable(await api.adminPlatform.usuarios(p), escolas); } catch {}
+      const perfil = document.getElementById('sa-u-perfil')?.value || '';
+      try {
+        const todos = await api.adminPlatform.usuarios({});
+        let filtrados = todos.filter(u => ['diretor','coordenador'].includes(String(u.perfil)));
+        if (q) filtrados = filtrados.filter(u => `${u.nome} ${u.email} ${u.id}`.toLowerCase().includes(q));
+        if (escola) filtrados = filtrados.filter(u => String(u.escola_id || '') === String(escola));
+        if (perfil) filtrados = filtrados.filter(u => String(u.perfil) === perfil);
+        renderUsersTable(filtrados, escolas);
+      } catch {}
     };
-    ['sa-u-busca', 'sa-u-escola', 'sa-u-perfil-fil'].forEach(id => document.getElementById(id)?.addEventListener('input', doFilter));
+    ['sa-u-busca', 'sa-u-escola', 'sa-u-perfil'].forEach(id => document.getElementById(id)?.addEventListener('input', doFilter));
     document.getElementById('sa-u-escola')?.addEventListener('change', doFilter);
-    document.getElementById('sa-u-perfil-fil')?.addEventListener('change', doFilter);
+    document.getElementById('sa-u-perfil')?.addEventListener('change', doFilter);
     document.getElementById('btn-sa-novo-user')?.addEventListener('click', () => document.getElementById('modal-sa-user')?.classList.add('open'));
     document.getElementById('modal-sa-user-close')?.addEventListener('click', () => document.getElementById('modal-sa-user')?.classList.remove('open'));
     document.getElementById('btn-sa-salvar-user')?.addEventListener('click', async () => {
+      const perfil = document.getElementById('sa-u-perfil-new')?.value || 'diretor';
       const body = {
         nome: document.getElementById('sa-u-nome')?.value?.trim(),
         email: document.getElementById('sa-u-email')?.value?.trim(),
         senha: document.getElementById('sa-u-senha-new')?.value || '',
-        perfil: document.getElementById('sa-u-perfil-new')?.value,
+        perfil,
         escola_id: parseInt(document.getElementById('sa-u-escola-new')?.value, 10) || null,
       };
       if (!body.nome || !body.email || !body.senha) { alert('Preencha nome, e-mail e senha.'); return; }
-      try { await api.adminPlatform.criarUsuario(body); document.getElementById('modal-sa-user')?.classList.remove('open'); renderUsersTable(await api.adminPlatform.usuarios(), escolas); }
+      try { await api.adminPlatform.criarUsuario(body); document.getElementById('modal-sa-user')?.classList.remove('open'); doFilter(); }
       catch (e) { alert(e.message); }
     });
     renderUsersTable(usuarios, escolas);
   }, 100);
 
   return `
-    <div class="page-header"><h2>Gestao de Usuarios</h2></div>
+    <div class="page-header"><h2>Gestão de Diretores e Coordenadores</h2></div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px">
       ${filterInput('sa-u-busca')}
       <select id="sa-u-escola" style="${selStyle()}"><option value="">Todas as escolas</option>${escolaOpts}</select>
-      <select id="sa-u-perfil-fil" style="${selStyle()}">
-        <option value="">Todos os perfis</option>
-        <option value="diretor">Diretor</option>
-        <option value="coordenador">Coordenador</option>
-        <option value="professor">Professor</option>
-        <option value="aluno">Aluno</option>
-        <option value="responsavel">Responsavel</option>
-      </select>
-      <button class="btn btn-primary" id="btn-sa-novo-user" style="margin-left:auto">+ Novo Usuario</button>
+      <select id="sa-u-perfil" style="${selStyle()}"><option value="">Diretores e Coordenadores</option><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option></select>
+      <button class="btn btn-primary" id="btn-sa-novo-user" style="margin-left:auto">+ Novo Usuário</button>
     </div>
     <div class="card" id="sa-users-wrap"><div class="loading"><div class="spinner"></div> Carregando...</div></div>
     <div class="modal-overlay" id="modal-sa-user">
       <div class="modal" style="max-width:500px">
-        <div class="modal-header"><h3>Novo Usuario</h3><button class="modal-close" id="modal-sa-user-close">x</button></div>
+        <div class="modal-header"><h3>Novo Diretor/Coordenador</h3><button class="modal-close" id="modal-sa-user-close">x</button></div>
         <div class="form-row">
           <div class="field" style="grid-column:1/-1"><label>Nome completo *</label><input type="text" id="sa-u-nome" maxlength="200"></div>
           <div class="field"><label>E-mail *</label><input type="email" id="sa-u-email" maxlength="200" placeholder="email@escola.pr.gov.br"></div>
           <div class="field"><label>Senha *</label><input type="password" id="sa-u-senha-new" placeholder="Minimo 6 caracteres"></div>
-          <div class="field"><label>Perfil *</label><select id="sa-u-perfil-new"><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option><option value="professor">Professor</option></select></div>
+          <div class="field"><label>Perfil</label><select id="sa-u-perfil-new"><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option></select></div>
           <div class="field"><label>Escola</label><select id="sa-u-escola-new"><option value="">Sem escola vinculada</option>${escolaOpts}</select></div>
         </div>
-        <button class="btn btn-primary" id="btn-sa-salvar-user" style="margin-top:14px;width:100%">Criar Usuario</button>
+        <button class="btn btn-primary" id="btn-sa-salvar-user" style="margin-top:14px;width:100%">Criar Usuário</button>
       </div>
     </div>`;
 }
@@ -544,7 +1018,7 @@ function renderUsersTable(usuarios, escolas) {
   const escolaMap = Object.fromEntries(escolas.map(e => [e.id, e.nome]));
   wrap.innerHTML = `
     <div class="table-wrap"><table>
-      <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Escola</th><th>Status</th><th>Criado em</th><th>Acoes</th></tr></thead>
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Escola</th><th>Status</th><th>Criado em</th><th>Ações</th></tr></thead>
       <tbody>${usuarios.map(u => userRow(u, true, escolaMap)).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-light);padding:30px">Nenhum usuario encontrado</td></tr>'}</tbody>
     </table></div>
     <div style="font-size:0.86em;color:var(--text-light);margin-top:8px;text-align:right">${usuarios.length} usuario(s)</div>`;
@@ -563,7 +1037,7 @@ function bindUserButtons(root) {
   });
   root.querySelectorAll('.btn-uu-tg,.btn-tu').forEach(btn => {
     btn.addEventListener('click', async () => {
-      try { await api.adminPlatform.toggleUsuario(btn.dataset.id); reRender(await renderSaUsuarios()); }
+      try { await api.adminPlatform.toggleUsuario(btn.dataset.id); reRender(await renderSaUsuários()); }
       catch (e) { alert(e.message); }
     });
   });
@@ -586,12 +1060,12 @@ async function renderSaAuditoria() {
     const doFilter = async () => {
       const p = { limit: document.getElementById('sa-aud-limit')?.value || 100 };
       const escola = document.getElementById('sa-aud-escola')?.value || '';
-      const acao = document.getElementById('sa-aud-acao')?.value || '';
+      const ação = document.getElementById('sa-aud-ação')?.value || '';
       if (escola) p.escola_id = escola;
-      if (acao) p.acao = acao;
+      if (ação) p.ação = ação;
       try { renderAuditTable(await api.adminPlatform.auditoria(p)); } catch {}
     };
-    ['sa-aud-escola', 'sa-aud-acao', 'sa-aud-limit'].forEach(id => document.getElementById(id)?.addEventListener('change', doFilter));
+    ['sa-aud-escola', 'sa-aud-ação', 'sa-aud-limit'].forEach(id => document.getElementById(id)?.addEventListener('change', doFilter));
     document.getElementById('btn-aud-refresh')?.addEventListener('click', doFilter);
     renderAuditTable(logs);
   }, 100);
@@ -599,7 +1073,7 @@ async function renderSaAuditoria() {
     <div class="page-header"><h2>Auditoria de Diretores/Coordenadores</h2></div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px">
       <select id="sa-aud-escola" style="${selStyle()}"><option value="">Todas as escolas</option>${escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select>
-      <select id="sa-aud-acao" style="${selStyle()}"><option value="">Todas as acoes</option><option value="login">Login</option><option value="logout">Logout</option><option value="login_google">Login Google</option></select>
+      <select id="sa-aud-ação" style="${selStyle()}"><option value="">Todas as ações</option><option value="login">Login</option><option value="logout">Logout</option><option value="login_google">Login Google</option></select>
       <select id="sa-aud-limit" style="${selStyle()}"><option value="50">50 registros</option><option value="100" selected>100 registros</option><option value="200">200 registros</option><option value="500">500 registros</option></select>
       <button class="btn btn-secondary btn-sm" id="btn-aud-refresh">Atualizar</button>
     </div>
@@ -612,13 +1086,13 @@ function renderAuditTable(logs) {
   const badge = { login: 'badge-green', logout: 'badge-yellow', login_google: 'badge-green' };
   wrap.innerHTML = `
     <div class="table-wrap"><table>
-      <thead><tr><th>Data/Hora</th><th>Escola</th><th>Diretor/Coordenador</th><th>Acao</th><th>IP</th></tr></thead>
+      <thead><tr><th>Data/Hora</th><th>Escola</th><th>Diretor/Coordenador</th><th>Ação</th><th>IP</th></tr></thead>
       <tbody>${logs.map(l => `
         <tr>
           <td style="font-size:0.8em;white-space:nowrap">${fmtDate(l.created_at)}</td>
           <td>${esc(l.escola_nome || 'Sem escola vinculada')}</td>
           <td><strong>${esc(l.usuario_nome || '-')}</strong></td>
-          <td><span class="badge ${badge[l.acao] || 'badge-blue'}">${esc(l.acao)}</span></td>
+          <td><span class="badge ${badge[l.ação] || 'badge-blue'}">${esc(l.ação)}</span></td>
           <td style="font-size:0.8em;color:var(--text-light)">${esc(l.ip || '-')}</td>
         </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:30px">Nenhum registro encontrado</td></tr>'}</tbody>
     </table></div>
@@ -631,6 +1105,12 @@ async function renderSaSistema() {
   const tab = s.tabelas || {};
   const resumo = s.resumo || {};
   setTimeout(() => {
+    document.getElementById('btn-reset-all-data')?.addEventListener('click', async () => {
+      if (!confirm('ATENÇÃO: isto apaga absolutamente tudo, inclusive logins de teste. Continuar?')) return;
+      if (!confirm('Confirma novamente? Esta ação não recria nenhum usuário.')) return;
+      try { await api.adminPlatform.resetAllData(); alert('Banco totalmente limpo. Será necessário criar novos usuários manualmente.'); }
+      catch (e) { alert(e.message); }
+    });
     document.getElementById('btn-reset-test-data')?.addEventListener('click', async () => {
       if (!confirm('Isto apaga o banco inteiro e deixa apenas os logins de teste. Continuar?')) return;
       try { await api.adminPlatform.resetTestData(); alert('Banco limpo. Faca login novamente se necessario.'); }
@@ -646,7 +1126,7 @@ async function renderSaSistema() {
       ${card('COORD', resumo.coordenadores, 'Coordenadores')}
       ${card('ALU', resumo.alunos, 'Alunos')}
       ${card('PROF', resumo.professores, 'Professores')}
-      ${card('USR', resumo.usuarios_visiveis, 'Usuarios')}
+      ${card('USR', resumo.usuarios_visiveis, 'Usuários')}
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
       <div class="card">
@@ -668,7 +1148,7 @@ async function renderSaSistema() {
           <div style="font-size:0.86em;font-weight:700;color:var(--text-light);margin-bottom:8px">Acesso Restrito</div>
           <div style="font-size:0.86em;color:var(--text-light);line-height:1.7">Painel exclusivo para desenvolvedores. O perfil admin nao aparece nas listagens de usuarios.</div>
         </div>
-        <button class="btn btn-danger" id="btn-reset-test-data" style="width:100%;margin-top:16px">Limpar banco e recriar logins de teste</button>
+        <button class="btn btn-danger" id="btn-reset-all-data" style="width:100%;margin-top:16px">Limpar banco geral</button><button class="btn btn-secondary" id="btn-reset-test-data" style="width:100%;margin-top:10px">Limpar banco e recriar logins de teste</button>
       </div>
     </div>`;
 }
@@ -692,3 +1172,22 @@ async function renderSaSistema() {
                    ╰───────────╯
 
                    */      
+
+export async function renderDiretorAtualizacoes() {
+  let updates = [];
+  try { updates = (await api.adminPlatform.listarAtualizacoes()).items || []; } catch { updates = adminStore('updates', []); }
+  const installed = localStorage.getItem('atlas_installed_version') || '1.0.0';
+  setTimeout(() => {
+    document.querySelectorAll('[data-install-update]').forEach(btn => btn.addEventListener('click', () => {
+      const version = btn.dataset.installUpdate || '';
+      localStorage.setItem('atlas_installed_version', version);
+      alert(`Atualização ${version} instalada localmente. Em produção, esse botão chamaria o atualizador/deploy do ATLAS.`);
+      reRender(renderDiretorAtualizacoes());
+    }));
+  }, 100);
+  return `<div class="page-header"><h2>Atualizações do Sistema</h2></div>
+    <div class="card"><p style="color:var(--text-light);margin-bottom:14px">Versão instalada: <strong>${esc(installed)}</strong>. Quando o Admin publicar uma versão nova, clique em Atualizar para marcar a instalação nesta escola.</p>
+      <div class="table-wrap"><table><thead><tr><th>Versão</th><th>Título</th><th>Descrição</th><th>Data</th><th>Ação</th></tr></thead><tbody>${updates.map(u=>{ const isInstalled = String(u.versao || '') === installed; return `<tr><td><strong>${esc(u.versao || '-')}</strong></td><td>${esc(u.titulo)}</td><td>${esc(u.descricao || '')}</td><td>${fmtDate(u.data)}</td><td>${isInstalled ? '<span class="badge badge-green">Instalada</span>' : `<button class="btn btn-primary btn-sm" data-install-update="${esc(u.versao || '')}">Atualizar</button>`}</td></tr>`; }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:24px">Nenhuma atualização publicada.</td></tr>'}</tbody></table></div>
+    </div>`;
+}
+

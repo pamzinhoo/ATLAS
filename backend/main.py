@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from config import settings
 from database import engine, Base
 from middleware.security import SecurityHeadersMiddleware, RateLimitMiddleware
-from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai, cantina
+from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude
 
@@ -45,8 +45,10 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "auditoria",        "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "escolas",          "pacotes", "JSON")
         _add_col_if_missing(conn, insp, "escolas",          "pacote_redes_sociais_links", "JSON")
-        _add_col_if_missing(conn, insp, "escolas",          "pix_chave", "VARCHAR(200)")
         _add_col_if_missing(conn, insp, "escolas",          "codigo", "VARCHAR(20)")
+        _add_col_if_missing(conn, insp, "planos_sistema", "links_sociais", "JSON")
+        _add_col_if_missing(conn, insp, "planos_sistema", "link_personalizado", "JSON")
+        _add_col_if_missing(conn, insp, "planos_sistema", "posicoes_links", "JSON")
 
         if engine.dialect.name == "mysql":
             conn.execute(text(
@@ -55,7 +57,8 @@ def _run_migrations():
             ))
 
         for tbl in ["tarefas", "entregas_tarefa", "conquistas", "mural_posts",
-                    "slots_reuniao", "agendamentos_reuniao", "diario_classe", "push_subscriptions"]:
+                    "slots_reuniao", "agendamentos_reuniao", "diario_classe", "push_subscriptions",
+                    "planos_sistema"]:
             if tbl not in insp.get_table_names():
                 Base.metadata.tables[tbl].create(bind=engine)
 
@@ -141,7 +144,6 @@ app.include_router(frequencia.router,   prefix="/api/frequencia")
 app.include_router(comunicados.router,  prefix="/api/comunicados")
 app.include_router(chat.router,         prefix="/api/chat")
 app.include_router(biblioteca.router,   prefix="/api/biblioteca")
-app.include_router(cantina.router,      prefix="/api/cantina")
 app.include_router(ranking.router,      prefix="/api/ranking")
 app.include_router(calendario.router,   prefix="/api/calendario")
 app.include_router(cronograma.router,   prefix="/api/cronograma")

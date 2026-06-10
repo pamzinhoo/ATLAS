@@ -60,7 +60,7 @@ self.addEventListener('fetch', e => {
 
   // Intercept offline frequency batch — queue locally (same-origin only)
   if (isApi && url.pathname === '/api/frequencia/batch' && e.request.method === 'POST') {
-    e.respondWith(handleFrequenciaBatch(e.request));
+    e.respondWith(handleFrequênciaBatch(e.request));
     return;
   }
 
@@ -94,7 +94,7 @@ self.addEventListener('fetch', e => {
   );
 });
 
-async function handleFrequenciaBatch(request) {
+async function handleFrequênciaBatch(request) {
   try {
     // Online: passa direto
     const res = await fetch(request.clone());
@@ -102,7 +102,7 @@ async function handleFrequenciaBatch(request) {
   } catch {
     // Offline: salva no IndexedDB para sincronizar depois
     const body = await request.json().catch(() => null);
-    if (body) await saveOfflineFrequencia(body);
+    if (body) await saveOfflineFrequência(body);
     return new Response(JSON.stringify({
       detail: 'Sem conexão — frequência salva offline e será sincronizada quando a internet voltar.',
       offline: true,
@@ -113,7 +113,7 @@ async function handleFrequenciaBatch(request) {
   }
 }
 
-async function saveOfflineFrequencia(data) {
+async function saveOfflineFrequência(data) {
   const db = await openOfflineDB();
   const tx = db.transaction('frequencia_queue', 'readwrite');
   tx.objectStore('frequencia_queue').add({
@@ -140,11 +140,11 @@ function openOfflineDB() {
 // ── Background Sync: sincroniza frequências offline quando online ─────────────
 self.addEventListener('sync', e => {
   if (e.tag === 'sync-frequencia') {
-    e.waitUntil(syncOfflineFrequencia());
+    e.waitUntil(syncOfflineFrequência());
   }
 });
 
-async function syncOfflineFrequencia() {
+async function syncOfflineFrequência() {
   const db = await openOfflineDB();
   const tx = db.transaction('frequencia_queue', 'readonly');
   const store = tx.objectStore('frequencia_queue');

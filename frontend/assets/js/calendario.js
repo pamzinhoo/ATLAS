@@ -7,7 +7,7 @@ const MESES = ['Janeiro', 'Fevereiro', 'Marco', 'Abril', 'Maio', 'Junho', 'Julho
 let currentDate = new Date();
 let selectedDateKey = null;
 
-export async function renderCalendario() {
+export async function renderCalendário() {
   const perfil = auth.getPerfil();
   const canCreate = ['admin', 'diretor', 'coordenador', 'professor'].includes(perfil);
   const canAnnotate = perfil !== 'responsavel';

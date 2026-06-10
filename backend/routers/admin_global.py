@@ -18,9 +18,10 @@ def codigo_escolar_valido(codigo: str) -> bool:
     return bool(codigo and re.match(r'^ES-[A-Z0-9]{4}-[A-Z0-9]{4}$', codigo))
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from database import DATABASE_URL, get_db
+from database import DATABASE_URL, get_db, Base, engine
 from models.models import (
     Auditoria,
     ChatMensagem,
@@ -37,8 +38,10 @@ from models.models import (
     Turma,
     Usuario,
     Aluno,
+    PlanoSistema,
     CronogramaAula,
     Responsavel,
+    Comunicado,
 )
 from utils.security import hash_password, require_perfil, validate_email_domain
 
@@ -57,6 +60,128 @@ PACOTE_REDES_SOCIAIS = "redes_sociais"
 PACOTES_VALIDOS = {PACOTE_REDES_SOCIAIS}
 SOCIAL_KEYS = ("instagram", "facebook", "tiktok", "whatsapp")
 SCHOOL_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+
+
+
+DEFAULT_PLANOS = [
+    {
+        "nome": "Starter", "descricao": "Plano inicial para escolas pequenas.",
+        "valor_mensal": 299.0, "valor_anual": 2990.0,
+        "limite_alunos": 300, "limite_professores": 30, "limite_responsaveis": 300,
+        "limite_armazenamento_mb": 2048,
+        "recursos": ["Comunicados", "Notas", "Frequência", "Documentos"],
+        "ativo": True,
+    },
+    {
+        "nome": "Pro", "descricao": "Plano recomendado para operação escolar completa.",
+        "valor_mensal": 599.0, "valor_anual": 5990.0,
+        "limite_alunos": 1000, "limite_professores": 100, "limite_responsaveis": 1000,
+        "limite_armazenamento_mb": 10240,
+        "recursos": ["Comunicados", "Notas", "Frequência", "Documentos", "Cantina", "Reservas", "Biblioteca"],
+        "ativo": True,
+    },
+    {
+        "nome": "Premium", "descricao": "Plano completo com recursos avançados e Atlas AI.",
+        "valor_mensal": 999.0, "valor_anual": 9990.0,
+        "limite_alunos": 3000, "limite_professores": 250, "limite_responsaveis": 3000,
+        "limite_armazenamento_mb": 51200,
+        "recursos": ["Comunicados", "Notas", "Frequência", "Documentos", "Cantina", "Reservas", "Biblioteca", "Patrimônio", "Saúde", "Atlas AI"],
+        "ativo": True,
+    },
+]
+
+
+def _seed_planos_if_empty(db: Session):
+    if db.query(PlanoSistema).count() > 0:
+        return
+    for item in DEFAULT_PLANOS:
+        db.add(PlanoSistema(**item))
+    db.commit()
+
+
+def _plano_out(p: PlanoSistema) -> dict:
+    return {
+        "id": p.id,
+        "nome": p.nome,
+        "descricao": p.descricao,
+        "valor_mensal": p.valor_mensal,
+        "valor_anual": p.valor_anual,
+        "limite_alunos": p.limite_alunos,
+        "limite_professores": p.limite_professores,
+        "limite_responsaveis": p.limite_responsaveis,
+        "limite_armazenamento_mb": p.limite_armazenamento_mb,
+        "recursos": p.recursos or [],
+        "links_sociais": p.links_sociais or {},
+        "link_personalizado": p.link_personalizado or {},
+        "posicoes_links": p.posicoes_links or [],
+        "ativo": p.ativo,
+        "created_at": p.created_at,
+        "updated_at": p.updated_at,
+    }
+
+
+def _clean_plano_payload(body: dict, partial: bool = False) -> dict:
+    payload = {}
+    if not partial or "nome" in body:
+        nome = (body.get("nome") or "").strip()
+        if not nome:
+            raise HTTPException(400, "Nome do plano e obrigatorio")
+        payload["nome"] = nome
+    if "descricao" in body:
+        payload["descricao"] = (body.get("descricao") or "").strip() or None
+    for field in ["valor_mensal", "valor_anual"]:
+        if field in body:
+            try:
+                val = float(body.get(field) or 0)
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{field} invalido")
+            if val < 0:
+                raise HTTPException(400, f"{field} nao pode ser negativo")
+            payload[field] = val
+    for field in ["limite_alunos", "limite_professores", "limite_responsaveis", "limite_armazenamento_mb"]:
+        if field in body:
+            try:
+                val = int(body.get(field) or 0)
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"{field} invalido")
+            if val < 0:
+                raise HTTPException(400, f"{field} nao pode ser negativo")
+            payload[field] = val
+    if "recursos" in body:
+        raw = body.get("recursos") or []
+        if isinstance(raw, str):
+            recursos = [x.strip() for x in raw.split(",") if x.strip()]
+        elif isinstance(raw, list):
+            recursos = [str(x).strip() for x in raw if str(x).strip()]
+        else:
+            raise HTTPException(400, "Recursos invalidos")
+        payload["recursos"] = list(dict.fromkeys(recursos))
+    if "links_sociais" in body:
+        payload["links_sociais"] = _normalize_social_links(body.get("links_sociais"))
+    if "link_personalizado" in body:
+        lp = body.get("link_personalizado") or {}
+        if not isinstance(lp, dict):
+            raise HTTPException(400, "Link personalizado invalido")
+        url = str(lp.get("url") or "").strip()
+        titulo = str(lp.get("titulo") or "Link personalizado").strip()
+        icone = str(lp.get("icone") or "").strip()
+        if url:
+            parsed = urlparse(url)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise HTTPException(400, "Link personalizado deve usar URL completa com http ou https")
+            payload["link_personalizado"] = {"titulo": titulo, "url": url, "icone": icone}
+        else:
+            payload["link_personalizado"] = {}
+    if "posicoes_links" in body:
+        raw = body.get("posicoes_links") or []
+        if not isinstance(raw, list):
+            raise HTTPException(400, "Posicoes de links invalidas")
+        validas = {"dashboard_aluno", "dashboard_diretor", "dashboard_coordenador", "dashboard_responsavel", "atalhos", "banner"}
+        payload["posicoes_links"] = [x for x in raw if x in validas]
+    if "ativo" in body:
+        payload["ativo"] = bool(body.get("ativo"))
+    return payload
 
 
 def _digits(value: str | None) -> str:
@@ -193,12 +318,6 @@ def _clean_escola_payload(body: dict, partial: bool = False) -> dict:
     if "pacote_redes_sociais_links" in body:
         payload["pacote_redes_sociais_links"] = _normalize_social_links(body.get("pacote_redes_sociais_links"))
 
-    if "pix_chave" in body:
-        pix = (body.get("pix_chave") or "").strip()
-        if pix and len(pix) > 200:
-            raise HTTPException(400, "Chave PIX deve ter no maximo 200 caracteres")
-        payload["pix_chave"] = pix or None
-
     pacotes = payload.get("pacotes")
     links = payload.get("pacote_redes_sociais_links")
     if pacotes is not None:
@@ -296,7 +415,6 @@ def list_escolas(db: Session = Depends(get_db), _=Depends(admin_only)):
             "plano": e.plano,
             "pacotes": list(e.pacotes or []),
             "pacote_redes_sociais_links": e.pacote_redes_sociais_links,
-            "pix_chave": e.pix_chave,
             "max_alunos": e.max_alunos,
             "ativo": e.ativo,
             "email_contato": e.email_contato,
@@ -400,7 +518,6 @@ def get_escola_detail(escola_id: int, db: Session = Depends(get_db), _=Depends(a
         "plano": escola.plano,
         "pacotes": list(escola.pacotes or []),
         "pacote_redes_sociais_links": escola.pacote_redes_sociais_links,
-        "pix_chave": escola.pix_chave,
         "max_alunos": escola.max_alunos,
         "ativo": escola.ativo,
         "created_at": escola.created_at,
@@ -587,6 +704,104 @@ def atribuir_escola(user_id: int, body: dict, db: Session = Depends(get_db), cur
     return {"message": "Escola atribuida"}
 
 
+@router.get("/planos")
+def list_planos(db: Session = Depends(get_db), _=Depends(admin_only)):
+    _seed_planos_if_empty(db)
+    planos = db.query(PlanoSistema).order_by(PlanoSistema.valor_mensal, PlanoSistema.nome).all()
+    return [_plano_out(p) for p in planos]
+
+
+@router.post("/planos")
+def create_plano(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    payload = _clean_plano_payload(body)
+    if db.query(PlanoSistema).filter(PlanoSistema.nome == payload["nome"]).first():
+        raise HTTPException(400, "Ja existe um plano com este nome")
+    plano = PlanoSistema(**payload)
+    db.add(plano)
+    db.flush()
+    _log(db, current_user, "create", "planos_sistema", plano.id, payload)
+    db.commit()
+    db.refresh(plano)
+    return _plano_out(plano)
+
+
+@router.put("/planos/{plano_id}")
+def update_plano(plano_id: int, body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    plano = db.query(PlanoSistema).filter(PlanoSistema.id == plano_id).first()
+    if not plano:
+        raise HTTPException(404, "Plano nao encontrado")
+    payload = _clean_plano_payload(body, partial=True)
+    if "nome" in payload:
+        existing = db.query(PlanoSistema).filter(PlanoSistema.nome == payload["nome"], PlanoSistema.id != plano_id).first()
+        if existing:
+            raise HTTPException(400, "Ja existe outro plano com este nome")
+    for key, value in payload.items():
+        setattr(plano, key, value)
+    _log(db, current_user, "update", "planos_sistema", plano.id, payload)
+    db.commit()
+    db.refresh(plano)
+    return _plano_out(plano)
+
+
+@router.post("/planos/{plano_id}/duplicar")
+def duplicate_plano(plano_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    plano = db.query(PlanoSistema).filter(PlanoSistema.id == plano_id).first()
+    if not plano:
+        raise HTTPException(404, "Plano nao encontrado")
+    base = f"{plano.nome} Copia"
+    nome = base
+    n = 2
+    while db.query(PlanoSistema).filter(PlanoSistema.nome == nome).first():
+        nome = f"{base} {n}"
+        n += 1
+    novo = PlanoSistema(
+        nome=nome,
+        descricao=plano.descricao,
+        valor_mensal=plano.valor_mensal,
+        valor_anual=plano.valor_anual,
+        limite_alunos=plano.limite_alunos,
+        limite_professores=plano.limite_professores,
+        limite_responsaveis=plano.limite_responsaveis,
+        limite_armazenamento_mb=plano.limite_armazenamento_mb,
+        recursos=list(plano.recursos or []),
+        links_sociais=dict(plano.links_sociais or {}),
+        link_personalizado=dict(plano.link_personalizado or {}),
+        posicoes_links=list(plano.posicoes_links or []),
+        ativo=False,
+    )
+    db.add(novo)
+    db.flush()
+    _log(db, current_user, "duplicate", "planos_sistema", novo.id, {"origem": plano.id})
+    db.commit()
+    db.refresh(novo)
+    return _plano_out(novo)
+
+
+@router.put("/planos/{plano_id}/toggle")
+def toggle_plano(plano_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    plano = db.query(PlanoSistema).filter(PlanoSistema.id == plano_id).first()
+    if not plano:
+        raise HTTPException(404, "Plano nao encontrado")
+    plano.ativo = not plano.ativo
+    _log(db, current_user, "toggle", "planos_sistema", plano.id, {"ativo": plano.ativo})
+    db.commit()
+    return {"ativo": plano.ativo}
+
+
+@router.delete("/planos/{plano_id}")
+def delete_plano(plano_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    plano = db.query(PlanoSistema).filter(PlanoSistema.id == plano_id).first()
+    if not plano:
+        raise HTTPException(404, "Plano nao encontrado")
+    escolas_usando = db.query(Escola).filter(Escola.plano == plano.nome).count()
+    if escolas_usando:
+        raise HTTPException(400, "Nao e possivel excluir: existem escolas usando este plano")
+    _log(db, current_user, "delete", "planos_sistema", plano.id, {"nome": plano.nome})
+    db.delete(plano)
+    db.commit()
+    return {"message": "Plano excluido"}
+
+
 @router.get("/auditoria")
 def get_auditoria_global(
     escola_id: Optional[int] = None,
@@ -669,9 +884,182 @@ def get_sistema(db: Session = Depends(get_db), _=Depends(admin_only)):
     }
 
 
+
+
+@router.post("/comunicacao")
+def enviar_comunicacao_global(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    titulo = (body.get("titulo") or "").strip()
+    conteudo = (body.get("conteudo") or "").strip()
+    destino = body.get("destino") or "Todas as escolas"
+    canal = body.get("canal") or "Interno"
+    if not titulo or not conteudo:
+        raise HTTPException(400, "Titulo e conteudo sao obrigatorios")
+
+    escolas_query = db.query(Escola)
+    if str(destino).isdigit():
+        escolas_query = escolas_query.filter(Escola.id == int(destino))
+    escolas = escolas_query.all()
+
+    criados = 0
+    notificacoes = 0
+    for escola in escolas:
+        if canal.lower() == "interno":
+            comunicado = Comunicado(
+                escola_id=escola.id,
+                titulo=titulo,
+                conteudo=conteudo,
+                autor_id=current_user.id,
+                segmento="geral",
+                fixado=False,
+            )
+            db.add(comunicado)
+            criados += 1
+        usuarios = db.query(Usuario).filter(Usuario.escola_id == escola.id, Usuario.perfil.in_(VISIBLE_USER_PERFIS)).all()
+        for usuario in usuarios:
+            db.add(Notificacao(usuario_id=usuario.id, titulo=titulo, mensagem=conteudo, tipo="comunicado_global", link="#comunicados"))
+            notificacoes += 1
+
+    _log(db, current_user, "publish", "comunicacao_global", None, {"titulo": titulo, "destino": destino, "canal": canal, "escolas": len(escolas)})
+    db.commit()
+    return {"message": "Comunicacao enviada", "escolas": len(escolas), "comunicados": criados, "notificacoes": notificacoes, "canal": canal}
+
+
+@router.post("/atlas-ai/escola")
+def salvar_atlas_ai_escola(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    import json
+    from pathlib import Path
+    escola_id = str(body.get("escola_id") or "global")
+    cfg_path = Path(__file__).resolve().parents[1] / "atlas_ai_config.json"
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {"escolas": {}}
+    except Exception:
+        cfg = {"escolas": {}}
+    cfg.setdefault("escolas", {})[escola_id] = {
+        "bloqueado": bool(body.get("bloqueado")),
+        "limite": int(body.get("limite") or 0),
+        "updated_at": datetime.utcnow().isoformat() + "Z",
+    }
+    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    _log(db, current_user, "update", "atlas_ai_config", None, {"escola_id": escola_id, "bloqueado": bool(body.get("bloqueado"))})
+    db.commit()
+    return {"message": "Configuracao salva", "config": cfg["escolas"][escola_id]}
+
+
+@router.get("/atlas-ai/status")
+def atlas_ai_status(current_user: Usuario = Depends(admin_only)):
+    import json
+    from pathlib import Path
+    cfg_path = Path(__file__).resolve().parents[1] / "atlas_ai_config.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {"escolas": {}}
+    return cfg
+
+
+@router.get("/atualizacoes")
+def listar_atualizacoes(db: Session = Depends(get_db), current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador"))):
+    import json
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "atualizacoes_sistema.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
+    except Exception:
+        data = {"items": []}
+    return data
+
+
+@router.post("/atualizacoes")
+def publicar_atualizacao(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    import json
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "atualizacoes_sistema.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
+    except Exception:
+        data = {"items": []}
+    titulo = (body.get("titulo") or "").strip()
+    descricao = (body.get("descricao") or "").strip()
+    versao = (body.get("versao") or f"2.0.{len(data.get('items', [])) + 1}").strip()
+    if not titulo or not descricao:
+        raise HTTPException(400, "Titulo e descricao sao obrigatorios")
+    item = {"id": int(datetime.utcnow().timestamp()), "versao": versao, "titulo": titulo, "descricao": descricao, "status": "publicado", "data": datetime.utcnow().isoformat() + "Z"}
+    data.setdefault("items", []).insert(0, item)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Notifica diretores e coordenadores
+    usuarios = db.query(Usuario).filter(Usuario.perfil.in_([PerfilEnum.diretor, PerfilEnum.coordenador])).all()
+    for usuario in usuarios:
+        db.add(Notificacao(usuario_id=usuario.id, titulo=f"Atualizacao ATLAS: {titulo}", mensagem=descricao, tipo="atualizacao", link="#atualizacoes"))
+    _log(db, current_user, "publish", "atualizacoes", item["id"], item)
+    db.commit()
+    return item
+
+
+@router.delete("/atualizacoes/{update_id}")
+def excluir_atualizacao(update_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    import json
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "atualizacoes_sistema.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
+    except Exception:
+        data = {"items": []}
+    before = len(data.get("items", []))
+    data["items"] = [u for u in data.get("items", []) if int(u.get("id", -1)) != int(update_id)]
+    if len(data["items"]) == before:
+        raise HTTPException(404, "Atualizacao nao encontrada")
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    _log(db, current_user, "delete", "atualizacoes", update_id, {})
+    db.commit()
+    return {"message": "Atualizacao excluida"}
+
+
+@router.post("/backups/manual")
+def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
+    from pathlib import Path
+    import shutil
+    db_path = Path(DATABASE_URL.replace("sqlite:///", "")) if DATABASE_URL.startswith("sqlite:///") else Path(__file__).resolve().parents[2] / "atlas.db"
+    if not db_path.exists():
+        alt = Path(__file__).resolve().parents[2] / "atlas.db"
+        db_path = alt if alt.exists() else db_path
+    if not db_path.exists():
+        raise HTTPException(404, "Arquivo do banco SQLite nao encontrado para backup")
+    backups_dir = Path(__file__).resolve().parents[2] / "backups"
+    backups_dir.mkdir(exist_ok=True)
+    nome = f"atlas-backup-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}.db"
+    destino = backups_dir / nome
+    shutil.copy2(db_path, destino)
+    return {"filename": nome, "size_bytes": destino.stat().st_size, "created_at": datetime.utcnow().isoformat() + "Z", "download_url": f"/admin-global/backups/download/{nome}"}
+
+
+@router.get("/backups")
+def listar_backups(_=Depends(admin_only)):
+    from pathlib import Path
+    backups_dir = Path(__file__).resolve().parents[2] / "backups"
+    backups_dir.mkdir(exist_ok=True)
+    items = []
+    for f in sorted(backups_dir.glob("*.db"), key=lambda x: x.stat().st_mtime, reverse=True):
+        items.append({"filename": f.name, "size_bytes": f.stat().st_size, "created_at": datetime.fromtimestamp(f.stat().st_mtime).isoformat()})
+    return {"items": items, "automatico": "O backend deixa a estrutura pronta; agende a chamada /admin-global/backups/manual a cada 24h no servidor."}
+
+
+@router.get("/backups/download/{filename}")
+def baixar_backup(filename: str, _=Depends(admin_only)):
+    from pathlib import Path
+    if "/" in filename or "\\" in filename:
+        raise HTTPException(400, "Nome invalido")
+    path = Path(__file__).resolve().parents[2] / "backups" / filename
+    if not path.exists():
+        raise HTTPException(404, "Backup nao encontrado")
+    return FileResponse(str(path), filename=filename, media_type="application/octet-stream")
+
 @router.post("/sistema/reset-test-data")
 def reset_test_data(_=Depends(admin_only)):
     from seed import seed
 
     seed(reset=True)
     return {"message": "Banco limpo. Apenas logins de teste foram recriados."}
+
+
+@router.post("/sistema/reset-all-data")
+def reset_all_data(_=Depends(admin_only)):
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    return {"message": "Banco totalmente limpo. Nenhum login de teste foi recriado."}

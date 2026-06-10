@@ -1,15 +1,15 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
-export async function renderFrequencia() {
+export async function renderFrequência() {
   const perfil = auth.getPerfil();
   if (window.atlasCurrentRoute === 'fazer-justificativa') return renderEnviarJustificativaEscola();
   if (window.atlasCurrentRoute === 'justificativas') return renderJustificativas();
-  if (['professor', 'coordenador', 'diretor', 'admin'].includes(perfil)) return renderRegistrarFrequencia();
-  return renderVerFrequencia();
+  if (['professor', 'coordenador', 'diretor', 'admin'].includes(perfil)) return renderRegistrarFrequência();
+  return renderVerFrequência();
 }
 
-async function renderVerFrequencia() {
+async function renderVerFrequência() {
   let freq = { total: 0, presentes: 0, faltas: 0, percentual: 100 };
   let registros = [];
   try {
@@ -62,7 +62,7 @@ async function renderVerFrequencia() {
     </div>` : ''}`;
 }
 
-async function renderRegistrarFrequencia() {
+async function renderRegistrarFrequência() {
   let turmas = [];
   try { turmas = await api.admin.turmas(); } catch {}
 
@@ -150,13 +150,13 @@ async function carregarAlunosFreq() {
     document.getElementById('btn-todos-falta')?.addEventListener('click', () => {
       area.querySelectorAll('.freq-check').forEach(cb => { cb.checked = false; cb.dispatchEvent(new Event('change')); });
     });
-    document.getElementById('btn-salvar-freq')?.addEventListener('click', () => salvarFrequencia(turmaAlunos, data));
+    document.getElementById('btn-salvar-freq')?.addEventListener('click', () => salvarFrequência(turmaAlunos, data));
   } catch (e) {
     area.innerHTML = `<p style="color:#dc2626">Erro: ${e.message}</p>`;
   }
 }
 
-async function salvarFrequencia(alunos, data) {
+async function salvarFrequência(alunos, data) {
   const discId = document.getElementById('freq-disc')?.value;
   const rows = document.querySelectorAll('#freq-table-area tbody tr');
   const registros = [];

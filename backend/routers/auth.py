@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from config import settings
 from database import get_db
-from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola
+from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema
 from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate
 from utils.security import (
     verify_password, hash_password, create_access_token, create_refresh_token,
@@ -70,6 +70,20 @@ def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(ACCESS_COOKIE, **cookie_base)
     response.delete_cookie(REFRESH_COOKIE, **cookie_base)
 
+
+
+def _links_do_plano(db: Session, escola: Optional[Escola], perfil: Optional[PerfilEnum] = None) -> dict | None:
+    if not escola or not escola.plano:
+        return escola.pacote_redes_sociais_links if escola else None
+    plano = db.query(PlanoSistema).filter(PlanoSistema.nome == escola.plano).first()
+    if not plano:
+        return escola.pacote_redes_sociais_links
+    return {
+        "links_sociais": plano.links_sociais or {},
+        "link_personalizado": plano.link_personalizado or {},
+        "posicoes_links": plano.posicoes_links or [],
+        "plano": plano.nome,
+    }
 
 def _public_token_response(tokens: TokenResponse) -> TokenResponse:
     return TokenResponse(
@@ -314,7 +328,7 @@ def _google_finish_html(user: Optional[Usuario] = None, error: Optional[str] = N
             "escola_id": user.escola_id,
             "escola_nome": user.escola.nome if user.escola else None,
             "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-            "pacote_redes_sociais_links": user.escola.pacote_redes_sociais_links if user.escola else None,
+            "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
             "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
             "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
             "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
@@ -390,7 +404,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
         "escola_id": user.escola_id,
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-        "pacote_redes_sociais_links": user.escola.pacote_redes_sociais_links if user.escola else None,
+        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
         "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
@@ -466,7 +480,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         "escola_id": user.escola_id,
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-        "pacote_redes_sociais_links": user.escola.pacote_redes_sociais_links if user.escola else None,
+        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
         "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
@@ -576,7 +590,7 @@ def refresh_token(
         "escola_id": user.escola_id,
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-        "pacote_redes_sociais_links": user.escola.pacote_redes_sociais_links if user.escola else None,
+        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
         "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
@@ -600,7 +614,7 @@ def get_me(current_user: Usuario = Depends(get_current_user)):
         "escola_id": current_user.escola_id,
         "escola_nome": current_user.escola.nome if current_user.escola else None,
         "pacotes": list(current_user.escola.pacotes or []) if current_user.escola else [],
-        "pacote_redes_sociais_links": current_user.escola.pacote_redes_sociais_links if current_user.escola else None,
+        "pacote_redes_sociais_links": _links_do_plano(next(get_db()), current_user.escola, current_user.perfil) if current_user.escola else None,
         "foto_url": current_user.foto_url,
         "consentimento_lgpd": current_user.consentimento_lgpd,
         "aluno_id": current_user.aluno.id if current_user.aluno else None,

@@ -5,6 +5,8 @@ from utils.security import get_current_user
 from models.models import Usuario
 from config import settings
 import httpx
+import json
+from pathlib import Path
 
 router = APIRouter(tags=["ATLAS AI"])
 
@@ -32,6 +34,18 @@ async def atlas_ai_chat(
     body: MessageRequest,
     current_user: Usuario = Depends(get_current_user),
 ):
+    cfg_path = Path(__file__).resolve().parents[1] / "atlas_ai_config.json"
+    if cfg_path.exists() and current_user.escola_id is not None:
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            escola_cfg = cfg.get("escolas", {}).get(str(current_user.escola_id))
+            if escola_cfg and escola_cfg.get("bloqueado"):
+                raise HTTPException(403, "Atlas AI bloqueada para esta escola pelo Administrador.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
     msg_lower = body.mensagem.lower()
 
     # Local FAQ matching

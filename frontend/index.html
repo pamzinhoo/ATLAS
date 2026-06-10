@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/main.css?v=loginfix20260608">
+  <link rel="stylesheet" href="assets/css/main.css?v=adminfix20260610v8">
   <script src="https://unpkg.com/@phosphor-icons/web@2.1.1" defer></script>
 </head>
 <body>
@@ -32,7 +32,7 @@
       <div class="atlas-intro-kicker">Bem-vindo ao</div>
       <div class="atlas-intro-logo">ATLAS<span>°</span></div>
       <div class="atlas-intro-separator"></div>
-      <div class="atlas-intro-sub">Ambiente Tecnologico de Logistica Academica e Servicos</div>
+      <div class="atlas-intro-sub">Ambiente Tecnológico de Logística Acadêmica e Serviços</div>
     </div>
     <div class="atlas-intro-status">
       <div class="atlas-intro-progress"><div id="atlas-intro-bar"></div></div>
@@ -44,7 +44,7 @@
     </div>
     <img src="assets/img/icons/logo-atlas.png" alt="">
     <strong>ATLAS°</strong>
-    <span>Ambiente Tecnologico de Logistica Academica e Servicos</span>
+    <span>Ambiente Tecnológico de Logística Acadêmica e Serviços</span>
   </div>
 
   <!-- Lado esquerdo: apresentação -->
@@ -192,14 +192,10 @@
   <div id="header">
     <div class="header-logo">
       <div class="logo-text">ATLAS</div>
-      <div class="logo-sub">Ambiente<br>Tecnologico de<br>Logistica<br>Academica e<br>Servicos</div>
+      <div class="logo-sub">Ambiente<br>Tecnologico de<br>Logistica<br>Academica e<br>Serviços</div>
     </div>
-    <div class="header-banner">
-      <img
-        src="assets/img/banner-atlas.png"
-        alt="Banner do ATLAS"
-        class="atlas-banner-image"
-      >
+    <div class="header-banner header-banner-empty" id="header-social-zone">
+      <span class="header-social-placeholder">Área de links do plano</span>
     </div>
     <div class="header-actions">
       <button class="header-action-btn" id="btn-perfil" title="Perfil">
@@ -357,7 +353,7 @@
         <span class="cfg-value cfg-badge">2.0.0</span>
       </div>
       <div class="cfg-row">
-        <span class="cfg-label"><i class="ph ph-sign-out"></i> Encerrar sessao</span>
+        <span class="cfg-label"><i class="ph ph-sign-out"></i> Encerrar sessão</span>
         <button class="btn btn-danger btn-sm" id="config-logout-btn" type="button">Sair</button>
       </div>
     </div>
@@ -395,7 +391,15 @@
     }
   });
 </script>
+
+<script>
+  // Fallback de segurança: se algum JS falhar, a intro não pode bloquear a tela.
+  window.setTimeout(function () {
+    var intro = document.getElementById('atlas-intro');
+    if (intro) intro.classList.add('is-hidden');
+  }, 8000);
+</script>
 <script src="config.js?v=loginfix20260608"></script>
-<script src="assets/js/app.js?v=loginfix20260608" type="module"></script>
+<script src="assets/js/app.js?v=adminfix20260610v8" type="module"></script>
 </body>
 </html>

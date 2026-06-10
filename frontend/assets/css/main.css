@@ -1570,21 +1570,6 @@ tbody td { padding: 10px 14px; color: var(--text); }
 /* ── Responsive ────────────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   :root { --sidebar-w: 60px; --header-h: 90px; }
-  #sidebar:not(.collapsed) {
-    width: min(82vw, 240px);
-  }
-  #sidebar:not(.collapsed) .nav-label,
-  #sidebar:not(.collapsed) .nav-arrow {
-    display: inline-flex;
-    opacity: 1;
-    width: auto;
-  }
-  #sidebar:not(.collapsed) .nav-subitem {
-    display: block;
-  }
-  #sidebar.collapsed {
-    width: 60px;
-  }
   .header-logo .logo-sub, .header-logo .logo-text { display: none; }
   .header-banner { margin: 10px; }
   .atlas-header-banner { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
@@ -1601,9 +1586,8 @@ tbody td { padding: 10px 14px; color: var(--text); }
   .atlas-banner-strip i { font-size: 18px; }
   .atlas-banner-strip b,
   .atlas-banner-strip small { font-size: 9px; }
-  #sidebar.collapsed .nav-item .nav-label,
-  #sidebar.collapsed .nav-item .nav-arrow { display: none; }
-  #sidebar.collapsed .nav-subitem { display: none; }
+  .nav-item .nav-label, .nav-item .nav-arrow { display: none; }
+  .nav-subitem { display: none; }
   .login-box { padding: 28px 20px; }
   .cal-wrap { flex-direction: column; }
   .cal-legend { width: 100%; }
@@ -2100,3 +2084,30 @@ body.dark-mode .cookie-consent span { color: #cbd5e1; }
 #login-page:not(.visible) { display: none !important; pointer-events: none !important; }
 #app[style*="display: flex"] { pointer-events: auto !important; }
 
+
+/* Correção: intro nunca deve travar a tela */
+.atlas-intro { pointer-events: none !important; }
+.atlas-intro.is-hidden { display: none !important; opacity: 0 !important; visibility: hidden !important; }
+body.sidebar-collapsed #sidebar { width: 60px; }
+
+/* Correção final: sidebar retrátil funcional em todos os logins */
+body.sidebar-collapsed { --sidebar-w: 60px; }
+body.sidebar-collapsed #sidebar { width: 60px !important; min-width: 60px !important; }
+body.sidebar-collapsed #sidebar .nav-label,
+body.sidebar-collapsed #sidebar .nav-arrow { display: none !important; }
+body.sidebar-collapsed #sidebar .nav-item { justify-content: center !important; padding-left: 0 !important; padding-right: 0 !important; }
+body.sidebar-collapsed #sidebar .nav-icon { width: 100% !important; justify-content: center !important; }
+body.sidebar-collapsed #sidebar .nav-submenu { display: none !important; }
+#sidebar-toggle { user-select: none; position: relative; z-index: 50; }
+
+
+/* ATLAS v8 - header vazio para links configurados no plano */
+.header-banner-empty {
+  display:flex; align-items:center; justify-content:center; gap:12px;
+  background:#fff; border:1px solid rgba(26,60,99,.18); border-radius:8px; overflow:hidden;
+}
+.header-social-placeholder { color:#9aa8bb; font-weight:700; letter-spacing:.08em; text-transform:uppercase; font-size:12px; }
+.header-social-links { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; width:100%; padding:10px; }
+.header-social-link { display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; background:#16365c; color:#fff; text-decoration:none; font-weight:800; box-shadow:0 6px 14px rgba(15,40,75,.18); }
+.header-social-link img { width:22px; height:22px; object-fit:cover; border-radius:6px; background:#fff; }
+.header-social-link i { font-size:18px; }

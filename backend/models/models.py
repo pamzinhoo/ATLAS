@@ -530,10 +530,29 @@ class Escola(Base):
     plano = Column(String(50), default="basico")
     pacotes = Column(JSON, nullable=True)
     pacote_redes_sociais_links = Column(JSON, nullable=True)
-    pix_chave = Column(String(200), nullable=True)
     max_alunos = Column(Integer, default=500)
     ativo = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     usuarios = relationship("Usuario", back_populates="escola")
+
+
+class PlanoSistema(Base):
+    __tablename__ = "planos_sistema"
+    id = Column(Integer, primary_key=True, index=True)
+    nome = Column(String(80), unique=True, nullable=False)
+    descricao = Column(Text, nullable=True)
+    valor_mensal = Column(Float, default=0)
+    valor_anual = Column(Float, default=0)
+    limite_alunos = Column(Integer, default=0)
+    limite_professores = Column(Integer, default=0)
+    limite_responsaveis = Column(Integer, default=0)
+    limite_armazenamento_mb = Column(Integer, default=0)
+    recursos = Column(JSON, nullable=True)
+    links_sociais = Column(JSON, nullable=True)
+    link_personalizado = Column(JSON, nullable=True)
+    posicoes_links = Column(JSON, nullable=True)
+    ativo = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())

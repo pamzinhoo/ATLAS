@@ -107,10 +107,6 @@ export const api = {
     emprestar: (body) => request('POST', '/biblioteca/emprestimos', body),
     devolver: (id, data) => request('PUT', `/biblioteca/emprestimos/${id}/devolver?data_real=${data}`),
   },
-  cantina: {
-    pix: () => request('GET', '/cantina/pix'),
-    registrarTransacao: (body) => request('POST', '/cantina/transacoes', body),
-  },
   calendario: {
     list: (params = {}) => request('GET', '/calendario/?' + new URLSearchParams(params)),
     create: (body) => request('POST', '/calendario/', body),
@@ -164,6 +160,22 @@ export const api = {
     auditoria:      (p = {})     => request('GET',  '/admin-global/auditoria?' + new URLSearchParams(p)),
     sistema:        ()           => request('GET',  '/admin-global/sistema'),
     resetTestData:  ()           => request('POST', '/admin-global/sistema/reset-test-data'),
+    resetAllData:   ()           => request('POST', '/admin-global/sistema/reset-all-data'),
+    planos:         ()           => request('GET',  '/admin-global/planos'),
+    criarPlano:     (body)       => request('POST', '/admin-global/planos', body),
+    atualizarPlano: (id, body)   => request('PUT',  `/admin-global/planos/${id}`, body),
+    duplicarPlano:  (id)         => request('POST', `/admin-global/planos/${id}/duplicar`),
+    togglePlano:    (id)         => request('PUT',  `/admin-global/planos/${id}/toggle`),
+    excluirPlano:   (id)         => request('DELETE', `/admin-global/planos/${id}`),
+    enviarComunicado: (body)     => request('POST', '/admin-global/comunicacao', body),
+    salvarAiEscola: (body)       => request('POST', '/admin-global/atlas-ai/escola', body),
+    aiStatus:       ()           => request('GET', '/admin-global/atlas-ai/status'),
+    listarAtualizacoes: ()       => request('GET', '/admin-global/atualizacoes'),
+    publicarAtualizacao: (body)  => request('POST', '/admin-global/atualizacoes', body),
+    excluirAtualizacao: (id)      => request('DELETE', `/admin-global/atualizacoes/${id}`),
+    listarBackups:   ()          => request('GET', '/admin-global/backups'),
+    gerarBackup:     ()          => request('POST', '/admin-global/backups/manual'),
+    salvarBackup:     ()          => request('POST', '/admin-global/backups/manual'),
   },
   coordenador: {
     turmas:            ()           => request('GET',  '/coordenador/turmas'),
@@ -211,8 +223,6 @@ export const api = {
   saude: {
     chamadosPsicologo: () => request('GET', '/saude/psicologo'),
     criarChamadoPsicologo: (mensagem) => request('POST', '/saude/psicologo', { mensagem }),
-    agendamentosPsicologo: () => request('GET', '/saude/psicologo/agendamentos'),
-    criarAgendamentoPsicologo: (body) => request('POST', '/saude/psicologo/agendamentos', body),
   },
 };
 

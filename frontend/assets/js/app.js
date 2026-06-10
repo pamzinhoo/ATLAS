@@ -3,18 +3,18 @@ import { router } from './router.js';
 import { api } from './api.js';
 import { renderDashboard } from './dashboard.js';
 import { renderNotas } from './notas.js';
-import { renderFrequencia } from './frequencia.js';
+import { renderFrequência } from './frequencia.js';
 import { renderAvisos, renderComunicados } from './comunicados.js';
 import { renderChat } from './chat.js';
 import { renderBiblioteca } from './biblioteca.js';
-import { renderCalendario } from './calendario.js';
+import { renderCalendário } from './calendario.js';
 import { renderCronograma } from './cronograma.js';
 import { renderRanking } from './ranking.js';
 import { renderAtlasAi } from './atlas-ai.js';
-import { renderAdmin, renderAdminEntrada } from './admin.js';
+import { renderAdmin, renderAdminEntrada, renderDiretorSuporte, renderDiretorAtualizacoes } from './admin.js';
 import { renderCoordenador, renderCriarTurma, renderDesignarAluno, renderDiretorProfissionais, renderResponsaveisVinculados } from './coordenador.js';
 import { renderCantina } from './cantina.js';
-import { renderWifi, renderEmail, renderContatos, renderRedesSociais, renderManual, renderSobre, renderNoticias, renderFuncoes, renderPlataformas, renderSaude } from './static-pages.js';
+import { renderWifi, renderEmail, renderContatos, renderRedesSociais, renderManual, renderSobre, renderNoticias, renderFuncoes, renderPlataformas, renderSaúde } from './static-pages.js';
 import { renderLaboratorios } from './laboratorios.js';
 import { renderTarefas } from './tarefas.js';
 import { renderMural } from './mural.js';
@@ -23,7 +23,7 @@ import { renderDiario } from './diario.js';
 import { renderDocumentos } from './documentos.js';
 import { renderRisco } from './risco.js';
 
-// â”€â”€ Icon helper (Phosphor Icons) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Icon helper (Phosphor Icons) ──────────────────────────────────────────────
 const ic = (name) => `<i class="ph ph-${name}"></i>`;
 let deferredPwaPrompt = null;
 
@@ -46,7 +46,7 @@ window.addEventListener('appinstalled', () => {
   }
 });
 
-// â”€â”€ Nav definitions by profile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Nav definitions by profile ────────────────────────────────────────────────
 const NAV_CONFIG = {
   aluno: [
     { icon: ic('bell'),          label: 'Avisos',     route: 'avisos' },
@@ -69,10 +69,10 @@ const NAV_CONFIG = {
     },
     { icon: ic('trophy'),        label: 'Ranking',    route: 'ranking' },
     { icon: ic('robot'),         label: 'ATLAS AI',   route: 'atlas-ai' },
-    { icon: ic('heartbeat'),     label: 'Saude',      route: 'saude' },
-    { icon: ic('calendar'),      label: 'CalendÃ¡rio', route: 'calendario' },
+    { icon: ic('heartbeat'),     label: 'Saúde',      route: 'saude' },
+    { icon: ic('calendar'),      label: 'Calendário', route: 'calendario' },
     { icon: ic('squares-four'),  label: 'Plataformas',route: 'plataformas' },
-    { icon: ic('newspaper'),     label: 'NotÃ­cias',   route: 'noticias' },
+    { icon: ic('newspaper'),     label: 'Notícias',   route: 'noticias' },
   ],
   professor: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
@@ -81,16 +81,16 @@ const NAV_CONFIG = {
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
       sub: [
-        { label: 'LanÃ§ar Notas',  route: 'notas' },
+        { label: 'Lançar Notas',  route: 'notas' },
         { label: 'Tarefas',       route: 'tarefas' },
         { label: 'Mural',         route: 'mural' },
-        { label: 'DiÃ¡rio',        route: 'diario' },
+        { label: 'Diário',        route: 'diario' },
       ]
     },
-    { icon: ic('calendar-check'), label: 'ReuniÃµes',    route: 'reunioes' },
-    { icon: ic('heartbeat'),      label: 'Saude',        route: 'saude' },
-    { icon: ic('flask'),          label: 'LaboratÃ³rios',route: 'laboratorios' },
-    { icon: ic('calendar'),       label: 'CalendÃ¡rio',  route: 'calendario' },
+    { icon: ic('calendar-check'), label: 'Reuniões',    route: 'reunioes' },
+    { icon: ic('heartbeat'),      label: 'Saúde',        route: 'saude' },
+    { icon: ic('flask'),          label: 'Laboratórios',route: 'laboratorios' },
+    { icon: ic('calendar'),       label: 'Calendário',  route: 'calendario' },
     { icon: ic('megaphone'),      label: 'Comunicados', route: 'comunicados' },
   ],
   coordenador: [
@@ -105,28 +105,30 @@ const NAV_CONFIG = {
       ]
     },
     {
-      icon: ic('briefcase'), label: 'AdministraÃ§Ã£o', route: 'administracao',
+      icon: ic('briefcase'), label: 'Administração', route: 'administração',
       sub: [
         { label: 'Adicionar profissionais', route: 'diretor-profissionais' },
         { label: 'Log de Justificativas', route: 'justificativas' },
-        { label: 'Responsaveis vinculados', route: 'responsaveis-vinculados' },
+        { label: 'Responsáveis vinculados', route: 'responsáveis-vinculados' },
         { label: 'Designar aluno', route: 'designar-aluno' },
         { label: 'Designar Professor', route: 'coord-professores' },
         { label: 'Cronograma de aula', route: 'cronograma' },
-        { label: 'DiÃ¡rio de Classe',   route: 'diario' },
+        { label: 'Diário de Classe',   route: 'diario' },
         { label: 'Documentos',         route: 'documentos' },
       ]
     },
     {
       icon: ic('chart-bar'), label: 'Analytics', route: 'risco',
       sub: [
-        { label: 'Risco de ReprovaÃ§Ã£o', route: 'risco' },
+        { label: 'Risco de Reprovação', route: 'risco' },
       ]
     },
     { icon: ic('megaphone'),     label: 'Comunicados',  route: 'comunicados' },
-    { icon: ic('heartbeat'),     label: 'Saude',        route: 'saude' },
-    { icon: ic('calendar'),      label: 'CalendÃ¡rio',   route: 'calendario' },
-    { icon: ic('flask'),         label: 'LaboratÃ³rios', route: 'laboratorios' },
+    { icon: ic('lifebuoy'),      label: 'Suporte',      route: 'suporte' },
+    { icon: ic('rocket-launch'), label: 'Atualizações', route: 'atualizacoes' },
+    { icon: ic('heartbeat'),     label: 'Saúde',        route: 'saude' },
+    { icon: ic('calendar'),      label: 'Calendário',   route: 'calendario' },
+    { icon: ic('flask'),         label: 'Laboratórios', route: 'laboratorios' },
   ],
   diretor: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
@@ -140,26 +142,28 @@ const NAV_CONFIG = {
       ]
     },
     {
-      icon: ic('briefcase'), label: 'AdministraÃ§Ã£o', route: 'administracao',
+      icon: ic('briefcase'), label: 'Administração', route: 'administração',
       sub: [
         { label: 'Log de Justificativas', route: 'justificativas' },
-        { label: 'Responsaveis vinculados', route: 'responsaveis-vinculados' },
+        { label: 'Responsáveis vinculados', route: 'responsáveis-vinculados' },
         { label: 'Designar aluno', route: 'designar-aluno' },
         { label: 'Designar Professor', route: 'coord-professores' },
         { label: 'Cronograma de aula', route: 'cronograma' },
-        { label: 'DiÃ¡rio de Classe',   route: 'diario' },
+        { label: 'Diário de Classe',   route: 'diario' },
         { label: 'Documentos',         route: 'documentos' },
       ]
     },
     {
       icon: ic('chart-bar'), label: 'Analytics', route: 'risco',
       sub: [
-        { label: 'Risco de ReprovaÃ§Ã£o', route: 'risco' },
+        { label: 'Risco de Reprovação', route: 'risco' },
       ]
     },
     { icon: ic('megaphone'),     label: 'Comunicados',  route: 'comunicados' },
-    { icon: ic('heartbeat'),     label: 'Saude',        route: 'saude' },
-    { icon: ic('calendar'),      label: 'Calendario',   route: 'calendario' },
+    { icon: ic('lifebuoy'),      label: 'Suporte',      route: 'suporte' },
+    { icon: ic('rocket-launch'), label: 'Atualizações', route: 'atualizacoes' },
+    { icon: ic('heartbeat'),     label: 'Saúde',        route: 'saude' },
+    { icon: ic('calendar'),      label: 'Calendário',   route: 'calendario' },
     { icon: ic('flask'),         label: 'Reservas',     route: 'laboratorios' },
   ],
   responsavel: [
@@ -173,9 +177,9 @@ const NAV_CONFIG = {
         { label: 'Tarefas',        route: 'tarefas' },
       ]
     },
-    { icon: ic('calendar-check'), label: 'ReuniÃµes',      route: 'reunioes' },
+    { icon: ic('calendar-check'), label: 'Reuniões',      route: 'reunioes' },
     { icon: ic('file-text'),      label: 'Documentos',    route: 'documentos' },
-    { icon: ic('heartbeat'),      label: 'Saude',         route: 'saude' },
+    { icon: ic('heartbeat'),      label: 'Saúde',         route: 'saude' },
     { icon: ic('megaphone'),      label: 'Comunicados',   route: 'comunicados' },
     {
       icon: ic('squares-four'), label: 'Recursos', route: 'funcoes',
@@ -187,41 +191,41 @@ const NAV_CONFIG = {
   ],
   admin: [
     { icon: ic('house'),          label: 'Dashboard Global', route: 'sa-dashboard' },
-    { icon: ic('buildings'),      label: 'Gestao de Escolas', route: 'sa-escolas' },
-    { icon: ic('users-three'),    label: 'Gestao de Usuarios', route: 'sa-usuarios' },
+    { icon: ic('buildings'),      label: 'Gestão de Escolas', route: 'sa-escolas' },
+    { icon: ic('users-three'),    label: 'Gestão de Usuários', route: 'sa-usuarios' },
     { icon: ic('currency-dollar'), label: 'Financeiro', route: 'sa-financeiro' },
-    { icon: ic('stack'),          label: 'Gestao de Planos', route: 'sa-planos' },
+    { icon: ic('stack'),          label: 'Gestão de Planos', route: 'sa-planos' },
     { icon: ic('lifebuoy'),       label: 'Suporte', route: 'sa-suporte' },
-    { icon: ic('megaphone'),      label: 'Comunicacao Global', route: 'sa-comunicacao' },
+    { icon: ic('megaphone'),      label: 'Comunicação Global', route: 'sa-comunicacao' },
     { icon: ic('chart-bar'),      label: 'Analytics Educacional', route: 'sa-analytics' },
-    { icon: ic('puzzle-piece'),   label: 'Gestao de Modulos', route: 'sa-modulos' },
+    { icon: ic('puzzle-piece'),   label: 'Gestão de Módulos', route: 'sa-modulos' },
     { icon: ic('flag'),           label: 'Feature Flags', route: 'sa-flags' },
     { icon: ic('robot'),          label: 'Atlas AI', route: 'sa-ai' },
-    { icon: ic('list-bullets'),   label: 'Seguranca e Auditoria', route: 'sa-auditoria' },
-    { icon: ic('cpu'),            label: 'Monitoramento Tecnico', route: 'sa-sistema' },
+    { icon: ic('list-bullets'),   label: 'Segurança e Auditoria', route: 'sa-auditoria' },
+    { icon: ic('cpu'),            label: 'Monitoramento Técnico', route: 'sa-sistema' },
     { icon: ic('database'),       label: 'Backups', route: 'sa-backups' },
-    { icon: ic('rocket-launch'),  label: 'Central de Atualizacoes', route: 'sa-atualizacoes' },
+    { icon: ic('rocket-launch'),  label: 'Central de Atualizações', route: 'sa-atualizacoes' },
     { icon: ic('headset'),        label: 'Modo Suporte', route: 'sa-modo-suporte' },
   ],
 };
 
-// â”€â”€ Register all routes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Register all routes ────────────────────────────────────────────────────────
 function registerRoutes() {
   router.register('dashboard', renderDashboard);
   router.register('avisos', renderAvisos);
   router.register('comunicados', renderComunicados);
   router.register('notas', renderNotas);
   router.register('boletim', renderNotas);
-  router.register('frequencia', renderFrequencia);
-  router.register('justificativas', renderFrequencia);
-  router.register('fazer-justificativa', renderFrequencia);
+  router.register('frequencia', renderFrequência);
+  router.register('justificativas', renderFrequência);
+  router.register('fazer-justificativa', renderFrequência);
   router.register('responsaveis-vinculados', renderResponsaveisVinculados);
   router.register('designar-aluno', renderDesignarAluno);
   router.register('diretor-profissionais', renderDiretorProfissionais);
   router.register('chat', renderChat);
   router.register('biblioteca', renderBiblioteca);
   router.register('cantina', renderCantina);
-  router.register('calendario', renderCalendario);
+  router.register('calendario', renderCalendário);
   router.register('cronograma', renderCronograma);
   router.register('ranking', renderRanking);
   router.register('atlas-ai', renderAtlasAi);
@@ -235,7 +239,9 @@ function registerRoutes() {
   router.register('noticias', renderNoticias);
   router.register('funcoes', renderFuncoes);
   router.register('plataformas', renderPlataformas);
-  router.register('saude', renderSaude);
+  router.register('saude', renderSaúde);
+  router.register('suporte', renderDiretorSuporte);
+  router.register('atualizacoes', renderDiretorAtualizacoes);
   // Admin da plataforma - painel multi-escola
   router.register('admin-entrada', renderAdminEntrada);
   router.register('sa-dashboard', () => renderAdmin('sa-dashboard'));
@@ -243,7 +249,7 @@ function registerRoutes() {
   router.register('sa-usuarios',  () => renderAdmin('sa-usuarios'));
   router.register('sa-auditoria', () => renderAdmin('sa-auditoria'));
   router.register('sa-sistema',   () => renderAdmin('sa-sistema'));
-  ['financeiro', 'planos', 'suporte', 'comunicacao', 'analytics', 'modulos', 'flags', 'ai', 'backups', 'atualizacoes', 'modo-suporte']
+  ['financeiro', 'planos', 'suporte', 'comunicacao', 'analytics', 'modulos', 'flags', 'ai', 'backups', 'atualizacoes', 'configuracoes', 'modo-suporte']
     .forEach(name => router.register(`sa-${name}`, () => renderAdmin(`sa-${name}`)));
   router.register('turmas', renderDashboard);
   router.register('turmas-lista', renderDashboard);
@@ -259,7 +265,7 @@ function registerRoutes() {
   router.register('escola-config', renderEscolaConfig);
 }
 
-// â”€â”€ Build sidebar nav â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Build sidebar nav ─────────────────────────────────────────────────────────
 function buildNav(perfil) {
   const items = NAV_CONFIG[perfil] || NAV_CONFIG['aluno'];
   const container = document.getElementById('nav-items');
@@ -287,7 +293,7 @@ function buildNav(perfil) {
       let subItems = item.sub.filter(s => perfil === 'diretor' || s.route !== 'diretor-profissionais');
       if (
         perfil === 'diretor' &&
-        item.route === 'administracao' &&
+        item.route === 'administração' &&
         !subItems.some(s => s.route === 'diretor-profissionais')
       ) {
         subItems = [{ label: 'Adicionar profissionais', route: 'diretor-profissionais' }, ...subItems];
@@ -326,13 +332,13 @@ function buildNav(perfil) {
   });
 }
 
-// â”€â”€ Notifications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Notifications ─────────────────────────────────────────────────────────────
 let notificationsTimer = null;
 
 async function loadNotifications() {
   if (auth.getPerfil() === 'admin') return;
   try {
-    const data = await api.comunicados.notificacoes();
+    const data = await api.comunicados.notificações();
     const badge = document.getElementById('notif-badge');
     if (badge) {
       badge.textContent = data.nao_lidas;
@@ -341,8 +347,10 @@ async function loadNotifications() {
   } catch {}
 }
 
-// â”€â”€ Init â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Init ──────────────────────────────────────────────────────────────────────
 async function init() {
+  if (window.__ATLAS_APP_INITIALIZED__) return;
+  window.__ATLAS_APP_INITIALIZED__ = true;
   registerRoutes();
   setupAtlasIntroOnce();
 
@@ -385,9 +393,9 @@ async function init() {
     cadastroPassToggle.innerHTML = cadastroSenhaIn.type === 'password' ? '&#128065;' : '&#128584;';
   });
   cadastroPerfilIn?.addEventListener('change', () => {
-    const isResponsavel = cadastroPerfilIn.value === 'responsavel';
-    if (cadastroTokenWrap) cadastroTokenWrap.style.display = isResponsavel ? 'flex' : 'none';
-    if (!isResponsavel && cadastroTokenIn) cadastroTokenIn.value = '';
+    const isResponsável = cadastroPerfilIn.value === 'responsavel';
+    if (cadastroTokenWrap) cadastroTokenWrap.style.display = isResponsável ? 'flex' : 'none';
+    if (!isResponsável && cadastroTokenIn) cadastroTokenIn.value = '';
   });
   cadastroTokenIn?.addEventListener('input', (e) => {
     const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^ATL/, '');
@@ -480,13 +488,13 @@ async function init() {
 
   // Check existing session
   if (!shouldShowAppFromGoogle && auth.loadStored() && auth.isLoggedIn()) {
-    // Valida se o token ainda Ã© aceito pelo servidor antes de entrar
+    // Valida se o token ainda é aceito pelo servidor antes de entrar
     try {
       const me = await api.auth.me();
       auth.updateFromMe(me);
       await showApp(me);
     } catch {
-      // Token expirado ou invÃ¡lido â€” limpa e fica na tela de login
+      // Token expirado ou inválido — limpa e fica na tela de login
       await auth.logout();
     }
   }
@@ -501,25 +509,26 @@ async function init() {
     hideApp(e.detail === 'expired');
   });
 
-  // â”€â”€ Sidebar retrÃ¡til â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Sidebar retrátil ────────────────────────────────────────────────────────
   const sidebar = document.getElementById('sidebar');
   const hamburger = document.getElementById('sidebar-toggle');
 
   function setSidebarCollapsed(collapsed) {
+    if (!sidebar) return;
     sidebar.classList.toggle('collapsed', collapsed);
+    document.body.classList.toggle('sidebar-collapsed', collapsed);
     document.querySelector('.header-logo')?.classList.toggle('collapsed', collapsed);
     localStorage.setItem('atlas_sidebar_collapsed', collapsed ? '1' : '0');
   }
 
-  hamburger?.addEventListener('click', () => {
-    setSidebarCollapsed(!sidebar.classList.contains('collapsed'));
+  hamburger?.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setSidebarCollapsed(!sidebar?.classList.contains('collapsed'));
   });
 
   // Restaurar estado salvo
-  if (localStorage.getItem('atlas_sidebar_collapsed') === '1') {
-    sidebar.classList.add('collapsed');
-    document.querySelector('.header-logo')?.classList.add('collapsed');
-  }
+  setSidebarCollapsed(localStorage.getItem('atlas_sidebar_collapsed') === '1');
 
   // Quick bar buttons
   bindRouteElements();
@@ -537,7 +546,7 @@ async function init() {
     router.navigate('avisos');
   });
 
-  // â”€â”€ Config modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Config modal ────────────────────────────────────────────────────────────
   initAccessibility();
 
   document.getElementById('btn-config')?.addEventListener('click', () => {
@@ -548,7 +557,7 @@ async function init() {
     // Preenche dados da conta
     document.getElementById('config-user-nome').textContent   = auth.getNome();
     fillConfigExtraSections(auth.user || {});
-    document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || 'â€”');
+    document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || '—');
 
 
     // Sincroniza controles com valores salvos
@@ -562,7 +571,7 @@ async function init() {
   document.getElementById('config-install-pwa')?.addEventListener('click', async () => {
     const btn = document.getElementById('config-install-pwa');
     if (!deferredPwaPrompt) {
-      alert('Se a instalacao nao aparecer, use o menu do navegador e escolha "Instalar aplicativo".');
+      alert('Se a instalação nao aparecer, use o menu do navegador e escolha "Instalar aplicativo".');
       return;
     }
     btn.disabled = true;
@@ -642,6 +651,37 @@ async function safeNavigateAfterLogin(perfil) {
   }
 }
 
+
+function socialPayloadForPosition(perfil, posicao = 'banner') {
+  const data = auth.getSocialLinks?.() || null;
+  if (!data) return [];
+  const posicoes = Array.isArray(data.posicoes_links) ? data.posicoes_links : [];
+  const perfilPos = `dashboard_${perfil}`;
+  if (!posicoes.includes(posicao) && !posicoes.includes(perfilPos)) return [];
+  const links = data.links_sociais || {};
+  const items = [];
+  const defs = [
+    ['instagram','Instagram','instagram-logo'],
+    ['tiktok','TikTok','tiktok-logo'],
+    ['facebook','Facebook','facebook-logo'],
+    ['whatsapp','WhatsApp','whatsapp-logo'],
+  ];
+  defs.forEach(([key,label,icon]) => { if (links[key]) items.push({label, url:links[key], icon}); });
+  if (data.link_personalizado?.url) items.push({ label:data.link_personalizado.titulo || 'Link', url:data.link_personalizado.url, img:data.link_personalizado.icone || '' });
+  return items;
+}
+
+function renderHeaderSocialZone(perfil) {
+  const zone = document.getElementById('header-social-zone');
+  if (!zone) return;
+  const items = socialPayloadForPosition(perfil, 'banner');
+  if (!items.length) {
+    zone.innerHTML = '<span class="header-social-placeholder">Área de links do plano</span>';
+    return;
+  }
+  zone.innerHTML = `<div class="header-social-links">${items.map(item => `<a class="header-social-link" href="${String(item.url).replace(/"/g,'&quot;')}" target="_blank" rel="noopener noreferrer">${item.img ? `<img src="${String(item.img).replace(/"/g,'&quot;')}" alt="">` : `<i class="ph ph-${item.icon}"></i>`}<span>${item.label}</span></a>`).join('')}</div>`;
+}
+
 function syncQuickBar() {
   const quickBar = document.getElementById('quick-bar');
   if (!quickBar) return;
@@ -651,7 +691,9 @@ function syncQuickBar() {
   }
   quickBar.style.display = '';
 
-  const hasSocial = auth.hasPackage('redes_sociais');
+  const socialData = auth.getSocialLinks?.() || null;
+  const socialPositions = Array.isArray(socialData?.posicoes_links) ? socialData.posicoes_links : [];
+  const hasSocial = auth.hasPackage('redes_sociais') || socialPositions.includes('atalhos') || !!socialData?.links_sociais || !!socialData?.link_personalizado?.url;
   let socialBtn = quickBar.querySelector('[data-quick-social="1"]');
 
   if (hasSocial && !socialBtn) {
@@ -711,7 +753,7 @@ function renderAccessGate() {
     page.innerHTML = `
       <div class="atlas-gate-shell">
         <div class="atlas-gate-card">
-          <div class="atlas-gate-kicker">Vinculação obrigatória</div>
+          <div class="atlas-gate-kicker">Vinculação obrigatoria</div>
           <h2>Vincule o aluno</h2>
           <p>Informe o token do aluno para liberar o acesso.</p>
           <div class="field">
@@ -738,7 +780,7 @@ function renderAccessGate() {
       btn.disabled = true;
       btn.textContent = 'Vinculando...';
       try {
-        await api.auth.vincularResponsavel(codigo);
+        await api.auth.vincularResponsável(codigo);
         await refreshUserContext();
         applyAccessLockLayout();
         if (auth.isAccessBlocked()) renderAccessGate();
@@ -754,13 +796,13 @@ function renderAccessGate() {
       }
     });
   } else if (status.block_reason === 'responsavel' && me.perfil === 'aluno') {
-    const codigo = auth.getCodigoResponsavel() || '';
+    const codigo = auth.getCodigoResponsável() || '';
     page.innerHTML = `
       <div class="atlas-gate-shell">
         <div class="atlas-gate-card">
-          <div class="atlas-gate-kicker">Vinculação obrigatória</div>
+          <div class="atlas-gate-kicker">Vinculação obrigatoria</div>
           <h2>Aguardando responsavel</h2>
-          <p>Seu acesso sera liberado quando um responsavel concluir a vinculacao com o token abaixo.</p>
+          <p>Seu acesso sera liberado quando um responsavel concluir a vinculação com o token abaixo.</p>
           <div class="atlas-gate-code">${codigo}</div>
           <div class="atlas-gate-actions">
             <button class="btn btn-primary" id="btn-copy-responsavel-code">Copiar token</button>
@@ -782,9 +824,9 @@ function renderAccessGate() {
     page.innerHTML = `
       <div class="atlas-gate-shell">
         <div class="atlas-gate-card">
-          <div class="atlas-gate-kicker">Vinculação escolar obrigatória</div>
+          <div class="atlas-gate-kicker">Vinculação escolar obrigatoria</div>
           <h2>Informe o codigo escolar</h2>
-          <p>O acesso academico so sera liberado apos a vinculacao com uma escola valida.</p>
+          <p>O acesso academico so sera liberado apos a vinculação com uma escola valida.</p>
           <div class="field">
             <label>Codigo escolar</label>
             <input id="aluno-school-code-input" placeholder="ES-6K2D-2J6M" maxlength="11" style="text-transform:uppercase">
@@ -936,6 +978,7 @@ async function showApp(preloadedMe = null) {
     applyAccessLockLayout();
     buildNav(perfil);
     syncQuickBar();
+    renderHeaderSocialZone(perfil);
 
     const notifBtn = document.getElementById('btn-notif');
     const notifBadge = document.getElementById('notif-badge');
@@ -1014,9 +1057,9 @@ function hideApp(showExpired = false) {
   }
 }
 
-document.addEventListener('DOMContentLoaded', init);
+document.addEventListener('DOMContentLoaded', init, { once: true });
 
-// â”€â”€ Service Worker + Push Notifications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Service Worker + Push Notifications ───────────────────────────────────────
 if ('serviceWorker' in navigator) {
   const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
   navigator.serviceWorker.getRegistrations().then(regs => {
@@ -1044,7 +1087,7 @@ function setupAtlasIntroOnce() {
     { msg: 'Sincronizando turmas', pct: 44, dur: 500 },
     { msg: 'Preparando modulos', pct: 61, dur: 550 },
     { msg: 'Criando ambiente seguro', pct: 75, dur: 500 },
-    { msg: 'Aplicando permissoes', pct: 88, dur: 450 },
+    { msg: 'Aplicando permissões', pct: 88, dur: 450 },
     { msg: 'Iniciando sistema', pct: 100, dur: 400 },
   ];
   const bar = document.getElementById('atlas-intro-bar');
@@ -1127,10 +1170,10 @@ function urlBase64ToUint8Array(base64String) {
   return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
 }
 
-// ExpÃµe para chamada apÃ³s login
+// Expõe para chamada após login
 window.initPushNotifications = initPushNotifications;
 
-// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Helpers ───────────────────────────────────────────────────────────────────
 function consumeGoogleLoginResult() {
   if (!window.location.hash.startsWith('#atlas_google=')) return null;
 
@@ -1177,7 +1220,7 @@ function initCookieConsent() {
   });
 }
 
-// â”€â”€ Configurações da Escola (código para diretor) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Configurações da Escola (código para diretor) ─────────────────────────────
 
 async function renderEscolaConfig() {
   const content = document.getElementById('content');
@@ -1187,7 +1230,7 @@ async function renderEscolaConfig() {
     <div class="card" style="max-width:480px;margin-top:24px">
       <h3 style="margin-bottom:16px">Código de Acesso da Escola</h3>
       <p style="font-size:14px;color:var(--text-light);margin-bottom:20px;line-height:1.6">
-        Compartilhe este código com os alunos para que eles possam vincular suas contas à escola.
+        Compartilhe este código com os alunos para que eles possam vincular suas contas Ã  escola.
         Apenas diretores podem ver este código.
       </p>
       <div id="escola-codigo-display"
@@ -1220,7 +1263,7 @@ async function renderEscolaConfig() {
   });
 }
 
-// â”€â”€ Gate de acesso obrigatÃ³rio (vinculaÃ§Ã£o bloqueante) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Gate de acesso obrigatório (vinculação bloqueante) ────────────────────────
 
 function _removeGate() {
   document.getElementById('atlas-access-gate')?.remove();
@@ -1239,8 +1282,8 @@ function showAccessGate(me) {
 
   if (me.access_status === 'pending_responsible') {
     gate.innerHTML = me.perfil === 'aluno'
-      ? _gateHtmlAlunoEsperandoResponsavel(me.access_token_responsavel)
-      : _gateHtmlResponsavelVincular();
+      ? _gateHtmlAlunoEsperandoResponsável(me.access_token_responsavel)
+      : _gateHtmlResponsávelVincular();
   } else if (me.access_status === 'pending_school') {
     gate.innerHTML = _gateHtmlVincularEscola();
   }
@@ -1249,37 +1292,37 @@ function showAccessGate(me) {
   _bindGateEvents(me);
 }
 
-function _gateHtmlAlunoEsperandoResponsavel(token) {
+function _gateHtmlAlunoEsperandoResponsável(token) {
   return `
     <div style="max-width:460px;width:100%;text-align:center">
-      <div style="font-size:36px;margin-bottom:8px">ðŸ”’</div>
+      <div style="font-size:36px;margin-bottom:8px">🔒</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px">
         Vinculação com Responsável Pendente
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:24px;line-height:1.6">
         Sua conta precisa ser vinculada a um responsável antes de acessar o ATLAS.
-        Compartilhe o código abaixo com seu responsável â€” ele deve usar esse código ao criar a conta dele.
+        Compartilhe o código abaixo com seu responsável — ele deve usar esse código ao criar a conta dele.
       </p>
       <div style="font-size:26px;font-weight:900;letter-spacing:3px;text-align:center;
            background:var(--sidebar-bg,#1e293b);color:#fff;border-radius:12px;
            padding:20px 24px;margin-bottom:14px;font-family:monospace">
-        ${token || 'â€”'}
+        ${token || '—'}
       </div>
       <button id="gate-copy-token" class="btn btn-secondary" style="margin-bottom:20px">
         Copiar código
       </button>
       <hr style="border:none;border-top:1px solid var(--border,#e2e8f0);margin-bottom:20px">
       <button id="gate-check-status" class="btn btn-primary" style="width:100%;margin-bottom:10px">
-        Já vinculei â€” Verificar agora
+        Já vinculei — Verificar agora
       </button>
       <button id="gate-logout" class="btn btn-secondary" style="width:100%">Sair</button>
     </div>`;
 }
 
-function _gateHtmlResponsavelVincular() {
+function _gateHtmlResponsávelVincular() {
   return `
     <div style="max-width:420px;width:100%">
-      <div style="font-size:36px;margin-bottom:8px;text-align:center">ðŸ”’</div>
+      <div style="font-size:36px;margin-bottom:8px;text-align:center">🔒</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
         Vincular ao Aluno
       </h2>
@@ -1304,7 +1347,7 @@ function _gateHtmlVincularEscola() {
     <div style="max-width:420px;width:100%">
       <div style="font-size:36px;margin-bottom:8px;text-align:center">ðŸ«</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
-        Vincular à Escola
+        Vincular Ã  Escola
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
         Informe o código escolar para liberar o acesso completo ao ATLAS.
@@ -1355,7 +1398,7 @@ function _bindGateEvents(me) {
       }
     } catch {
       btn.disabled = false;
-      btn.textContent = 'Já vinculei â€” Verificar agora';
+      btn.textContent = 'Já vinculei — Verificar agora';
     }
   });
 
@@ -1378,7 +1421,7 @@ function _bindGateEvents(me) {
     btn.disabled = true;
     btn.textContent = 'Vinculando...';
     try {
-      await api.auth.vincularResponsavel(code);
+      await api.auth.vincularResponsável(code);
       const fresh = await api.auth.me();
       auth.updateFromMe(fresh);
       _removeGate();
@@ -1391,7 +1434,7 @@ function _bindGateEvents(me) {
     }
   });
 
-  // --- Aluno: vincular à escola ---
+  // --- Aluno: vincular Ã  escola ---
   const schoolCode = document.getElementById('gate-school-code');
   if (schoolCode) {
     schoolCode.focus();
@@ -1424,7 +1467,7 @@ function _bindGateEvents(me) {
   });
 }
 
-// â”€â”€ Acessibilidade â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Acessibilidade ────────────────────────────────────────────────────────────
 const A11Y_KEY = 'atlas_a11y';
 
 function getA11ySettings() {
@@ -1443,18 +1486,18 @@ function applyA11ySettings(s = getA11ySettings()) {
   const contentPanel = document.getElementById('content-panel');
   const modalConfig = document.getElementById('modal-config');
 
-  // Tamanho de fonte â€” aplica em todos os containers; o CSS usa em para herdar
+  // Tamanho de fonte — aplica em todos os containers; o CSS usa em para herdar
   const size = s.fontSize || 14;
   if (sidebar) sidebar.style.fontSize = size + 'px';
   if (contentPanel) contentPanel.style.fontSize = size + 'px';
   if (modalConfig) modalConfig.style.fontSize = size + 'px';
 
-  // Saturação e contraste â€” aplicados apenas no content-panel (não na sidebar)
+  // Saturação e contraste — aplicados apenas no content-panel (não na sidebar)
   const sat = s.saturation ?? 100;
   const contrast = s.contrast ? 1.4 : 1;
   if (contentPanel) contentPanel.style.filter = `saturate(${sat}%) contrast(${contrast})`;
 
-  // Classe usada para reforÃ§ar bordas via CSS em alto contraste
+  // Classe usada para reforçar bordas via CSS em alto contraste
   body.classList.toggle('high-contrast', !!s.contrast);
 
   // Sublinhar
@@ -1535,5 +1578,63 @@ function initAccessibility() {
   });
 }
 
-// Inicializar app
-init();
+// Inicialização protegida: evita binds duplicados em botões, prompts e menus.
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init, { once: true });
+} else {
+  init();
+}
+
+// Correção definitiva da barra lateral retrátil em todos os perfis.
+// Usa captura e stopImmediatePropagation para impedir binds duplicados antigos.
+(function bindAtlasSidebarFallback() {
+  function applyCollapsed(collapsed) {
+    const sidebar = document.getElementById('sidebar');
+    if (!sidebar) return;
+    sidebar.classList.toggle('collapsed', collapsed);
+    document.body.classList.toggle('sidebar-collapsed', collapsed);
+    document.querySelector('.header-logo')?.classList.toggle('collapsed', collapsed);
+    localStorage.setItem('atlas_sidebar_collapsed', collapsed ? '1' : '0');
+  }
+
+  window.atlasToggleSidebar = function atlasToggleSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    applyCollapsed(!sidebar?.classList.contains('collapsed'));
+  };
+
+  function bindButton() {
+    const btn = document.getElementById('sidebar-toggle');
+    if (!btn || btn.dataset.atlasBound === '1') return;
+    btn.dataset.atlasBound = '1';
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('tabindex', '0');
+    btn.onclick = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      window.atlasToggleSidebar();
+      return false;
+    };
+    btn.onkeydown = (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        window.atlasToggleSidebar();
+      }
+    };
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const toggle = target?.closest?.('#sidebar-toggle');
+    if (!toggle) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    window.atlasToggleSidebar();
+  }, true);
+
+  window.addEventListener('DOMContentLoaded', () => {
+    applyCollapsed(localStorage.getItem('atlas_sidebar_collapsed') === '1');
+    bindButton();
+  });
+  setInterval(bindButton, 500);
+})();
