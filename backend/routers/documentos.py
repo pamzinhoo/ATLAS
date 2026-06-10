@@ -142,10 +142,15 @@ def assinar_documento(
     if ext != ".pdf" and content_type != "application/pdf":
         raise HTTPException(400, "Anexe apenas arquivos PDF.")
 
+    # V-07: limite de tamanho para documentos oficiais
+    raw_content = arquivo.file.read()
+    if len(raw_content) > 10 * 1024 * 1024:  # 10 MB
+        raise HTTPException(400, "Arquivo muito grande. Limite: 10 MB")
+
     fname = f"documento_{documento_id}_{uuid.uuid4().hex}.pdf"
     path = os.path.join(UPLOAD_DIR, fname)
     with open(path, "wb") as f:
-        f.write(arquivo.file.read())
+        f.write(raw_content)
 
     doc.assinado = True
     doc.data_assinatura = str(datetime.now().date())

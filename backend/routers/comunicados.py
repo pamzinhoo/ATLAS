@@ -11,6 +11,10 @@ router = APIRouter(tags=["Comunicados"])
 UPLOAD_DIR = "uploads/comunicados"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+_ALLOWED_MIME = {"application/pdf", "image/png", "image/jpeg"}
+_ALLOWED_EXT  = {"pdf", "png", "jpg", "jpeg"}
+_MAX_SIZE     = 5 * 1024 * 1024  # 5 MB
+
 
 @router.get("/", response_model=List[ComunicadoOut])
 def list_comunicados(
@@ -69,11 +73,20 @@ async def upload_anexo(
     com = db.query(Comunicado).filter(Comunicado.id == com_id).first()
     if not com:
         raise HTTPException(404, "Comunicado não encontrado")
-    ext = file.filename.split(".")[-1] if "." in file.filename else "bin"
+
+    # V-07: valida extensão, MIME e tamanho
+    ext = (file.filename.rsplit(".", 1)[-1].lower()) if "." in file.filename else ""
+    if ext not in _ALLOWED_EXT:
+        raise HTTPException(400, f"Extensão não permitida. Use: {', '.join(_ALLOWED_EXT)}")
+    if file.content_type not in _ALLOWED_MIME:
+        raise HTTPException(400, f"Tipo de arquivo não permitido: {file.content_type}")
+    content = await file.read()
+    if len(content) > _MAX_SIZE:
+        raise HTTPException(400, "Arquivo muito grande. Limite: 5 MB")
+
     fname = f"{uuid.uuid4()}.{ext}"
     path = os.path.join(UPLOAD_DIR, fname)
     async with aiofiles.open(path, "wb") as f:
-        content = await file.read()
         await f.write(content)
     com.arquivo_url = f"/uploads/comunicados/{fname}"
     db.commit()

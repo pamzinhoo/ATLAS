@@ -1,5 +1,5 @@
-// Para producao, defina ATLAS_API_URL antes deste script ou sobrescreva aqui:
-// window.ATLAS_API_URL = 'https://atlas-api.onrender.com/api';
+// Para producao: defina window.ATLAS_API_URL no HTML do deploy antes deste script.
+// Exemplo: <script>window.ATLAS_API_URL = 'https://atlas-api.onrender.com/api';</script>
 
 const ATLAS_DEFAULT_API_URL = (() => {
   const host = window.location.hostname || 'localhost';
@@ -8,7 +8,9 @@ const ATLAS_DEFAULT_API_URL = (() => {
     return `${window.location.protocol}//${host}:8000/api`;
   }
 
-  return 'http://localhost:8000/api';
+  // P0: em producao usa a mesma origem (API e frontend no mesmo dominio)
+  // ou a variavel ATLAS_API_URL definida antes deste script.
+  return `${window.location.origin}/api`;
 })();
 
 window.ATLAS_CONFIG = {

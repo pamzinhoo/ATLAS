@@ -96,6 +96,17 @@ def get_percentual(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    # V-05: valida dono/responsável/escola antes de expor frequência
+    perfil = current_user.perfil.value
+    if perfil == "aluno":
+        if not current_user.aluno or current_user.aluno.id != aluno_id:
+            raise HTTPException(403, "Sem permissão")
+    elif perfil == "responsavel":
+        if not current_user.responsavel or current_user.responsavel.aluno_id != aluno_id:
+            raise HTTPException(403, "Sem permissão")
+    else:
+        _ensure_aluno_escola(db, aluno_id, current_user)
+
     q = db.query(Frequencia).filter(Frequencia.aluno_id == aluno_id)
     if disciplina_id:
         q = q.filter(Frequencia.disciplina_id == disciplina_id)
