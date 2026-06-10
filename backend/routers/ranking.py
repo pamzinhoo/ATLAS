@@ -4,7 +4,7 @@ from typing import Optional
 
 from database import get_db
 from models.models import Ranking, Aluno, Turma, Nota, Frequencia, Usuario, Disciplina
-from utils.security import get_current_user
+from utils.security import get_current_user, require_perfil
 
 router = APIRouter(tags=["Ranking"])
 
@@ -48,7 +48,7 @@ def recalcular_ranking(
     turma_id: int,
     mes: str,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),  # V-06
 ):
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
     if not turma:

@@ -1,7 +1,16 @@
 <!DOCTYPE html>
+<!-- V-14: Este arquivo só funciona em localhost. Bloqueado em produção. -->
 <html>
 <head>
     <title>Debug Login</title>
+    <script>
+      // Bloqueia acesso em ambiente de produção
+      if (location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        document.write('<h1 style="color:red;font-family:sans-serif;padding:40px">Acesso negado</h1>');
+        document.close();
+        throw new Error('debug-login bloqueado em producao');
+      }
+    </script>
     <style>
         body {
             font-family: monospace;

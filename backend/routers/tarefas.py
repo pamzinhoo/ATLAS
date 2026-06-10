@@ -12,6 +12,27 @@ router = APIRouter(tags=["Tarefas"])
 UPLOAD_DIR = "uploads/tarefas"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+_ALLOWED_EXT  = {"pdf", "png", "jpg", "jpeg", "doc", "docx"}
+_ALLOWED_MIME = {
+    "application/pdf", "image/png", "image/jpeg",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+_MAX_SIZE = 10 * 1024 * 1024  # 10 MB
+
+
+async def _validate_upload(arquivo: UploadFile) -> bytes:
+    """V-07: valida extensão, MIME e tamanho do arquivo."""
+    ext = (arquivo.filename.rsplit(".", 1)[-1].lower()) if "." in arquivo.filename else ""
+    if ext not in _ALLOWED_EXT:
+        raise HTTPException(400, f"Extensão não permitida. Use: {', '.join(_ALLOWED_EXT)}")
+    if arquivo.content_type not in _ALLOWED_MIME:
+        raise HTTPException(400, f"Tipo de arquivo não permitido: {arquivo.content_type}")
+    content = await arquivo.read()
+    if len(content) > _MAX_SIZE:
+        raise HTTPException(400, "Arquivo muito grande. Limite: 10 MB")
+    return content
+
 
 @router.get("/")
 def list_tarefas(
@@ -89,11 +110,12 @@ async def create_tarefa(
 ):
     arquivo_url = None
     if arquivo and arquivo.filename:
-        ext = os.path.splitext(arquivo.filename)[1]
-        fname = f"{uuid.uuid4()}{ext}"
+        content = await _validate_upload(arquivo)
+        ext = arquivo.filename.rsplit(".", 1)[-1].lower()
+        fname = f"{uuid.uuid4()}.{ext}"
         path = os.path.join(UPLOAD_DIR, fname)
         async with aiofiles.open(path, "wb") as f:
-            await f.write(await arquivo.read())
+            await f.write(content)
         arquivo_url = f"/uploads/tarefas/{fname}"
 
     escola_id = current_user.escola_id
@@ -173,11 +195,12 @@ async def entregar_tarefa(
 
     arquivo_url = None
     if arquivo and arquivo.filename:
-        ext = os.path.splitext(arquivo.filename)[1]
-        fname = f"{uuid.uuid4()}{ext}"
+        content = await _validate_upload(arquivo)
+        ext = arquivo.filename.rsplit(".", 1)[-1].lower()
+        fname = f"{uuid.uuid4()}.{ext}"
         path = os.path.join(UPLOAD_DIR, fname)
         async with aiofiles.open(path, "wb") as f:
-            await f.write(await arquivo.read())
+            await f.write(content)
         arquivo_url = f"/uploads/tarefas/{fname}"
 
     entrega = EntregaTarefa(

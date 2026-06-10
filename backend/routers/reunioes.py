@@ -131,6 +131,24 @@ def cancelar_agendamento(
     ag = db.query(AgendamentoReuniao).filter(AgendamentoReuniao.id == agendamento_id).first()
     if not ag:
         raise HTTPException(404, "Agendamento não encontrado")
+
+    # V-09: valida dono/professor/escola antes de cancelar
+    perfil = current_user.perfil.value
+    if perfil == "responsavel":
+        if not current_user.responsavel or ag.responsavel_id != current_user.responsavel.id:
+            raise HTTPException(403, "Sem permissão para cancelar este agendamento")
+    elif perfil == "professor":
+        slot = ag.slot
+        if not slot or not current_user.professor or slot.professor_id != current_user.professor.id:
+            raise HTTPException(403, "Sem permissão para cancelar este agendamento")
+    elif perfil not in ("coordenador", "diretor", "admin"):
+        raise HTTPException(403, "Sem permissão")
+    else:
+        # coordenador/diretor/admin: valida escola
+        slot = ag.slot
+        if current_user.escola_id and slot and slot.escola_id != current_user.escola_id:
+            raise HTTPException(403, "Acesso negado: agendamento de outra escola")
+
     ag.status = "cancelado"
     ag.slot.disponivel = True
     db.commit()

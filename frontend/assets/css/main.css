@@ -2075,3 +2075,11 @@ body.dark-mode .cookie-consent span { color: #cbd5e1; }
   30% { opacity: 1; clip-path: inset(0 0 0 0); }
   100% { opacity: 0; clip-path: inset(100% 0 0 0); }
 }
+
+/* ── Correcoes: intro nao bloqueia cliques apos animacao ──────────────────── */
+.atlas-intro { pointer-events: none !important; }
+.atlas-intro.is-hidden { display: none !important; }
+.cookie-consent { z-index: 20000 !important; pointer-events: auto !important; }
+#login-page:not(.visible) { display: none !important; pointer-events: none !important; }
+#app[style*="display: flex"] { pointer-events: auto !important; }
+
