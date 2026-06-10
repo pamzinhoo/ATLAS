@@ -20,6 +20,8 @@ async function renderMeusDocumentos() {
   setTimeout(() => {
     document.querySelectorAll('.btn-solicitar').forEach(btn => {
       btn.addEventListener('click', async () => {
+        if (btn.dataset.busy === '1') return;
+        btn.dataset.busy = '1';
         btn.disabled = true;
         btn.textContent = 'Solicitando...';
         try {
@@ -27,6 +29,7 @@ async function renderMeusDocumentos() {
           window.atlasNav('documentos');
         } catch (e) {
           alert(e.message);
+          btn.dataset.busy = '0';
           btn.disabled = false;
           btn.textContent = 'Solicitar';
         }
@@ -67,6 +70,8 @@ async function renderGestaoDocumentos() {
   setTimeout(() => {
     document.querySelectorAll('.btn-assinar-doc').forEach(btn => {
       btn.addEventListener('click', async () => {
+        if (btn.dataset.busy === '1') return;
+        btn.dataset.busy = '1';
         const docId = btn.dataset.id;
         const fileInput = document.getElementById(`doc-anexo-${docId}`);
         const fd = new FormData();
@@ -78,6 +83,7 @@ async function renderGestaoDocumentos() {
           window.atlasNav('documentos');
         } catch (e) {
           alert(e.message);
+          btn.dataset.busy = '0';
           btn.disabled = false;
           btn.textContent = 'Assinar';
         }

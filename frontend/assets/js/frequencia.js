@@ -297,12 +297,13 @@ async function renderEnviarJustificativaResponsavel() {
   setTimeout(() => {
     document.getElementById('btn-criar-justificativa')?.addEventListener('click', async () => {
       const descricao = document.getElementById('just-descricao')?.value?.trim();
-      if (!descricao) {
-        alert('Descreva a justificativa.');
+      const dataFalta = document.getElementById('just-data')?.value;
+      if (!dataFalta || !descricao) {
+        alert('Informe a data da falta e descreva a justificativa.');
         return;
       }
       try {
-        await api.frequencia.criarJustificativa({ descricao });
+        await api.frequencia.criarJustificativa({ descricao: `Data da falta: ${formatDate(dataFalta)}\n${descricao}` });
         alert('Justificativa enviada para a Administracao.');
         window.atlasNav?.('justificativas');
       } catch (e) { alert(e.message); }
@@ -312,6 +313,10 @@ async function renderEnviarJustificativaResponsavel() {
   return `
     <div class="section-title">ENVIAR JUSTIFICATIVA</div>
     <div style="margin-bottom:16px;padding:14px;border:1px solid var(--border);border-radius:8px;background:var(--bg)">
+      <div class="field" style="margin-bottom:12px">
+        <label>Data da falta</label>
+        <input type="date" id="just-data" value="${new Date().toISOString().split('T')[0]}">
+      </div>
       <div class="field">
         <label>Justificativa</label>
         <textarea id="just-descricao" rows="3" placeholder="Descreva o motivo da falta..."></textarea>

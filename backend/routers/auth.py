@@ -519,16 +519,8 @@ async def google_callback(
             raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
 
         user = db.query(Usuario).filter(Usuario.email == email).first()
-        created_by_google = False
         if not user:
-            nome = (claims.get("name") or email.split("@")[0]).strip()
-            user = _create_default_user(
-                db,
-                nome=nome,
-                email=email,
-                foto_url=claims.get("picture"),
-            )
-            created_by_google = True
+            raise HTTPException(status_code=403, detail="Conta nao cadastrada. Solicite seu cadastro antes de usar o Google.")
         if not user.ativo:
             raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
 
@@ -540,7 +532,7 @@ async def google_callback(
 
         log = Auditoria(
             usuario_id=user.id,
-            acao="cadastro_google" if created_by_google else "login_google",
+            acao="login_google",
             ip=request.client.host if request.client else None,
         )
         db.add(log)

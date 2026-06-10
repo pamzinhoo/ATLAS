@@ -42,7 +42,7 @@ from models.models import (
 )
 from utils.security import hash_password, require_perfil, validate_email_domain
 
-router = APIRouter(tags=["Superadmin"])
+router = APIRouter(tags=["Admin"])
 admin_only = require_perfil("admin")
 
 VISIBLE_USER_PERFIS = [

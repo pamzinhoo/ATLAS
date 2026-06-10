@@ -18,6 +18,10 @@ export async function renderRanking() {
   } catch {}
 
   setTimeout(async () => {
+    if (!turmas.length) {
+      const area = document.getElementById('ranking-area');
+      if (area) area.innerHTML = '<p style="color:var(--text-light);padding:20px">Nenhuma turma disponivel para carregar o ranking.</p>';
+    }
     if (turmas[0]) {
       document.getElementById('rank-turma').value = turmas[0].id;
       await loadRanking(turmas[0].id, mesAtual);
@@ -67,7 +71,10 @@ async function loadRanking(turmaId, mes) {
   area.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
 
   try {
-    const data = await api.ranking.get(turmaId, mes);
+    const timeout = new Promise((_, reject) => {
+      setTimeout(() => reject(new Error('Tempo limite excedido ao carregar ranking.')), 12000);
+    });
+    const data = await Promise.race([api.ranking.get(turmaId, mes), timeout]);
     if (!data.length) {
       area.innerHTML = `
         <p style="color:var(--text-light);text-align:center;padding:20px">
@@ -93,7 +100,7 @@ async function loadRanking(turmaId, mes) {
             <div class="rank-score">${r.media_geral ?? '-'}</div>
           </div>`).join('')}
       </div>`;
-  } catch {
-    area.innerHTML = '<p style="color:var(--text-light);padding:20px">Nenhum ranking disponível. Clique em "Recalcular" para gerar.</p>';
+  } catch (e) {
+    area.innerHTML = `<p style="color:var(--text-light);padding:20px">${e.message || 'Nenhum ranking disponivel. Clique em "Recalcular" para gerar.'}</p>`;
   }
 }

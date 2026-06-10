@@ -9,7 +9,6 @@ let selectedDateKey = null;
 
 export async function renderCalendario() {
   const perfil = auth.getPerfil();
-  const canSync = ['admin', 'diretor', 'coordenador', 'aluno'].includes(perfil);
   const canCreate = ['admin', 'diretor', 'coordenador', 'professor'].includes(perfil);
   const canAnnotate = perfil !== 'responsavel';
   const canDelete = ['admin', 'diretor', 'coordenador'].includes(perfil);
@@ -18,7 +17,6 @@ export async function renderCalendario() {
     <div class="section-title">CALENDARIO ESCOLAR
       <span style="float:right;display:flex;gap:8px">
         ${canCreate ? `<button id="btn-novo-evento" style="font-size:11px;padding:4px 10px;background:#1f2937;color:#fff;border:none;border-radius:4px;cursor:pointer">+ Novo Evento</button>` : ''}
-        ${canSync ? `<button id="btn-sync-seed" style="font-size:11px;padding:4px 10px;background:#3D5F97;color:#fff;border:none;border-radius:4px;cursor:pointer">Sincronizar com SEED</button>` : ''}
       </span>
     </div>
     <div class="cal-wrap">
@@ -91,7 +89,7 @@ export async function renderCalendario() {
     </div>`;
 
   setTimeout(() => {
-    renderMonth(canDelete);
+    syncSeedAndRender(canDelete);
     bindCalendarNotes(canAnnotate);
 
     document.getElementById('btn-sync-seed')?.addEventListener('click', async () => {
@@ -158,6 +156,14 @@ export async function renderCalendario() {
   }, 50);
 
   return html;
+}
+
+async function syncSeedAndRender(canDelete) {
+  const perfil = auth.getPerfil();
+  if (['admin', 'diretor', 'coordenador', 'aluno', 'responsavel'].includes(perfil)) {
+    try { await api.calendario.syncSeed(); } catch {}
+  }
+  await renderMonth(canDelete);
 }
 
 function bindCalendarNotes(canAnnotate) {

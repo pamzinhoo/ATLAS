@@ -1,6 +1,14 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+const labIcon = (tipo) => ({
+  informatica: 'PC',
+  notebooks: 'NB',
+  tablets: 'TB',
+  quadra: 'QD',
+  ciencias: 'CI',
+}[tipo] || 'ES');
+
 export async function renderLaboratorios() {
   let labs = [];
   let loadError = '';
@@ -36,7 +44,7 @@ export async function renderLaboratorios() {
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:20px">
       ${labs.map(l => `
         <div class="aviso-card" style="border-left-color:${l.tipo==='informatica'?'#3498db':l.tipo==='quadra'?'#f59e0b':'#27ae60'}">
-          <div style="font-size:28px;margin-bottom:6px">${l.tipo === 'informatica' ? '💻' : l.tipo === 'quadra' ? '🏀' : '🧪'}</div>
+          <div style="font-size:28px;margin-bottom:6px;font-weight:800;color:var(--primary)">${labIcon(l.tipo)}</div>
           <div class="aviso-title">${l.nome}</div>
           <div class="aviso-meta">${l.tipo} · Cap: ${l.capacidade || '-'} alunos</div>
           ${l.descricao ? `<div class="aviso-body">${l.descricao}</div>` : ''}
@@ -117,18 +125,31 @@ async function loadReservas(labId, data) {
     area.innerHTML = `
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Horário</th><th>Professor</th><th>Objetivo</th><th>Status</th></tr></thead>
+          <thead><tr><th>Horario</th><th>Solicitante</th><th>Perfil</th><th>Objetivo</th><th>Status</th><th>Acoes</th></tr></thead>
           <tbody>
             ${reservas.map(r => `
               <tr>
                 <td>${r.horario_inicio} – ${r.horario_fim}</td>
-                <td>Prof. ${r.professor_id}</td>
+                <td>${r.solicitante_nome || 'Usuario ' + r.professor_id}</td>
+                <td>${r.solicitante_perfil || '-'}</td>
                 <td>${r.objetivo || '-'}</td>
                 <td><span class="badge ${r.status === 'confirmada' ? 'badge-green' : 'badge-red'}">${r.status}</span></td>
+                <td>${r.status === 'confirmada' ? `<button class="btn btn-danger btn-sm btn-cancelar-reserva" data-id="${r.id}">Cancelar</button>` : '-'}</td>
               </tr>`).join('')}
           </tbody>
         </table>
       </div>`;
+    document.querySelectorAll('.btn-cancelar-reserva').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Cancelar esta reserva?')) return;
+        try {
+          await api.laboratorios.cancelar(btn.dataset.id);
+          await loadReservas(labId, data);
+        } catch (e) {
+          alert('Erro: ' + e.message);
+        }
+      });
+    });
   } catch {
     area.innerHTML = '<p style="color:var(--text-light)">Não foi possível carregar reservas.</p>';
   }

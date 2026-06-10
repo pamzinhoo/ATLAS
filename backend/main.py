@@ -7,7 +7,7 @@ from config import settings
 from database import engine, Base
 from middleware.security import SecurityHeadersMiddleware, RateLimitMiddleware
 from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai
-from routers import superadmin, coordenador
+from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude
 
 os.makedirs("uploads/comunicados", exist_ok=True)
@@ -30,7 +30,7 @@ def _add_col_if_missing(conn, insp, table: str, col: str, definition: str):
 def _run_migrations():
     import random
     from routers.auth import gerar_codigo_responsavel
-    from routers.superadmin import codigo_escolar_valido, gerar_codigo_escolar
+    from routers.admin_global import codigo_escolar_valido, gerar_codigo_escolar
     insp = inspect(engine)
     with engine.begin() as conn:
         _add_col_if_missing(conn, insp, "usuarios", "escola_id", "INTEGER REFERENCES escolas(id)")
@@ -154,14 +154,21 @@ from utils.security import require_perfil
 @app.post("/api/calendario/sync-seed", tags=["Calendário"])
 async def sync_seed_calendar(
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador", "aluno")),
+    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador", "aluno", "responsavel")),
 ):
     from services.seed_calendar import get_seed_events
     _SEED_MARKER = "[SEED-PR]"
+    escola_id = current_user.escola_id
+    if not escola_id and current_user.aluno and current_user.aluno.usuario:
+        escola_id = current_user.aluno.usuario.escola_id
+    if not escola_id and current_user.responsavel and current_user.responsavel.aluno and current_user.responsavel.aluno.usuario:
+        escola_id = current_user.responsavel.aluno.usuario.escola_id
     eventos, fonte = await get_seed_events()
     q_del = db.query(Evento).filter(Evento.descricao == _SEED_MARKER)
-    if current_user.escola_id is not None:
-        q_del = q_del.filter(Evento.escola_id == current_user.escola_id)
+    if escola_id is not None:
+        q_del = q_del.filter(Evento.escola_id == escola_id)
+    else:
+        q_del = q_del.filter(Evento.escola_id == None)
     q_del.delete(synchronize_session=False)
     for ev in eventos:
         db.add(Evento(
@@ -172,13 +179,13 @@ async def sync_seed_calendar(
             data_inicio=ev["data_inicio"],
             data_fim=ev.get("data_fim"),
             criado_por=current_user.id,
-            escola_id=current_user.escola_id,
+            escola_id=escola_id,
         ))
     db.commit()
     return {"importados": len(eventos), "fonte": fonte}
 app.include_router(laboratorios.router, prefix="/api/laboratorios")
 app.include_router(admin.router,        prefix="/api/admin")
-app.include_router(superadmin.router,   prefix="/api/superadmin")
+app.include_router(admin_global.router, prefix="/api/admin-global")
 app.include_router(coordenador.router,       prefix="/api/coordenador")
 app.include_router(atlas_ai.router,          prefix="/api/atlas-ai")
 app.include_router(tarefas.router,           prefix="/api/tarefas")

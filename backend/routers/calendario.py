@@ -13,6 +13,16 @@ _SEED_MARKER = "[SEED-PR]"
 router = APIRouter(tags=["Calendario"])
 
 
+def _current_school_id(current_user: Usuario) -> Optional[int]:
+    if current_user.escola_id:
+        return current_user.escola_id
+    if current_user.aluno and current_user.aluno.usuario:
+        return current_user.aluno.usuario.escola_id
+    if current_user.responsavel and current_user.responsavel.aluno and current_user.responsavel.aluno.usuario:
+        return current_user.responsavel.aluno.usuario.escola_id
+    return None
+
+
 @router.get("/", response_model=List[EventoOut])
 def list_eventos(
     mes: Optional[str] = None,
@@ -21,9 +31,12 @@ def list_eventos(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    escola_id = _current_school_id(current_user)
     q = db.query(Evento)
-    if current_user.escola_id:
-        q = q.filter(Evento.escola_id == current_user.escola_id)
+    if escola_id:
+        q = q.filter(Evento.escola_id == escola_id)
+    else:
+        q = q.filter(Evento.escola_id == None)
     if mes:
         q = q.filter(Evento.data_inicio.like(f"{mes}%"))
     if turma_id:
@@ -39,7 +52,7 @@ def create_evento(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
 ):
-    evento = Evento(**body.model_dump(), criado_por=current_user.id, escola_id=current_user.escola_id)
+    evento = Evento(**body.model_dump(), criado_por=current_user.id, escola_id=_current_school_id(current_user))
     db.add(evento)
     db.commit()
     db.refresh(evento)
@@ -49,15 +62,18 @@ def create_evento(
 @router.post("/sync-seed")
 async def sync_seed_calendar(
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador", "aluno")),
+    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador", "aluno", "responsavel")),
 ):
     from services.seed_calendar import get_seed_events
 
     eventos, fonte = await get_seed_events()
 
+    escola_id = _current_school_id(current_user)
     q = db.query(Evento).filter(Evento.descricao == _SEED_MARKER)
-    if current_user.escola_id:
-        q = q.filter(Evento.escola_id == current_user.escola_id)
+    if escola_id:
+        q = q.filter(Evento.escola_id == escola_id)
+    else:
+        q = q.filter(Evento.escola_id == None)
     q.delete(synchronize_session=False)
 
     for ev in eventos:
@@ -69,7 +85,7 @@ async def sync_seed_calendar(
             data_inicio=ev["data_inicio"],
             data_fim=ev.get("data_fim"),
             criado_por=current_user.id,
-            escola_id=current_user.escola_id,
+            escola_id=escola_id,
         ))
 
     db.commit()
@@ -83,9 +99,12 @@ def update_evento(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
 ):
+    escola_id = _current_school_id(current_user)
     q = db.query(Evento).filter(Evento.id == evento_id)
-    if current_user.escola_id:
-        q = q.filter(Evento.escola_id == current_user.escola_id)
+    if escola_id:
+        q = q.filter(Evento.escola_id == escola_id)
+    else:
+        q = q.filter(Evento.escola_id == None)
     ev = q.first()
     if not ev:
         raise HTTPException(404, "Evento nao encontrado")
@@ -102,9 +121,12 @@ def delete_evento(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
 ):
+    escola_id = _current_school_id(current_user)
     q = db.query(Evento).filter(Evento.id == evento_id)
-    if current_user.escola_id:
-        q = q.filter(Evento.escola_id == current_user.escola_id)
+    if escola_id:
+        q = q.filter(Evento.escola_id == escola_id)
+    else:
+        q = q.filter(Evento.escola_id == None)
     ev = q.first()
     if not ev:
         raise HTTPException(404, "Evento nao encontrado")

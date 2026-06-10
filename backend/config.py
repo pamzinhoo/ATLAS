@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_ATTEMPTS: int = 5
     RATE_LIMIT_WINDOW_SECONDS: int = 900
     FRONTEND_URL: str = "http://localhost:3000"
+    BACKEND_URL: str = "http://localhost:8000"
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/google/callback"

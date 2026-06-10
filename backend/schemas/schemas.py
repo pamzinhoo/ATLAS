@@ -325,6 +325,8 @@ class ReservaCreate(BaseModel):
 class ReservaOut(ReservaCreate):
     id: int
     professor_id: int
+    solicitante_nome: Optional[str] = None
+    solicitante_perfil: Optional[str] = None
     status: str
     created_at: Optional[datetime]
 

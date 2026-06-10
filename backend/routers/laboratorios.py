@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from database import get_db
@@ -18,6 +19,18 @@ DEFAULT_LABS = [
         "tipo": "ciencias",
         "capacidade": 24,
         "descricao": "Espaco para experimentos de fisica, quimica e biologia.",
+    },
+    {
+        "nome": "Laboratorio de Notebooks",
+        "tipo": "notebooks",
+        "capacidade": 30,
+        "descricao": "Carrinho de notebooks para aulas moveis e atividades digitais.",
+    },
+    {
+        "nome": "Laboratorio de Tablets",
+        "tipo": "tablets",
+        "capacidade": 30,
+        "descricao": "Tablets para atividades interativas, leitura e pesquisas orientadas.",
     },
     {
         "nome": "Quadra Poliesportiva",
@@ -52,18 +65,21 @@ router = APIRouter(tags=["Laboratórios"])
 
 
 @router.get("/", response_model=List[LaboratorioOut])
-def list_labs(db: Session = Depends(get_db), _=Depends(get_current_user)):
+def list_labs(db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
     ensure_default_labs(db)
-    return db.query(Laboratorio).filter(Laboratorio.ativo == True).all()
+    q = db.query(Laboratorio).filter(Laboratorio.ativo == True)
+    if current_user.escola_id:
+        q = q.filter(or_(Laboratorio.escola_id.is_(None), Laboratorio.escola_id == current_user.escola_id))
+    return q.all()
 
 
 @router.post("/", response_model=LaboratorioOut)
 def create_lab(
     body: LaboratorioCreate,
     db: Session = Depends(get_db),
-    _=Depends(require_perfil("admin", "diretor", "coordenador")),
+    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador")),
 ):
-    lab = Laboratorio(**body.model_dump())
+    lab = Laboratorio(**body.model_dump(), escola_id=current_user.escola_id)
     db.add(lab)
     db.commit()
     db.refresh(lab)
@@ -75,14 +91,17 @@ def list_reservas(
     laboratorio_id: Optional[int] = None,
     data: Optional[str] = None,
     db: Session = Depends(get_db),
-    _=Depends(get_current_user),
+    current_user: Usuario = Depends(get_current_user),
 ):
-    q = db.query(Reserva)
+    q = db.query(Reserva).join(Reserva.professor).join(Professor.usuario)
+    if current_user.escola_id:
+        q = q.filter(Usuario.escola_id == current_user.escola_id)
     if laboratorio_id:
         q = q.filter(Reserva.laboratorio_id == laboratorio_id)
     if data:
         q = q.filter(Reserva.data == data)
-    return q.order_by(Reserva.data, Reserva.horario_inicio).all()
+    reservas = q.order_by(Reserva.data, Reserva.horario_inicio).all()
+    return [reserva_to_out(r) for r in reservas]
 
 
 @router.post("/reservas", response_model=ReservaOut)
@@ -92,14 +111,22 @@ def create_reserva(
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
 ):
     prof = ensure_reservation_profile(db, current_user)
+    lab = db.query(Laboratorio).filter(Laboratorio.id == body.laboratorio_id, Laboratorio.ativo == True).first()
+    if not lab:
+        raise HTTPException(404, "Espaco reservavel nao encontrado")
+    if lab.escola_id and current_user.escola_id and lab.escola_id != current_user.escola_id:
+        raise HTTPException(403, "Acesso negado para espaco de outra escola")
 
-    conflict = db.query(Reserva).filter(
+    conflict_q = db.query(Reserva).join(Reserva.professor).join(Professor.usuario).filter(
         Reserva.laboratorio_id == body.laboratorio_id,
         Reserva.data == body.data,
         Reserva.status == "confirmada",
         Reserva.horario_inicio < body.horario_fim,
         Reserva.horario_fim > body.horario_inicio,
-    ).first()
+    )
+    if current_user.escola_id:
+        conflict_q = conflict_q.filter(Usuario.escola_id == current_user.escola_id)
+    conflict = conflict_q.first()
     if conflict:
         raise HTTPException(400, "Conflito de horário. Laboratório já reservado neste período.")
 
@@ -107,7 +134,7 @@ def create_reserva(
     db.add(reserva)
     db.commit()
     db.refresh(reserva)
-    return reserva
+    return reserva_to_out(reserva)
 
 
 @router.delete("/reservas/{reserva_id}")
@@ -119,6 +146,29 @@ def cancel_reserva(
     reserva = db.query(Reserva).filter(Reserva.id == reserva_id).first()
     if not reserva:
         raise HTTPException(404, "Reserva não encontrada")
+    usuario = reserva.professor.usuario if reserva.professor and reserva.professor.usuario else None
+    if current_user.escola_id and (not usuario or usuario.escola_id != current_user.escola_id):
+        raise HTTPException(403, "Acesso negado para reserva de outra escola")
+    if current_user.perfil.value == "professor" and current_user.professor and reserva.professor_id != current_user.professor.id:
+        raise HTTPException(403, "Acesso negado para cancelar reserva de outro usuario")
     reserva.status = "cancelada"
     db.commit()
     return {"message": "Reserva cancelada"}
+
+
+def reserva_to_out(reserva: Reserva):
+    usuario = reserva.professor.usuario if reserva.professor and reserva.professor.usuario else None
+    return {
+        "id": reserva.id,
+        "laboratorio_id": reserva.laboratorio_id,
+        "data": reserva.data,
+        "horario_inicio": reserva.horario_inicio,
+        "horario_fim": reserva.horario_fim,
+        "turma_id": reserva.turma_id,
+        "objetivo": reserva.objetivo,
+        "professor_id": reserva.professor_id,
+        "solicitante_nome": usuario.nome if usuario else None,
+        "solicitante_perfil": usuario.perfil.value if usuario and hasattr(usuario.perfil, "value") else (usuario.perfil if usuario else None),
+        "status": reserva.status,
+        "created_at": reserva.created_at,
+    }

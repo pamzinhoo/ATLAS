@@ -1,8 +1,9 @@
-const CACHE = 'atlas-v18';
+const CACHE = 'atlas-v20';
 const ASSETS = [
   '/',
   '/index.html',
   '/politica-privacidade.html',
+  '/termos-uso.html',
   '/assets/css/main.css',
   '/assets/js/app.js',
   '/assets/js/api.js',

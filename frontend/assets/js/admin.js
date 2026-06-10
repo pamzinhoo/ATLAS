@@ -2,7 +2,7 @@ import { api } from './api.js';
 
 export async function renderAdminEntrada() {
   let escolas = [];
-  try { escolas = await api.superadmin.escolas(); } catch {}
+  try { escolas = await api.adminPlatform.escolas(); } catch {}
 
   setTimeout(() => {
     document.getElementById('btn-admin-escola')?.addEventListener('click', async () => {
@@ -41,6 +41,42 @@ export async function renderAdmin(section = 'sa-dashboard') {
     case 'sa-usuarios': return renderSaUsuarios();
     case 'sa-auditoria': return renderSaAuditoria();
     case 'sa-sistema': return renderSaSistema();
+    case 'sa-financeiro': return renderSaModule('Financeiro', [
+      'Receita mensal e anual', 'Receita por plano e por escola', 'Historico de pagamentos', 'Escolas inadimplentes',
+    ]);
+    case 'sa-planos': return renderSaModule('Gestao de Planos', [
+      'Starter, Pro e Premium', 'Valor, limites e recursos', 'Criacao de novos planos',
+    ]);
+    case 'sa-suporte': return renderSaModule('Suporte', [
+      'Tickets por escola', 'Categoria, prioridade, status e responsavel', 'Responder, encaminhar, fechar e reabrir',
+    ]);
+    case 'sa-comunicacao': return renderSaModule('Comunicacao Global', [
+      'Comunicados', 'Notificacoes internas', 'E-mails e push notifications', 'Envio para uma, varias ou todas as escolas',
+    ]);
+    case 'sa-analytics': return renderSaModule('Analytics Educacional', [
+      'Medias por escola', 'Frequencia, aprovacao e evasao', 'Uso de biblioteca, laboratorios, cantina e modulos',
+    ]);
+    case 'sa-modulos': return renderSaModule('Gestao de Modulos', [
+      'Atlas AI, Biblioteca, Cantina, Patrimonio e Saude', 'Reservas, Laboratorios, Documentos e Ranking', 'Configuracao individual por escola',
+    ]);
+    case 'sa-flags': return renderSaModule('Feature Flags', [
+      'Recursos beta', 'Novos modulos', 'Funcionalidades premium', 'Ativacao gradual por escola',
+    ]);
+    case 'sa-ai': return renderSaModule('Atlas AI', [
+      'Total de perguntas', 'Consumo por escola e global', 'Limites de uso', 'Bloquear ou liberar acesso',
+    ]);
+    case 'sa-backups': return renderSaModule('Backups', [
+      'Backup manual', 'Backup automatico', 'Download, restauracao e historico',
+    ]);
+    case 'sa-atualizacoes': return renderSaModule('Central de Atualizacoes', [
+      'Historico de versoes', 'Novidades e correcoes', 'Atualizacoes programadas', 'Changelogs globais',
+    ]);
+    case 'sa-configuracoes': return renderSaModule('Configuracoes da Plataforma', [
+      'Nome do sistema e logo principal', 'Tema padrao', 'E-mail, integracoes, APIs e seguranca',
+    ]);
+    case 'sa-modo-suporte': return renderSaModule('Modo Suporte', [
+      'Entrar como diretor, coordenador, professor ou aluno', 'Uso restrito ao admin da plataforma', 'Todas as acoes devem ser auditadas',
+    ]);
     default: return renderSaDashboard();
   }
 }
@@ -92,6 +128,20 @@ function card(icon, val, label) {
       <div class="dc-icon">${icon}</div>
       <div class="dc-value">${esc(val ?? '-')}</div>
       <div class="dc-label">${esc(label)}</div>
+    </div>`;
+}
+
+function renderSaModule(title, items) {
+  return `
+    <div class="page-header"><h2>${esc(title)}</h2></div>
+    <div class="card" style="max-width:900px">
+      <div class="section-title" style="margin-bottom:14px">Modulo Admin</div>
+      <div style="display:grid;gap:10px">
+        ${items.map(item => `<div style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">${esc(item)}</div>`).join('')}
+      </div>
+      <p style="margin-top:14px;color:var(--text-light);line-height:1.6">
+        Area reservada ao admin da plataforma. Acoes criticas devem permanecer protegidas no backend e registradas em auditoria antes da integracao operacional.
+      </p>
     </div>`;
 }
 
@@ -187,12 +237,12 @@ function bindPacoteFields(root = document) {
 
 async function renderSaDashboard() {
   let m = {};
-  try { m = await api.superadmin.dashboard(); } catch {}
+  try { m = await api.adminPlatform.dashboard(); } catch {}
   const escolas = m.escolas || [];
 
   setTimeout(async () => {
     let logs = [];
-    try { logs = await api.superadmin.auditoria({ limit: 8 }); } catch {}
+    try { logs = await api.adminPlatform.auditoria({ limit: 8 }); } catch {}
     const tbody = document.getElementById('sa-recent-tbody');
     if (!tbody) return;
     const badge = { login: 'badge-green', logout: 'badge-yellow', login_google: 'badge-green' };
@@ -208,7 +258,7 @@ async function renderSaDashboard() {
   }, 100);
 
   return `
-    <div class="page-header"><h2>ATLAS - Painel DEV</h2></div>
+    <div class="page-header"><h2>ATLAS - Painel Admin</h2></div>
     <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin-bottom:20px">
       ${card('ESC', m.total_escolas, 'Total Escolas')}
       ${card('ON', m.escolas_ativas, 'Escolas Ativas')}
@@ -248,7 +298,7 @@ async function renderSaDashboard() {
 
 async function renderSaEscolas() {
   let escolas = [];
-  try { escolas = await api.superadmin.escolas(); } catch {}
+  try { escolas = await api.adminPlatform.escolas(); } catch {}
 
   setTimeout(() => {
     bindMasks();
@@ -265,7 +315,7 @@ async function renderSaEscolas() {
       const body = readEscolaPayload('sa-e');
       if (!body.nome) { alert('Nome da escola e obrigatorio.'); return; }
       try {
-        await api.superadmin.criarEscola(body);
+        await api.adminPlatform.criarEscola(body);
         reRender(await renderSaEscolas());
       } catch (e) { alert(e.message); }
     });
@@ -276,7 +326,7 @@ async function renderSaEscolas() {
     }));
     document.querySelectorAll('.btn-sa-tog-esc').forEach(btn => btn.addEventListener('click', async () => {
       if (!confirm(`Alterar status de "${btn.dataset.nome}"?`)) return;
-      try { await api.superadmin.toggleEscola(btn.dataset.id); reRender(await renderSaEscolas()); }
+      try { await api.adminPlatform.toggleEscola(btn.dataset.id); reRender(await renderSaEscolas()); }
       catch (e) { alert(e.message); }
     }));
   }, 100);
@@ -323,7 +373,7 @@ async function renderSaEscolas() {
 
 async function renderSaEscolaDetalhe(id) {
   let e = {};
-  try { e = await api.superadmin.escola(id); } catch {}
+  try { e = await api.adminPlatform.escola(id); } catch {}
   const m = e.metricas || {};
   const users = e.usuarios || [];
   return `
@@ -380,12 +430,12 @@ function bindEscolaDetalhe() {
     bindPacoteFields();
     document.getElementById('btn-voltar-escolas')?.addEventListener('click', async () => reRender(await renderSaEscolas()));
     document.getElementById('btn-det-salvar')?.addEventListener('click', async function () {
-      try { await api.superadmin.atualizarEscola(this.dataset.id, readEscolaPayload('det', false)); alert('Escola atualizada.'); }
+      try { await api.adminPlatform.atualizarEscola(this.dataset.id, readEscolaPayload('det', false)); alert('Escola atualizada.'); }
       catch (e) { alert(e.message); }
     });
     document.getElementById('btn-det-toggle')?.addEventListener('click', async function () {
       if (!confirm('Deseja alterar o status desta escola?')) return;
-      try { await api.superadmin.toggleEscola(this.dataset.id); reRender(await renderSaEscolaDetalhe(this.dataset.id)); bindEscolaDetalhe(); }
+      try { await api.adminPlatform.toggleEscola(this.dataset.id); reRender(await renderSaEscolaDetalhe(this.dataset.id)); bindEscolaDetalhe(); }
       catch (e) { alert(e.message); }
     });
     document.getElementById('btn-det-criar-user')?.addEventListener('click', async function () {
@@ -398,7 +448,7 @@ function bindEscolaDetalhe() {
         escola_id,
       };
       if (!body.nome || !body.email || !body.senha) { alert('Preencha nome, e-mail e senha.'); return; }
-      try { await api.superadmin.criarUsuario(body); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
+      try { await api.adminPlatform.criarUsuario(body); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
       catch (e) { alert(e.message); }
     });
     bindUserButtons(document);
@@ -407,7 +457,7 @@ function bindEscolaDetalhe() {
 
 async function renderSaUsuarios() {
   let escolas = [], usuarios = [];
-  try { [escolas, usuarios] = await Promise.all([api.superadmin.escolas(), api.superadmin.usuarios()]); } catch {}
+  try { [escolas, usuarios] = await Promise.all([api.adminPlatform.escolas(), api.adminPlatform.usuarios()]); } catch {}
   const escolaOpts = escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
 
   setTimeout(() => {
@@ -419,7 +469,7 @@ async function renderSaUsuarios() {
       if (q) p.q = q;
       if (escola) p.escola_id = escola;
       if (perfil) p.perfil = perfil;
-      try { renderUsersTable(await api.superadmin.usuarios(p), escolas); } catch {}
+      try { renderUsersTable(await api.adminPlatform.usuarios(p), escolas); } catch {}
     };
     ['sa-u-busca', 'sa-u-escola', 'sa-u-perfil-fil'].forEach(id => document.getElementById(id)?.addEventListener('input', doFilter));
     document.getElementById('sa-u-escola')?.addEventListener('change', doFilter);
@@ -435,7 +485,7 @@ async function renderSaUsuarios() {
         escola_id: parseInt(document.getElementById('sa-u-escola-new')?.value, 10) || null,
       };
       if (!body.nome || !body.email || !body.senha) { alert('Preencha nome, e-mail e senha.'); return; }
-      try { await api.superadmin.criarUsuario(body); document.getElementById('modal-sa-user')?.classList.remove('open'); renderUsersTable(await api.superadmin.usuarios(), escolas); }
+      try { await api.adminPlatform.criarUsuario(body); document.getElementById('modal-sa-user')?.classList.remove('open'); renderUsersTable(await api.adminPlatform.usuarios(), escolas); }
       catch (e) { alert(e.message); }
     });
     renderUsersTable(usuarios, escolas);
@@ -508,13 +558,13 @@ function bindUserButtons(root) {
       const nova = prompt(`Nova senha para "${btn.dataset.nome}" (min. 6 caracteres):`);
       if (nova === null) return;
       if (nova.length < 6) { alert('Senha muito curta.'); return; }
-      try { await api.superadmin.resetSenha(btn.dataset.id, nova); alert('Senha redefinida.'); }
+      try { await api.adminPlatform.resetSenha(btn.dataset.id, nova); alert('Senha redefinida.'); }
       catch (e) { alert(e.message); }
     });
   });
   root.querySelectorAll('.btn-uu-tg,.btn-tu').forEach(btn => {
     btn.addEventListener('click', async () => {
-      try { await api.superadmin.toggleUsuario(btn.dataset.id); reRender(await renderSaUsuarios()); }
+      try { await api.adminPlatform.toggleUsuario(btn.dataset.id); reRender(await renderSaUsuarios()); }
       catch (e) { alert(e.message); }
     });
   });
@@ -522,7 +572,7 @@ function bindUserButtons(root) {
     btn.addEventListener('click', async () => {
       if (!confirm(`Tirar "${btn.dataset.nome}" desta escola?`)) return;
       try {
-        await api.superadmin.atribuirEscola(btn.dataset.id, null);
+        await api.adminPlatform.atribuirEscola(btn.dataset.id, null);
         reRender(await renderSaEscolaDetalhe(btn.dataset.escola));
         bindEscolaDetalhe();
       } catch (e) { alert(e.message); }
@@ -532,7 +582,7 @@ function bindUserButtons(root) {
 
 async function renderSaAuditoria() {
   let escolas = [], logs = [];
-  try { [escolas, logs] = await Promise.all([api.superadmin.escolas(), api.superadmin.auditoria({ limit: 100 })]); } catch {}
+  try { [escolas, logs] = await Promise.all([api.adminPlatform.escolas(), api.adminPlatform.auditoria({ limit: 100 })]); } catch {}
   setTimeout(() => {
     const doFilter = async () => {
       const p = { limit: document.getElementById('sa-aud-limit')?.value || 100 };
@@ -540,7 +590,7 @@ async function renderSaAuditoria() {
       const acao = document.getElementById('sa-aud-acao')?.value || '';
       if (escola) p.escola_id = escola;
       if (acao) p.acao = acao;
-      try { renderAuditTable(await api.superadmin.auditoria(p)); } catch {}
+      try { renderAuditTable(await api.adminPlatform.auditoria(p)); } catch {}
     };
     ['sa-aud-escola', 'sa-aud-acao', 'sa-aud-limit'].forEach(id => document.getElementById(id)?.addEventListener('change', doFilter));
     document.getElementById('btn-aud-refresh')?.addEventListener('click', doFilter);
@@ -578,13 +628,13 @@ function renderAuditTable(logs) {
 
 async function renderSaSistema() {
   let s = {};
-  try { s = await api.superadmin.sistema(); } catch {}
+  try { s = await api.adminPlatform.sistema(); } catch {}
   const tab = s.tabelas || {};
   const resumo = s.resumo || {};
   setTimeout(() => {
     document.getElementById('btn-reset-test-data')?.addEventListener('click', async () => {
       if (!confirm('Isto apaga o banco inteiro e deixa apenas os logins de teste. Continuar?')) return;
-      try { await api.superadmin.resetTestData(); alert('Banco limpo. Faca login novamente se necessario.'); }
+      try { await api.adminPlatform.resetTestData(); alert('Banco limpo. Faca login novamente se necessario.'); }
       catch (e) { alert(e.message); }
     });
   }, 100);

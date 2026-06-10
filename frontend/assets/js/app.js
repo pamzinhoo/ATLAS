@@ -50,7 +50,7 @@ window.addEventListener('appinstalled', () => {
 const NAV_CONFIG = {
   aluno: [
     { icon: ic('bell'),          label: 'Avisos',     route: 'avisos' },
-    { icon: ic('check-square'),  label: 'Frequência', route: 'frequencia' },
+    { icon: ic('check-square'),  label: 'FrequÃªncia', route: 'frequencia' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
       sub: [
@@ -70,32 +70,32 @@ const NAV_CONFIG = {
     { icon: ic('trophy'),        label: 'Ranking',    route: 'ranking' },
     { icon: ic('robot'),         label: 'ATLAS AI',   route: 'atlas-ai' },
     { icon: ic('heartbeat'),     label: 'Saude',      route: 'saude' },
-    { icon: ic('calendar'),      label: 'Calendário', route: 'calendario' },
+    { icon: ic('calendar'),      label: 'CalendÃ¡rio', route: 'calendario' },
     { icon: ic('squares-four'),  label: 'Plataformas',route: 'plataformas' },
-    { icon: ic('newspaper'),     label: 'Notícias',   route: 'noticias' },
+    { icon: ic('newspaper'),     label: 'NotÃ­cias',   route: 'noticias' },
   ],
   professor: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
-    { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
+    { icon: ic('check-square'),  label: 'FrequÃªncia',   route: 'frequencia' },
     { icon: ic('clipboard-text'), label: 'Justificativas', route: 'justificativas' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
       sub: [
-        { label: 'Lançar Notas',  route: 'notas' },
+        { label: 'LanÃ§ar Notas',  route: 'notas' },
         { label: 'Tarefas',       route: 'tarefas' },
         { label: 'Mural',         route: 'mural' },
-        { label: 'Diário',        route: 'diario' },
+        { label: 'DiÃ¡rio',        route: 'diario' },
       ]
     },
-    { icon: ic('calendar-check'), label: 'Reuniões',    route: 'reunioes' },
+    { icon: ic('calendar-check'), label: 'ReuniÃµes',    route: 'reunioes' },
     { icon: ic('heartbeat'),      label: 'Saude',        route: 'saude' },
-    { icon: ic('flask'),          label: 'Laboratórios',route: 'laboratorios' },
-    { icon: ic('calendar'),       label: 'Calendário',  route: 'calendario' },
+    { icon: ic('flask'),          label: 'LaboratÃ³rios',route: 'laboratorios' },
+    { icon: ic('calendar'),       label: 'CalendÃ¡rio',  route: 'calendario' },
     { icon: ic('megaphone'),      label: 'Comunicados', route: 'comunicados' },
   ],
   coordenador: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
-    { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
+    { icon: ic('check-square'),  label: 'FrequÃªncia',   route: 'frequencia' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
       sub: [
@@ -105,7 +105,7 @@ const NAV_CONFIG = {
       ]
     },
     {
-      icon: ic('briefcase'), label: 'Administração', route: 'administracao',
+      icon: ic('briefcase'), label: 'AdministraÃ§Ã£o', route: 'administracao',
       sub: [
         { label: 'Adicionar profissionais', route: 'diretor-profissionais' },
         { label: 'Log de Justificativas', route: 'justificativas' },
@@ -113,20 +113,20 @@ const NAV_CONFIG = {
         { label: 'Designar aluno', route: 'designar-aluno' },
         { label: 'Designar Professor', route: 'coord-professores' },
         { label: 'Cronograma de aula', route: 'cronograma' },
-        { label: 'Diário de Classe',   route: 'diario' },
+        { label: 'DiÃ¡rio de Classe',   route: 'diario' },
         { label: 'Documentos',         route: 'documentos' },
       ]
     },
     {
       icon: ic('chart-bar'), label: 'Analytics', route: 'risco',
       sub: [
-        { label: 'Risco de Reprovação', route: 'risco' },
+        { label: 'Risco de ReprovaÃ§Ã£o', route: 'risco' },
       ]
     },
     { icon: ic('megaphone'),     label: 'Comunicados',  route: 'comunicados' },
     { icon: ic('heartbeat'),     label: 'Saude',        route: 'saude' },
-    { icon: ic('calendar'),      label: 'Calendário',   route: 'calendario' },
-    { icon: ic('flask'),         label: 'Laboratórios', route: 'laboratorios' },
+    { icon: ic('calendar'),      label: 'CalendÃ¡rio',   route: 'calendario' },
+    { icon: ic('flask'),         label: 'LaboratÃ³rios', route: 'laboratorios' },
   ],
   diretor: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
@@ -140,32 +140,31 @@ const NAV_CONFIG = {
       ]
     },
     {
-      icon: ic('briefcase'), label: 'Administração', route: 'administracao',
+      icon: ic('briefcase'), label: 'AdministraÃ§Ã£o', route: 'administracao',
       sub: [
         { label: 'Log de Justificativas', route: 'justificativas' },
         { label: 'Responsaveis vinculados', route: 'responsaveis-vinculados' },
         { label: 'Designar aluno', route: 'designar-aluno' },
         { label: 'Designar Professor', route: 'coord-professores' },
         { label: 'Cronograma de aula', route: 'cronograma' },
-        { label: 'Diário de Classe',   route: 'diario' },
+        { label: 'DiÃ¡rio de Classe',   route: 'diario' },
         { label: 'Documentos',         route: 'documentos' },
       ]
     },
     {
       icon: ic('chart-bar'), label: 'Analytics', route: 'risco',
       sub: [
-        { label: 'Risco de Reprovação', route: 'risco' },
+        { label: 'Risco de ReprovaÃ§Ã£o', route: 'risco' },
       ]
     },
     { icon: ic('megaphone'),     label: 'Comunicados',  route: 'comunicados' },
     { icon: ic('heartbeat'),     label: 'Saude',        route: 'saude' },
     { icon: ic('calendar'),      label: 'Calendario',   route: 'calendario' },
     { icon: ic('flask'),         label: 'Reservas',     route: 'laboratorios' },
-    { icon: ic('key'),           label: 'Código Escola', route: 'escola-config' },
   ],
   responsavel: [
     { icon: ic('bell'),          label: 'Avisos',         route: 'avisos' },
-    { icon: ic('check-square'),  label: 'Frequência',     route: 'frequencia' },
+    { icon: ic('check-square'),  label: 'FrequÃªncia',     route: 'frequencia' },
     {
       icon: ic('student'), label: 'Acompanhamento', route: 'turmas',
       sub: [
@@ -174,7 +173,7 @@ const NAV_CONFIG = {
         { label: 'Tarefas',        route: 'tarefas' },
       ]
     },
-    { icon: ic('calendar-check'), label: 'Reuniões',      route: 'reunioes' },
+    { icon: ic('calendar-check'), label: 'ReuniÃµes',      route: 'reunioes' },
     { icon: ic('file-text'),      label: 'Documentos',    route: 'documentos' },
     { icon: ic('heartbeat'),      label: 'Saude',         route: 'saude' },
     { icon: ic('megaphone'),      label: 'Comunicados',   route: 'comunicados' },
@@ -187,13 +186,23 @@ const NAV_CONFIG = {
     },
   ],
   admin: [
-    { icon: ic('house'),          label: 'Admin Geral', route: 'sa-dashboard' },
-    { icon: ic('buildings'),      label: 'Escolas',    route: 'sa-escolas'   },
-    { icon: ic('users-three'),    label: 'Usuarios',   route: 'sa-usuarios'  },
-    { icon: ic('heartbeat'),      label: 'Saude',      route: 'saude'        },
-    { icon: ic('clipboard-text'), label: 'Log de Justificativas', route: 'justificativas' },
-    { icon: ic('list-bullets'),   label: 'Auditoria',  route: 'sa-auditoria' },
-    { icon: ic('cpu'),            label: 'Sistema',    route: 'sa-sistema'   },
+    { icon: ic('house'),          label: 'Dashboard Global', route: 'sa-dashboard' },
+    { icon: ic('buildings'),      label: 'Gestao de Escolas', route: 'sa-escolas' },
+    { icon: ic('users-three'),    label: 'Gestao de Usuarios', route: 'sa-usuarios' },
+    { icon: ic('currency-dollar'), label: 'Financeiro', route: 'sa-financeiro' },
+    { icon: ic('stack'),          label: 'Gestao de Planos', route: 'sa-planos' },
+    { icon: ic('lifebuoy'),       label: 'Suporte', route: 'sa-suporte' },
+    { icon: ic('megaphone'),      label: 'Comunicacao Global', route: 'sa-comunicacao' },
+    { icon: ic('chart-bar'),      label: 'Analytics Educacional', route: 'sa-analytics' },
+    { icon: ic('puzzle-piece'),   label: 'Gestao de Modulos', route: 'sa-modulos' },
+    { icon: ic('flag'),           label: 'Feature Flags', route: 'sa-flags' },
+    { icon: ic('robot'),          label: 'Atlas AI', route: 'sa-ai' },
+    { icon: ic('list-bullets'),   label: 'Seguranca e Auditoria', route: 'sa-auditoria' },
+    { icon: ic('cpu'),            label: 'Monitoramento Tecnico', route: 'sa-sistema' },
+    { icon: ic('database'),       label: 'Backups', route: 'sa-backups' },
+    { icon: ic('rocket-launch'),  label: 'Central de Atualizacoes', route: 'sa-atualizacoes' },
+    { icon: ic('gear'),           label: 'Configuracoes', route: 'sa-configuracoes' },
+    { icon: ic('headset'),        label: 'Modo Suporte', route: 'sa-modo-suporte' },
   ],
 };
 
@@ -228,13 +237,15 @@ function registerRoutes() {
   router.register('funcoes', renderFuncoes);
   router.register('plataformas', renderPlataformas);
   router.register('saude', renderSaude);
-  // Superadmin — painel multi-escola (perfil admin / desenvolvedor)
+  // Admin da plataforma - painel multi-escola
   router.register('admin-entrada', renderAdminEntrada);
   router.register('sa-dashboard', () => renderAdmin('sa-dashboard'));
   router.register('sa-escolas',   () => renderAdmin('sa-escolas'));
   router.register('sa-usuarios',  () => renderAdmin('sa-usuarios'));
   router.register('sa-auditoria', () => renderAdmin('sa-auditoria'));
   router.register('sa-sistema',   () => renderAdmin('sa-sistema'));
+  ['financeiro', 'planos', 'suporte', 'comunicacao', 'analytics', 'modulos', 'flags', 'ai', 'backups', 'atualizacoes', 'configuracoes', 'modo-suporte']
+    .forEach(name => router.register(`sa-${name}`, () => renderAdmin(`sa-${name}`)));
   router.register('turmas', renderDashboard);
   router.register('turmas-lista', renderDashboard);
   router.register('coord-professores', renderCoordenador);
@@ -470,13 +481,13 @@ async function init() {
 
   // Check existing session
   if (!shouldShowAppFromGoogle && auth.loadStored() && auth.isLoggedIn()) {
-    // Valida se o token ainda é aceito pelo servidor antes de entrar
+    // Valida se o token ainda Ã© aceito pelo servidor antes de entrar
     try {
       const me = await api.auth.me();
       auth.updateFromMe(me);
       await showApp(me);
     } catch {
-      // Token expirado ou inválido — limpa e fica na tela de login
+      // Token expirado ou invÃ¡lido — limpa e fica na tela de login
       await auth.logout();
     }
   }
@@ -491,7 +502,7 @@ async function init() {
     hideApp(e.detail === 'expired');
   });
 
-  // ── Sidebar retrátil ────────────────────────────────────────────────────────
+  // ── Sidebar retrÃ¡til ────────────────────────────────────────────────────────
   const sidebar = document.getElementById('sidebar');
   const hamburger = document.getElementById('sidebar-toggle');
 
@@ -577,7 +588,7 @@ async function init() {
   }
 }
 
-// Expor navegação globalmente para uso nos templates
+// Expor navegaÃ§Ã£o globalmente para uso nos templates
 window.atlasNav = (route) => router.navigate(route);
 window.atlasCanAccessRoute = () => !auth.isAccessBlocked();
 window.atlasHandleBlockedRoute = () => renderAccessGate();
@@ -895,7 +906,7 @@ function fillConfigExtraSections(me) {
   const studentName = document.getElementById('config-student-school-name');
   const schoolCode = document.getElementById('config-school-code');
 
-  if (schoolSection) schoolSection.style.display = perfil === 'diretor' && me?.escola_codigo ? '' : 'none';
+  if (schoolSection) schoolSection.style.display = 'none';
   if (studentSection) studentSection.style.display = perfil === 'aluno' ? '' : 'none';
   if (schoolCode) schoolCode.textContent = me?.escola_codigo || '-';
   if (studentName) studentName.textContent = me?.escola_nome || '-';
@@ -996,7 +1007,7 @@ function hideApp(showExpired = false) {
   if (senhaIn) senhaIn.value = '';
   if (errorDiv) {
     if (showExpired) {
-      errorDiv.textContent = 'Sessão expirada. Faça login novamente.';
+      errorDiv.textContent = 'SessÃ£o expirada. FaÃ§a login novamente.';
       errorDiv.classList.add('visible');
     } else {
       errorDiv.classList.remove('visible');
@@ -1117,7 +1128,7 @@ function urlBase64ToUint8Array(base64String) {
   return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
 }
 
-// Expõe para chamada após login
+// ExpÃµe para chamada apÃ³s login
 window.initPushNotifications = initPushNotifications;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1157,27 +1168,28 @@ function initCookieConsent() {
     <div>
       <strong>Cookies do ATLAS</strong>
       <span>Usamos apenas cookies e armazenamento local necessarios para login, seguranca e preferencias.</span>
+      <span><a href="politica-privacidade.html">Politica de Privacidade</a> | <a href="termos-uso.html">Termos de Uso</a></span>
     </div>
     <button id="btn-cookie-ok" type="button">Aceitar</button>`;
   document.body.appendChild(banner);
-  document.getElementById('btn-cookie-ok')?.addEventListener('click', () => {
+  banner.querySelector('#btn-cookie-ok')?.addEventListener('click', () => {
     localStorage.setItem('atlas_cookie_ok', '1');
     banner.remove();
   });
 }
 
-// ── Configurações da Escola (código para diretor) ─────────────────────────────
+// ── ConfiguraÃ§Ãµes da Escola (cÃ³digo para diretor) ─────────────────────────────
 
 async function renderEscolaConfig() {
   const content = document.getElementById('content');
   if (!content) return;
   content.innerHTML = `
-    <div class="page-header"><h1>Configurações da Escola</h1></div>
+    <div class="page-header"><h1>ConfiguraÃ§Ãµes da Escola</h1></div>
     <div class="card" style="max-width:480px;margin-top:24px">
-      <h3 style="margin-bottom:16px">Código de Acesso da Escola</h3>
+      <h3 style="margin-bottom:16px">CÃ³digo de Acesso da Escola</h3>
       <p style="font-size:14px;color:var(--text-light);margin-bottom:20px;line-height:1.6">
-        Compartilhe este código com os alunos para que eles possam vincular suas contas à escola.
-        Apenas diretores podem ver este código.
+        Compartilhe este cÃ³digo com os alunos para que eles possam vincular suas contas Ã  escola.
+        Apenas diretores podem ver este cÃ³digo.
       </p>
       <div id="escola-codigo-display"
         style="font-size:28px;font-weight:900;letter-spacing:4px;text-align:center;
@@ -1187,7 +1199,7 @@ async function renderEscolaConfig() {
         Carregando...
       </div>
       <button id="btn-copiar-codigo-escola" class="btn btn-primary" style="width:100%">
-        Copiar código
+        Copiar cÃ³digo
       </button>
     </div>`;
 
@@ -1205,11 +1217,11 @@ async function renderEscolaConfig() {
     navigator.clipboard?.writeText(codigoEscola).catch(() => {});
     const btn = document.getElementById('btn-copiar-codigo-escola');
     btn.textContent = 'Copiado!';
-    setTimeout(() => { btn.textContent = 'Copiar código'; }, 2000);
+    setTimeout(() => { btn.textContent = 'Copiar cÃ³digo'; }, 2000);
   });
 }
 
-// ── Gate de acesso obrigatório (vinculação bloqueante) ────────────────────────
+// ── Gate de acesso obrigatÃ³rio (vinculaÃ§Ã£o bloqueante) ────────────────────────
 
 function _removeGate() {
   document.getElementById('atlas-access-gate')?.remove();
@@ -1243,11 +1255,11 @@ function _gateHtmlAlunoEsperandoResponsavel(token) {
     <div style="max-width:460px;width:100%;text-align:center">
       <div style="font-size:36px;margin-bottom:8px">🔒</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px">
-        Vinculação com Responsável Pendente
+        VinculaÃ§Ã£o com ResponsÃ¡vel Pendente
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:24px;line-height:1.6">
-        Sua conta precisa ser vinculada a um responsável antes de acessar o ATLAS.
-        Compartilhe o código abaixo com seu responsável — ele deve usar esse código ao criar a conta dele.
+        Sua conta precisa ser vinculada a um responsÃ¡vel antes de acessar o ATLAS.
+        Compartilhe o cÃ³digo abaixo com seu responsÃ¡vel — ele deve usar esse cÃ³digo ao criar a conta dele.
       </p>
       <div style="font-size:26px;font-weight:900;letter-spacing:3px;text-align:center;
            background:var(--sidebar-bg,#1e293b);color:#fff;border-radius:12px;
@@ -1255,11 +1267,11 @@ function _gateHtmlAlunoEsperandoResponsavel(token) {
         ${token || '—'}
       </div>
       <button id="gate-copy-token" class="btn btn-secondary" style="margin-bottom:20px">
-        Copiar código
+        Copiar cÃ³digo
       </button>
       <hr style="border:none;border-top:1px solid var(--border,#e2e8f0);margin-bottom:20px">
       <button id="gate-check-status" class="btn btn-primary" style="width:100%;margin-bottom:10px">
-        Já vinculei — Verificar agora
+        JÃ¡ vinculei — Verificar agora
       </button>
       <button id="gate-logout" class="btn btn-secondary" style="width:100%">Sair</button>
     </div>`;
@@ -1273,10 +1285,10 @@ function _gateHtmlResponsavelVincular() {
         Vincular ao Aluno
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
-        Informe o código ATL do aluno para vincular sua conta de responsável.
+        Informe o cÃ³digo ATL do aluno para vincular sua conta de responsÃ¡vel.
       </p>
       <div class="field">
-        <label for="gate-resp-code">Código do aluno</label>
+        <label for="gate-resp-code">CÃ³digo do aluno</label>
         <input id="gate-resp-code" placeholder="ATL-XXXX-XXXX" maxlength="13"
           style="text-transform:uppercase;font-size:18px;text-align:center;letter-spacing:2px">
       </div>
@@ -1291,16 +1303,16 @@ function _gateHtmlResponsavelVincular() {
 function _gateHtmlVincularEscola() {
   return `
     <div style="max-width:420px;width:100%">
-      <div style="font-size:36px;margin-bottom:8px;text-align:center">🏫</div>
+      <div style="font-size:36px;margin-bottom:8px;text-align:center">ðŸ«</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
-        Vincular à Escola
+        Vincular Ã  Escola
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
-        Informe o código escolar para liberar o acesso completo ao ATLAS.
-        Solicite o código ao Diretor da sua escola.
+        Informe o cÃ³digo escolar para liberar o acesso completo ao ATLAS.
+        Solicite o cÃ³digo ao Diretor da sua escola.
       </p>
       <div class="field">
-        <label for="gate-school-code">Código escolar</label>
+        <label for="gate-school-code">CÃ³digo escolar</label>
         <input id="gate-school-code" placeholder="ES-XXXX-XXXX" maxlength="12"
           style="text-transform:uppercase;font-size:18px;text-align:center;letter-spacing:2px">
       </div>
@@ -1313,19 +1325,19 @@ function _gateHtmlVincularEscola() {
 }
 
 function _bindGateEvents(me) {
-  // Logout sempre disponível
+  // Logout sempre disponÃ­vel
   document.getElementById('gate-logout')?.addEventListener('click', async () => {
     await auth.logout();
     _removeGate();
     hideApp();
   });
 
-  // --- Aluno esperando responsável ---
+  // --- Aluno esperando responsÃ¡vel ---
   document.getElementById('gate-copy-token')?.addEventListener('click', () => {
     const token = me.access_token_responsavel || '';
     navigator.clipboard?.writeText(token).catch(() => {});
     const btn = document.getElementById('gate-copy-token');
-    if (btn) { btn.textContent = 'Copiado!'; setTimeout(() => { btn.textContent = 'Copiar código'; }, 2000); }
+    if (btn) { btn.textContent = 'Copiado!'; setTimeout(() => { btn.textContent = 'Copiar cÃ³digo'; }, 2000); }
   });
 
   document.getElementById('gate-check-status')?.addEventListener('click', async () => {
@@ -1344,11 +1356,11 @@ function _bindGateEvents(me) {
       }
     } catch {
       btn.disabled = false;
-      btn.textContent = 'Já vinculei — Verificar agora';
+      btn.textContent = 'JÃ¡ vinculei — Verificar agora';
     }
   });
 
-  // --- Responsável: vincular ao aluno ---
+  // --- ResponsÃ¡vel: vincular ao aluno ---
   const respCode = document.getElementById('gate-resp-code');
   if (respCode) {
     respCode.focus();
@@ -1380,7 +1392,7 @@ function _bindGateEvents(me) {
     }
   });
 
-  // --- Aluno: vincular à escola ---
+  // --- Aluno: vincular Ã  escola ---
   const schoolCode = document.getElementById('gate-school-code');
   if (schoolCode) {
     schoolCode.focus();
@@ -1438,12 +1450,12 @@ function applyA11ySettings(s = getA11ySettings()) {
   if (contentPanel) contentPanel.style.fontSize = size + 'px';
   if (modalConfig) modalConfig.style.fontSize = size + 'px';
 
-  // Saturação e contraste — aplicados apenas no content-panel (não na sidebar)
+  // SaturaÃ§Ã£o e contraste — aplicados apenas no content-panel (nÃ£o na sidebar)
   const sat = s.saturation ?? 100;
   const contrast = s.contrast ? 1.4 : 1;
   if (contentPanel) contentPanel.style.filter = `saturate(${sat}%) contrast(${contrast})`;
 
-  // Classe usada para reforçar bordas via CSS em alto contraste
+  // Classe usada para reforÃ§ar bordas via CSS em alto contraste
   body.classList.toggle('high-contrast', !!s.contrast);
 
   // Sublinhar
@@ -1488,7 +1500,7 @@ function initAccessibility() {
     if (el) el.textContent = val + 'px';
   });
 
-  // Saturação
+  // SaturaÃ§Ã£o
   document.getElementById('cfg-saturation')?.addEventListener('input', (e) => {
     const val = parseInt(e.target.value);
     const s = getA11ySettings();
