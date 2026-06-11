@@ -2,41 +2,84 @@
 
 Project: ATLAS
 
-Stack:
+## Stack
 
 * FastAPI
 * MySQL
-* HTML/CSS/JS
+* HTML
+* CSS
+* JavaScript
 * PWA
 * Capacitor
 
-Rules:
+## Objective
 
-* Make the smallest possible change.
+Maintain code that is simple, reusable, secure and performant.
+
+## General Rules
+
 * Reuse existing code before creating new code.
-* Read only files relevant to the task.
-* Do not scan the entire repository unless explicitly requested.
-* Do not refactor unrelated code.
-* Preserve existing architecture.
-* Avoid new dependencies.
-* Prefer modifying existing files.
-* Follow current project patterns.
-* Prioritize performance, maintainability and security.
+* Preserve current architecture.
+* Do not modify existing APIs unless explicitly requested.
+* Do not remove existing functionality.
+* Avoid unnecessary external dependencies.
+* Prioritize simple solutions.
 
-Response Policy:
+## Context Economy
 
-* Do not narrate actions.
-* Do not provide progress updates.
-* Do not explain plans.
-* Do not announce file reads or searches.
-* Output only:
+* Analyze only files required for the task.
+* Never scan the entire repository unless explicitly requested.
+* Do not open unrelated directories.
+* For local fixes, use the smallest possible set of files.
+* Before creating new files, verify whether a similar solution already exists.
 
-  * required questions
-  * final code changes
-  * blocking errors
+## Responses
 
-Multi-School:
+* Be concise.
+* Do not explain basic concepts.
+* Do not generate documentation unless requested.
+* Do not generate README files unless requested.
+* Do not generate examples unless requested.
+* Do not generate tests unless requested.
 
-* Never expose data between schools.
-* Always validate permissions on the backend.
-* Always validate school ownership.
+## Backend
+
+* Use FastAPI.
+* Follow JWT authentication best practices.
+* Use bcrypt for password hashing.
+* Maintain MySQL compatibility.
+* Avoid redundant database queries.
+
+## Frontend
+
+* Modern and responsive interface.
+* Compatible with desktop and mobile.
+* Compatible with dark mode.
+* Prioritize accessibility.
+
+## Security
+
+* Follow LGPD principles.
+* Validate all user input.
+* Avoid exposing sensitive data.
+* Log critical actions when appropriate.
+
+## Database
+
+* Prefer extending existing tables over creating new ones.
+* Preserve backwards compatibility with existing school data.
+
+## Frontend Reuse
+
+* Reuse existing CSS classes and components whenever possible.
+
+## Performance
+
+* Avoid loading unnecessary data.
+* Prefer pagination for admin lists.
+
+## Expected Output
+
+* Show only changed files.
+* Show only relevant code snippets.
+* Avoid rewriting entire files when unnecessary.

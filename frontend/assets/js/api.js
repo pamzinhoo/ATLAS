@@ -159,6 +159,8 @@ export const api = {
     atribuirEscola: (uid, eid)   => request('PUT',  `/admin-global/usuarios/${uid}/escola`, { escola_id: eid }),
     auditoria:      (p = {})     => request('GET',  '/admin-global/auditoria?' + new URLSearchParams(p)),
     sistema:        ()           => request('GET',  '/admin-global/sistema'),
+    contratos:      ()           => request('GET',  '/contracts/admin'),
+    atualizarContratoStatus: (id, status) => request('PATCH', `/contracts/admin/${id}/status`, { status }),
     resetTestData:  ()           => request('POST', '/admin-global/sistema/reset-test-data'),
     resetAllData:   ()           => request('POST', '/admin-global/sistema/reset-all-data'),
     planos:         ()           => request('GET',  '/admin-global/planos'),

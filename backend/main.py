@@ -6,7 +6,8 @@ from sqlalchemy import inspect, text
 from config import settings
 from database import engine, Base
 from middleware.security import SecurityHeadersMiddleware, RateLimitMiddleware
-from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai
+from models.models import ContractLead
+from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai, contracts
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude
 
@@ -61,6 +62,8 @@ def _run_migrations():
                     "planos_sistema"]:
             if tbl not in insp.get_table_names():
                 Base.metadata.tables[tbl].create(bind=engine)
+        if "contract_leads" not in insp.get_table_names():
+            ContractLead.__table__.create(bind=engine)
 
         if "alunos" in insp.get_table_names():
             _add_col_if_missing(conn, insp, "alunos", "codigo_responsavel", "VARCHAR(20)")
@@ -127,6 +130,8 @@ _origins = [
     "http://127.0.0.1:3000",
     "http://localhost:8766",
     "http://127.0.0.1:8766",
+    "http://localhost:5500",
+    "http://127.0.0.1:5500",
 ] if settings.DEV_MODE else [settings.FRONTEND_URL]
 app.add_middleware(
     CORSMiddleware,
@@ -190,6 +195,7 @@ async def sync_seed_calendar(
 app.include_router(laboratorios.router, prefix="/api/laboratorios")
 app.include_router(admin.router,        prefix="/api/admin")
 app.include_router(admin_global.router, prefix="/api/admin-global")
+app.include_router(contracts.router,    prefix="/api/contracts")
 app.include_router(coordenador.router,       prefix="/api/coordenador")
 app.include_router(atlas_ai.router,          prefix="/api/atlas-ai")
 app.include_router(tarefas.router,           prefix="/api/tarefas")

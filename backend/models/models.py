@@ -556,3 +556,20 @@ class PlanoSistema(Base):
     ativo = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class ContractLead(Base):
+    __tablename__ = "contract_leads"
+    id = Column(Integer, primary_key=True, index=True)
+    nome = Column(String(200), nullable=False)
+    cargo = Column(String(120), nullable=False)
+    escola = Column(String(200), nullable=False)
+    email = Column(String(200), nullable=False, index=True)
+    telefone = Column(String(20), nullable=False)
+    tipo_escola = Column(String(100), nullable=False)
+    plano_interesse = Column(String(80), nullable=False)
+    quantidade_alunos = Column(Integer, nullable=True)
+    mensagem = Column(Text, nullable=True)
+    status = Column(String(20), nullable=False, default="novo", index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())

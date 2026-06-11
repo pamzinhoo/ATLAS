@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
 from datetime import datetime
 from models.models import PerfilEnum
@@ -64,6 +64,26 @@ class UsuarioUpdate(BaseModel):
     telefone: Optional[str] = None
     foto_url: Optional[str] = None
     ativo: Optional[bool] = None
+
+
+class ContractLeadPublicCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str
+    cargo: str
+    escola: str
+    email: str
+    telefone: str
+    tipo_escola: str
+    plano_interesse: str
+    quantidade_alunos: Optional[int] = None
+    mensagem: Optional[str] = None
+
+
+class ContractLeadStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
 
 
 # ── Turma ─────────────────────────────────────────────────────────────────────

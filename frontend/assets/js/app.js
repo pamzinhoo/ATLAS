@@ -194,6 +194,7 @@ const NAV_CONFIG = {
     { icon: ic('buildings'),      label: 'Gestão de Escolas', route: 'sa-escolas' },
     { icon: ic('users-three'),    label: 'Gestão de Usuários', route: 'sa-usuarios' },
     { icon: ic('currency-dollar'), label: 'Financeiro', route: 'sa-financeiro' },
+    { icon: ic('handshake'),      label: 'Contratos', route: 'sa-contratos' },
     { icon: ic('stack'),          label: 'Gestão de Planos', route: 'sa-planos' },
     { icon: ic('lifebuoy'),       label: 'Suporte', route: 'sa-suporte' },
     { icon: ic('megaphone'),      label: 'Comunicação Global', route: 'sa-comunicacao' },
@@ -249,7 +250,7 @@ function registerRoutes() {
   router.register('sa-usuarios',  () => renderAdmin('sa-usuarios'));
   router.register('sa-auditoria', () => renderAdmin('sa-auditoria'));
   router.register('sa-sistema',   () => renderAdmin('sa-sistema'));
-  ['financeiro', 'planos', 'suporte', 'comunicacao', 'analytics', 'modulos', 'flags', 'ai', 'backups', 'atualizacoes', 'configuracoes', 'modo-suporte']
+  ['financeiro', 'contratos', 'planos', 'suporte', 'comunicacao', 'analytics', 'modulos', 'flags', 'ai', 'backups', 'atualizacoes', 'configuracoes', 'modo-suporte']
     .forEach(name => router.register(`sa-${name}`, () => renderAdmin(`sa-${name}`)));
   router.register('turmas', renderDashboard);
   router.register('turmas-lista', renderDashboard);

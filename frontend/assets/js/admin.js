@@ -43,6 +43,7 @@ export async function renderAdmin(section = 'sa-dashboard') {
     case 'sa-auditoria': return renderSaAuditoria();
     case 'sa-sistema': return renderSaSistema();
     case 'sa-financeiro': return renderSaFinanceiro();
+    case 'sa-contratos': return renderSaContratos();
     case 'sa-planos': return renderSaPlanos();
     case 'sa-suporte': return renderSaSuporte();
     case 'sa-comunicacao': return renderSaComunicacao();
@@ -140,8 +141,107 @@ function nextAdminId(items) {
 }
 
 function statusBadge(status) {
-  const map = { aberto: 'badge-yellow', andamento: 'badge-blue', resolvido: 'badge-green', fechado: 'badge-red', ativo: 'badge-green', inativo: 'badge-red', publicado: 'badge-green', rascunho: 'badge-yellow', agendado: 'badge-blue', sucesso: 'badge-green', falha: 'badge-red', beta: 'badge-yellow' };
+  const map = { aberto: 'badge-yellow', andamento: 'badge-blue', resolvido: 'badge-green', fechado: 'badge-red', ativo: 'badge-green', inativo: 'badge-red', publicado: 'badge-green', rascunho: 'badge-yellow', agendado: 'badge-blue', sucesso: 'badge-green', falha: 'badge-red', beta: 'badge-yellow', novo: 'badge-yellow', 'em análise': 'badge-blue', contatado: 'badge-green', recusado: 'badge-red' };
   return `<span class="badge ${map[status] || 'badge-blue'}">${esc(status)}</span>`;
+}
+
+async function renderSaContratos() {
+  let contratos = [];
+  try { contratos = await api.adminPlatform.contratos(); } catch {}
+  const statusOptions = ['novo', 'em análise', 'contatado', 'fechado', 'recusado'];
+  const counters = {
+    novo: contratos.filter(item => item.status === 'novo').length,
+    'em análise': contratos.filter(item => item.status === 'em análise').length,
+    contatado: contratos.filter(item => item.status === 'contatado').length,
+    fechado: contratos.filter(item => item.status === 'fechado').length,
+  };
+
+  setTimeout(() => {
+    const filtro = document.getElementById('sa-ct-filtro');
+    const status = document.getElementById('sa-ct-status');
+    const renderRows = () => {
+      const term = (filtro?.value || '').trim().toLowerCase();
+      const statusValue = status?.value || '';
+      document.querySelectorAll('#sa-ct-tbody tr[data-contract-row]').forEach((row) => {
+        const matchTerm = !term || (row.dataset.search || '').includes(term);
+        const matchStatus = !statusValue || row.dataset.status === statusValue;
+        row.style.display = matchTerm && matchStatus ? '' : 'none';
+      });
+    };
+
+    filtro?.addEventListener('input', renderRows);
+    status?.addEventListener('change', renderRows);
+
+    document.querySelectorAll('[data-contract-status]').forEach((select) => {
+      select.addEventListener('change', async () => {
+        const previous = select.dataset.current || 'novo';
+        try {
+          await api.adminPlatform.atualizarContratoStatus(select.dataset.contractStatus, select.value);
+          select.dataset.current = select.value;
+          const row = select.closest('tr');
+          if (row) row.dataset.status = select.value;
+          const badgeWrap = document.getElementById(`contract-badge-${select.dataset.contractStatus}`);
+          if (badgeWrap) badgeWrap.innerHTML = statusBadge(select.value);
+        } catch (e) {
+          select.value = previous;
+          alert(e.message);
+        }
+      });
+    });
+  }, 100);
+
+  return `
+    <div class="page-header"><h2>Contratos (${contratos.length})</h2></div>
+    <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">
+      ${card('NOV', counters.novo, 'Novo')}
+      ${card('ANA', counters['em análise'], 'Em análise')}
+      ${card('CON', counters.contatado, 'Contatado')}
+      ${card('FEC', counters.fechado, 'Fechado')}
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px">
+      ${filterInput('sa-ct-filtro')}
+      <select id="sa-ct-status" style="${selStyle()}">
+        <option value="">Todos os status</option>
+        ${statusOptions.map(item => `<option value="${esc(item)}">${esc(item)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="card">
+      <div class="table-wrap"><table>
+        <thead>
+          <tr>
+            <th>Escola</th>
+            <th>Contato</th>
+            <th>Plano</th>
+            <th>Qtd. alunos</th>
+            <th>Mensagem</th>
+            <th>Status</th>
+            <th>Data</th>
+          </tr>
+        </thead>
+        <tbody id="sa-ct-tbody">
+          ${contratos.map(item => `
+            <tr
+              data-contract-row="1"
+              data-status="${esc(item.status || 'novo')}"
+              data-search="${esc(`${item.escola} ${item.nome} ${item.email} ${item.telefone} ${item.cargo}`.toLowerCase())}"
+            >
+              <td><strong>${esc(item.escola)}</strong><br><small>${esc(item.tipo_escola || '-')}</small></td>
+              <td><strong>${esc(item.nome)}</strong><br><small>${esc(item.cargo || '-')}</small><br><small>${esc(item.email)}</small><br><small>${esc(item.telefone)}</small></td>
+              <td>${esc(item.plano_interesse || '-')}</td>
+              <td>${item.quantidade_alunos ?? '-'}</td>
+              <td>${esc(item.mensagem || '-')}</td>
+              <td>
+                <div id="contract-badge-${item.id}" style="margin-bottom:8px">${statusBadge(item.status || 'novo')}</div>
+                <select data-contract-status="${item.id}" data-current="${esc(item.status || 'novo')}" style="${selStyle()};min-width:140px">
+                  ${statusOptions.map(statusItem => `<option value="${esc(statusItem)}" ${item.status === statusItem ? 'selected' : ''}>${esc(statusItem)}</option>`).join('')}
+                </select>
+              </td>
+              <td>${fmtDate(item.created_at)}</td>
+            </tr>
+          `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-light);padding:24px">Nenhuma solicitação recebida.</td></tr>'}
+        </tbody>
+      </table></div>
+    </div>`;
 }
 
 async function renderSaSuporte() {
@@ -1190,4 +1290,3 @@ export async function renderDiretorAtualizacoes() {
       <div class="table-wrap"><table><thead><tr><th>Versão</th><th>Título</th><th>Descrição</th><th>Data</th><th>Ação</th></tr></thead><tbody>${updates.map(u=>{ const isInstalled = String(u.versao || '') === installed; return `<tr><td><strong>${esc(u.versao || '-')}</strong></td><td>${esc(u.titulo)}</td><td>${esc(u.descricao || '')}</td><td>${fmtDate(u.data)}</td><td>${isInstalled ? '<span class="badge badge-green">Instalada</span>' : `<button class="btn btn-primary btn-sm" data-install-update="${esc(u.versao || '')}">Atualizar</button>`}</td></tr>`; }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:24px">Nenhuma atualização publicada.</td></tr>'}</tbody></table></div>
     </div>`;
 }
-
