@@ -134,6 +134,7 @@ export const api = {
     deletarAluno: (id) => request('DELETE', `/admin/alunos/${id}`),
     professores: () => request('GET', '/admin/professores'),
     criarProfessor: (body) => request('POST', '/admin/professores', body),
+    deletarProfessor: (id) => request('DELETE', `/admin/professores/${id}`),
     profissionais: () => request('GET', '/admin/profissionais'),
     criarProfissional: (body) => request('POST', '/admin/profissionais', body),
     turmas: () => request('GET', '/admin/turmas'),

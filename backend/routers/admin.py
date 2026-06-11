@@ -268,7 +268,10 @@ def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), curre
 
 @router.delete("/professores/{prof_id}")
 def delete_professor(prof_id: int, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
-    prof = db.query(Professor).filter(Professor.id == prof_id).first()
+    # Aceita usuario_id (retornado por list_profissionais) ou Professor.id
+    prof = db.query(Professor).filter(Professor.usuario_id == prof_id).first()
+    if not prof:
+        prof = db.query(Professor).filter(Professor.id == prof_id).first()
     if not prof:
         raise HTTPException(404, "Professor não encontrado")
     eid = _eid(current_user)

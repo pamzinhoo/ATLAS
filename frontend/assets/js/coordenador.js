@@ -133,6 +133,22 @@ export async function renderDiretorProfissionais() {
         alert(e.message);
       }
     });
+
+    document.querySelectorAll('.btn-desativar-prof').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id   = parseInt(btn.dataset.id, 10);
+        const nome = btn.dataset.nome || 'este profissional';
+        const perfil = btn.dataset.perfil === 'coordenador' ? 'Coordenador' : 'Professor';
+        if (!confirm(`Desativar ${perfil} "${nome}"?\n\nO usuário perderá o acesso ao sistema. Esta ação pode ser revertida pelo administrador.`)) return;
+        try {
+          await api.admin.deletarProfessor(id);
+          alert(`${perfil} "${nome}" desativado com sucesso.`);
+          window.atlasNav?.('diretor-profissionais');
+        } catch (e) {
+          alert(e.message);
+        }
+      });
+    });
   }, 100);
 
   const escolaNome = auth.getEscolaNome?.() || 'sua escola';
@@ -176,7 +192,7 @@ export async function renderDiretorProfissionais() {
         ${profissionais.length === 0 ? '<p style="color:var(--text-light)">Nenhum coordenador ou professor cadastrado por esta escola ainda.</p>' : `
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Criado em</th></tr></thead>
+              <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Criado em</th><th>Ações</th></tr></thead>
               <tbody>
                 ${profissionais.map(p => `
                   <tr>
@@ -185,6 +201,12 @@ export async function renderDiretorProfissionais() {
                     <td>${p.perfil === 'coordenador' ? 'Coordenador' : 'Professor'}</td>
                     <td><span class="badge ${p.ativo ? 'badge-green' : 'badge-red'}">${p.ativo ? 'Ativo' : 'Inativo'}</span></td>
                     <td>${p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : '-'}</td>
+                    <td>
+                      ${p.ativo ? `<button class="btn btn-danger btn-sm btn-desativar-prof"
+                        data-id="${p.id}" data-nome="${escapeHtml(p.nome)}" data-perfil="${escapeHtml(p.perfil)}">
+                        <i class="ph ph-user-minus"></i> Desativar
+                      </button>` : '<span style="color:var(--text-light);font-size:0.85em">Inativo</span>'}
+                    </td>
                   </tr>`).join('')}
               </tbody>
             </table>
@@ -229,8 +251,15 @@ export async function renderDesignarAluno() {
       renderAlunoOptions(filtrados, selectedId);
       updateAlunoInfo();
     };
-    filtro?.addEventListener('input', syncFiltro);
-    selectAluno?.addEventListener('change', updateAlunoInfo);
+    const btnDesativar = document.getElementById('btn-desativar-aluno');
+
+    const syncBtnDesativar = () => {
+      if (btnDesativar) btnDesativar.style.display = selectAluno?.value ? 'inline-flex' : 'none';
+    };
+
+    filtro?.addEventListener('input', () => { syncFiltro(); syncBtnDesativar(); });
+    selectAluno?.addEventListener('change', () => { updateAlunoInfo(); syncBtnDesativar(); });
+
     document.getElementById('btn-designar-aluno')?.addEventListener('click', async () => {
       const alunoId = parseInt(selectAluno?.value, 10);
       const turmaId = parseInt(document.getElementById('designar-turma-id')?.value, 10);
@@ -241,6 +270,20 @@ export async function renderDesignarAluno() {
       try {
         await api.coordenador.designarAluno(alunoId, turmaId);
         alert('Aluno designado para a turma.');
+        window.atlasNav?.('designar-aluno');
+      } catch (e) {
+        alert(e.message);
+      }
+    });
+
+    btnDesativar?.addEventListener('click', async () => {
+      const alunoId = parseInt(selectAluno?.value, 10);
+      if (!alunoId) return;
+      const nome = selectAluno.selectedOptions[0]?.text?.split(' - ')[0]?.trim() || 'este aluno';
+      if (!confirm(`Desativar "${nome}"?\n\nO aluno perderá o acesso ao sistema. Esta ação pode ser revertida pelo administrador.`)) return;
+      try {
+        await api.admin.deletarAluno(alunoId);
+        alert(`Aluno "${nome}" desativado com sucesso.`);
         window.atlasNav?.('designar-aluno');
       } catch (e) {
         alert(e.message);
@@ -275,7 +318,12 @@ export async function renderDesignarAluno() {
           </select>
         </div>
       </div>
-      <button class="btn btn-primary" id="btn-designar-aluno" type="button" style="margin-top:14px">Salvar turma do aluno</button>
+      <div style="display:flex;gap:10px;margin-top:14px;align-items:center">
+        <button class="btn btn-primary" id="btn-designar-aluno" type="button">Salvar turma do aluno</button>
+        <button class="btn btn-danger btn-sm" id="btn-desativar-aluno" type="button" style="display:none">
+          <i class="ph ph-user-minus"></i> Desativar aluno
+        </button>
+      </div>
     </div>`;
 }
 
@@ -316,7 +364,7 @@ export async function renderCoordenador() {
         e.stopPropagation();
         const turmaId = parseInt(btn.dataset.id, 10);
         const turmaNome = btn.dataset.nome || 'esta turma';
-        if (!confirm(`Apagar ${turmaNome}?`)) return;
+        if (!confirm(`Apagar a turma "${turmaNome}"?\n\nTodas as disciplinas vinculadas a ela também serão removidas.`)) return;
         try {
           await api.coordenador.deletarTurma(turmaId);
         } catch (err) {
