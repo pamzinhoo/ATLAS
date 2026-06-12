@@ -12,6 +12,7 @@ const DEFAULT_API_BASE = (() => {
 const API_BASE =
   (typeof window !== 'undefined' && window.ATLAS_CONFIG?.apiUrl) ||
   DEFAULT_API_BASE;
+const API_ORIGIN = API_BASE.replace(/\/api\/?$/, '');
 
 async function request(method, path, body = null, isForm = false) {
   const headers = {};
@@ -179,6 +180,9 @@ export const api = {
     listarBackups:   ()          => request('GET', '/admin-global/backups'),
     gerarBackup:     ()          => request('POST', '/admin-global/backups/manual'),
     salvarBackup:     ()          => request('POST', '/admin-global/backups/manual'),
+    suporteUsuarios: (p = {})    => request('GET', '/admin-global/suporte/usuarios?' + new URLSearchParams(p)),
+    entrarModoSuporte: (id, body) => request('POST', `/admin-global/suporte/entrar-como/${id}`, body),
+    finalizarModoSuporte: (body = {}) => request('POST', '/admin-global/suporte/finalizar', body),
   },
   coordenador: {
     turmas:            ()           => request('GET',  '/coordenador/turmas'),
@@ -228,6 +232,10 @@ export const api = {
     criarChamadoPsicologo: (mensagem) => request('POST', '/saude/psicologo', { mensagem }),
   },
 };
+
+export function getApiBase() {
+  return API_BASE;
+}
 
 export function resolveApiAssetUrl(path) {
   if (!path) return '';

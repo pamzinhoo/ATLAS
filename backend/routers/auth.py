@@ -33,6 +33,7 @@ login_failures: dict[str, dict] = {}
 LOGIN_LOCKS = ((8, 15), (5, 10), (3, 5))
 ACCESS_COOKIE = "atlas_access"
 REFRESH_COOKIE = "atlas_refresh"
+SUPPORT_RETURN_COOKIE = "atlas_support_return"
 
 
 def _cookie_secure() -> bool:
@@ -60,6 +61,30 @@ def _set_auth_cookies(response: Response, tokens: TokenResponse) -> None:
     )
 
 
+def _set_access_cookie(response: Response, access_token: str, max_age_seconds: int) -> None:
+    response.set_cookie(
+        ACCESS_COOKIE,
+        access_token or "",
+        max_age=max_age_seconds,
+        httponly=True,
+        secure=_cookie_secure(),
+        samesite="lax",
+        path="/",
+    )
+
+
+def _set_support_return_cookie(response: Response, token: str, max_age_seconds: int) -> None:
+    response.set_cookie(
+        SUPPORT_RETURN_COOKIE,
+        token or "",
+        max_age=max_age_seconds,
+        httponly=True,
+        secure=_cookie_secure(),
+        samesite="lax",
+        path="/",
+    )
+
+
 def _clear_auth_cookies(response: Response) -> None:
     cookie_base = {
         "httponly": True,
@@ -69,6 +94,7 @@ def _clear_auth_cookies(response: Response) -> None:
     }
     response.delete_cookie(ACCESS_COOKIE, **cookie_base)
     response.delete_cookie(REFRESH_COOKIE, **cookie_base)
+    response.delete_cookie(SUPPORT_RETURN_COOKIE, **cookie_base)
 
 
 
@@ -631,6 +657,9 @@ def get_me(current_user: Usuario = Depends(get_current_user)):
         "escola_vinculada_em": current_user.escola_vinculada_em,
         "access_status": access["status"],
         "access_token_responsavel": access.get("token"),
+        "modo_suporte": bool(getattr(current_user, "modo_suporte", False)),
+        "impersonated_by": getattr(current_user, "impersonated_by", None),
+        "suporte_sessao_id": getattr(current_user, "suporte_sessao_id", None),
     }
 
 

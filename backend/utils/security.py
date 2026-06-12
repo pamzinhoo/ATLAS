@@ -75,6 +75,10 @@ def get_current_user(
     if not user or not user.ativo:
         raise HTTPException(status_code=401, detail="Usuario nao encontrado ou inativo")
 
+    setattr(user, "modo_suporte", bool(payload.get("modo_suporte")))
+    setattr(user, "impersonated_by", int(payload["impersonated_by"]) if payload.get("impersonated_by") else None)
+    setattr(user, "suporte_sessao_id", int(payload["suporte_sessao_id"]) if payload.get("suporte_sessao_id") else None)
+
     access_status = get_user_access_status(user)
     if access_status.get("status") != "ok" and request.url.path not in PENDING_ACCESS_ALLOWED_PATHS:
         raise HTTPException(status_code=403, detail="Acesso bloqueado. Complemente seu cadastro.")
@@ -88,6 +92,12 @@ def require_perfil(*perfis):
         return current_user
 
     return dependency
+
+
+def block_support_mode(current_user=Depends(get_current_user)):
+    if getattr(current_user, "modo_suporte", False):
+        raise HTTPException(status_code=403, detail="Esta acao esta bloqueada durante o modo suporte")
+    return current_user
 
 
 def get_user_access_status(user) -> dict:

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.models import Aluno, Documento, Frequencia, Nota, Usuario
-from utils.security import decode_token, get_current_user, require_perfil
+from utils.security import block_support_mode, decode_token, get_current_user, require_perfil
 
 router = APIRouter(tags=["Documentos"])
 
@@ -129,6 +129,7 @@ def assinar_documento(
     arquivo: UploadFile = File(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     doc = db.query(Documento).filter(Documento.id == documento_id).first()
     if not doc:

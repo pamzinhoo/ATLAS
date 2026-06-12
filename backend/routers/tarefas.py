@@ -5,7 +5,7 @@ from typing import Optional
 import aiofiles, os, uuid
 from database import get_db
 from models.models import Tarefa, EntregaTarefa, Aluno, Disciplina, Notificacao, Usuario
-from utils.security import get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Tarefas"])
 
@@ -107,6 +107,7 @@ async def create_tarefa(
     arquivo: UploadFile = File(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     arquivo_url = None
     if arquivo and arquivo.filename:
@@ -147,6 +148,7 @@ def delete_tarefa(
     tarefa_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id).first()
     if not tarefa:
@@ -179,6 +181,7 @@ async def entregar_tarefa(
     arquivo: UploadFile = File(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("aluno")),
+    _: Usuario = Depends(block_support_mode),
 ):
     if not current_user.aluno:
         raise HTTPException(403, "Perfil de aluno não encontrado")

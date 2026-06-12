@@ -5,7 +5,7 @@ import aiofiles, os, uuid
 from database import get_db
 from models.models import Comunicado, Notificacao, Usuario, Turma
 from schemas.schemas import ComunicadoCreate, ComunicadoOut
-from utils.security import get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Comunicados"])
 UPLOAD_DIR = "uploads/comunicados"
@@ -55,6 +55,7 @@ def create_comunicado(
     body: ComunicadoCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     comunicado = Comunicado(**body.model_dump(), autor_id=current_user.id, escola_id=current_user.escola_id)
     db.add(comunicado)
@@ -69,6 +70,7 @@ async def upload_anexo(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     com = db.query(Comunicado).filter(Comunicado.id == com_id).first()
     if not com:
@@ -98,6 +100,7 @@ def delete_comunicado(
     com_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     com = db.query(Comunicado).filter(Comunicado.id == com_id).first()
     if not com:

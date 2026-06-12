@@ -17,10 +17,12 @@ def gerar_codigo_escolar() -> str:
 def codigo_escolar_valido(codigo: str) -> bool:
     return bool(codigo and re.match(r'^ES-[A-Z0-9]{4}-[A-Z0-9]{4}$', codigo))
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from config import settings
 from database import DATABASE_URL, get_db, Base, engine
 from models.models import (
     Auditoria,
@@ -42,8 +44,10 @@ from models.models import (
     CronogramaAula,
     Responsavel,
     Comunicado,
+    SuporteSessao,
 )
-from utils.security import hash_password, require_perfil, validate_email_domain
+from schemas.schemas import FinalizarSuporteRequest, SuporteEntrarRequest
+from utils.security import block_support_mode, create_access_token, decode_token, hash_password, require_perfil, validate_email_domain
 
 router = APIRouter(tags=["Admin"])
 admin_only = require_perfil("admin")
@@ -60,6 +64,7 @@ PACOTE_REDES_SOCIAIS = "redes_sociais"
 PACOTES_VALIDOS = {PACOTE_REDES_SOCIAIS}
 SOCIAL_KEYS = ("instagram", "facebook", "tiktok", "whatsapp")
 SCHOOL_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+SUPORTE_PERFIS = [PerfilEnum.diretor, PerfilEnum.coordenador, PerfilEnum.professor, PerfilEnum.aluno]
 
 
 
@@ -368,6 +373,86 @@ def _last_access(db: Session, user_id: int | None, action: str):
     return row.created_at if row else None
 
 
+def _support_user_payload(user: Usuario) -> dict:
+    turma = user.aluno.turma if user.aluno else None
+    return {
+        "id": user.id,
+        "nome": user.nome,
+        "email": user.email,
+        "perfil": user.perfil.value,
+        "escola_id": user.escola_id,
+        "escola_nome": user.escola.nome if user.escola else None,
+        "turma": turma.nome if turma else None,
+        "matricula": user.aluno.matricula if user.aluno else None,
+    }
+
+
+def _finalizar_suporte_e_restaurar_admin(
+    request: Request,
+    response: Response,
+    db: Session,
+    suporte_sessao_id: Optional[int] = None,
+):
+    from routers.auth import ACCESS_COOKIE, SUPPORT_RETURN_COOKIE, _build_token_response, _set_auth_cookies
+
+    return_token = request.cookies.get(SUPPORT_RETURN_COOKIE)
+    if not return_token:
+        raise HTTPException(401, "Sessao original do admin nao encontrada")
+    payload = decode_token(return_token)
+    if not payload.get("support_return"):
+        raise HTTPException(401, "Sessao original do admin invalida")
+
+    sessao_id = int(suporte_sessao_id or payload.get("suporte_sessao_id") or 0)
+    access_token = request.cookies.get(ACCESS_COOKIE)
+    if access_token:
+        try:
+            access_payload = decode_token(access_token)
+        except HTTPException:
+            access_payload = None
+        if access_payload and access_payload.get("modo_suporte"):
+            token_sessao_id = int(access_payload.get("suporte_sessao_id") or 0)
+            if token_sessao_id and sessao_id and token_sessao_id != sessao_id:
+                raise HTTPException(400, "Sessao de suporte invalida")
+
+    admin_id = int(payload.get("sub") or 0)
+    admin = db.query(Usuario).filter(Usuario.id == admin_id, Usuario.perfil == PerfilEnum.admin, Usuario.ativo == True).first()
+    if not admin:
+        raise HTTPException(404, "Admin original nao encontrado")
+
+    sessao = (
+        db.query(SuporteSessao)
+        .filter(SuporteSessao.id == sessao_id, SuporteSessao.admin_id == admin.id)
+        .first()
+    )
+    if not sessao:
+        raise HTTPException(404, "Sessao de suporte nao encontrada")
+    if not sessao.finalizado_em:
+        sessao.finalizado_em = datetime.utcnow()
+    usuario_suporte = db.query(Usuario).filter(Usuario.id == sessao.usuario_id).first()
+
+    db.add(Auditoria(
+        usuario_id=admin.id,
+        escola_id=usuario_suporte.escola_id if usuario_suporte else None,
+        acao="suporte_finalizado",
+        tabela_afetada="suporte_sessoes",
+        registro_id=sessao.id,
+        ip=request.client.host if request.client else None,
+        dados_novos={"usuario_id": sessao.usuario_id},
+    ))
+    db.commit()
+
+    tokens = _build_token_response(admin)
+    _set_auth_cookies(response, tokens)
+    response.delete_cookie(
+        SUPPORT_RETURN_COOKIE,
+        httponly=True,
+        secure=not settings.DEV_MODE,
+        samesite="lax",
+        path="/",
+    )
+    return {"message": "Sessao de suporte finalizada"}
+
+
 @router.get("/dashboard")
 def get_dashboard(db: Session = Depends(get_db), _=Depends(admin_only)):
     ontem = datetime.utcnow() - timedelta(days=1)
@@ -540,6 +625,144 @@ def get_escola_detail(escola_id: int, db: Session = Depends(get_db), _=Depends(a
             for u in usuarios
         ],
     }
+
+
+@router.get("/suporte/usuarios")
+def list_usuarios_suporte(
+    escola_id: Optional[int] = None,
+    perfil: Optional[str] = None,
+    search: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _=Depends(admin_only),
+):
+    query = (
+        db.query(Usuario)
+        .filter(Usuario.perfil.in_(SUPORTE_PERFIS), Usuario.ativo == True)
+    )
+    if escola_id:
+        query = query.filter(Usuario.escola_id == escola_id)
+    if perfil:
+        if perfil not in {item.value for item in SUPORTE_PERFIS}:
+            return []
+        query = query.filter(Usuario.perfil == PerfilEnum(perfil))
+    if search:
+        like = f"%{search.strip()}%"
+        query = (
+            query.outerjoin(Aluno, Aluno.usuario_id == Usuario.id)
+            .outerjoin(Turma, Turma.id == Aluno.turma_id)
+            .filter(
+                or_(
+                    Usuario.nome.ilike(like),
+                    Usuario.email.ilike(like),
+                    Aluno.matricula.ilike(like),
+                    Turma.nome.ilike(like),
+                )
+            )
+        )
+
+    usuarios = query.order_by(Usuario.nome).limit(200).all()
+    return [_support_user_payload(user) for user in usuarios]
+
+
+@router.post("/suporte/entrar-como/{user_id}")
+def entrar_como_usuario(
+    user_id: int,
+    body: SuporteEntrarRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(admin_only),
+):
+    from routers.auth import REFRESH_COOKIE, _cookie_secure, _set_access_cookie, _set_support_return_cookie
+
+    target = db.query(Usuario).filter(Usuario.id == user_id, Usuario.ativo == True).first()
+    if not target:
+        raise HTTPException(404, "Usuario nao encontrado")
+    if target.perfil == PerfilEnum.admin:
+        raise HTTPException(403, "Nao e permitido entrar como outro admin")
+    if target.perfil not in SUPORTE_PERFIS:
+        raise HTTPException(403, "Perfil nao permitido para modo suporte")
+
+    sessao = SuporteSessao(
+        admin_id=current_user.id,
+        usuario_id=target.id,
+        perfil=target.perfil.value,
+        motivo=(body.motivo or "").strip() or None,
+        ip=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    db.add(sessao)
+    db.flush()
+
+    support_minutes = 30
+    support_token = create_access_token(
+        {
+            "sub": str(target.id),
+            "perfil": target.perfil.value,
+            "escola_id": target.escola_id,
+            "modo_suporte": True,
+            "impersonated_by": str(current_user.id),
+            "suporte_sessao_id": str(sessao.id),
+        },
+        expires_delta=timedelta(minutes=support_minutes),
+    )
+    return_token = create_access_token(
+        {
+            "sub": str(current_user.id),
+            "perfil": current_user.perfil.value,
+            "escola_id": current_user.escola_id,
+            "support_return": True,
+            "suporte_sessao_id": str(sessao.id),
+        },
+        expires_delta=timedelta(minutes=support_minutes + 15),
+    )
+
+    _set_access_cookie(response, support_token, support_minutes * 60)
+    response.delete_cookie(
+        REFRESH_COOKIE,
+        httponly=True,
+        secure=_cookie_secure(),
+        samesite="lax",
+        path="/",
+    )
+    _set_support_return_cookie(response, return_token, (support_minutes + 15) * 60)
+    db.add(Auditoria(
+        usuario_id=current_user.id,
+        escola_id=target.escola_id,
+        acao="suporte_iniciado",
+        tabela_afetada="suporte_sessoes",
+        registro_id=sessao.id,
+        ip=request.client.host if request.client else None,
+        dados_novos={"usuario_id": target.id, "perfil": target.perfil.value},
+    ))
+    db.commit()
+    return {
+        "access_token": support_token,
+        "token_type": "bearer",
+        "suporte_sessao_id": sessao.id,
+        "user": _support_user_payload(target),
+    }
+
+
+@router.post("/suporte/finalizar")
+def finalizar_suporte(
+    body: FinalizarSuporteRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    return _finalizar_suporte_e_restaurar_admin(request, response, db, body.suporte_sessao_id)
+
+
+@router.get("/suporte/finalizar-redirect")
+def finalizar_suporte_redirect(
+    request: Request,
+    redirect_to: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    response = RedirectResponse(url=redirect_to or settings.FRONTEND_URL, status_code=303)
+    _finalizar_suporte_e_restaurar_admin(request, response, db)
+    return response
 
 
 @router.get("/usuarios")

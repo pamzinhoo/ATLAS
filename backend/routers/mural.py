@@ -4,7 +4,7 @@ from typing import Optional
 import aiofiles, os, uuid
 from database import get_db
 from models.models import MuralPost, Usuario
-from utils.security import get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Mural"])
 
@@ -45,6 +45,7 @@ async def create_post(
     arquivo: UploadFile = File(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     arquivo_url = None
     if arquivo and arquivo.filename:
@@ -72,6 +73,7 @@ def toggle_fixado(
     post_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     post = db.query(MuralPost).filter(MuralPost.id == post_id).first()
     if not post:
@@ -86,6 +88,7 @@ def delete_post(
     post_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     post = db.query(MuralPost).filter(MuralPost.id == post_id).first()
     if not post:

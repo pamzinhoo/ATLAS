@@ -40,6 +40,8 @@ class Usuario(Base):
     responsavel = relationship("Responsavel", back_populates="usuario", uselist=False)
     notificacoes = relationship("Notificacao", back_populates="usuario", cascade="all, delete-orphan")
     auditoria = relationship("Auditoria", back_populates="usuario")
+    suporte_sessoes_admin = relationship("SuporteSessao", foreign_keys="SuporteSessao.admin_id", back_populates="admin")
+    suporte_sessoes_usuario = relationship("SuporteSessao", foreign_keys="SuporteSessao.usuario_id", back_populates="usuario")
 
 
 class Turma(Base):
@@ -352,6 +354,22 @@ class Auditoria(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     usuario = relationship("Usuario", back_populates="auditoria")
+
+
+class SuporteSessao(Base):
+    __tablename__ = "suporte_sessoes"
+    id = Column(Integer, primary_key=True, index=True)
+    admin_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    perfil = Column(String(50), nullable=False)
+    motivo = Column(Text, nullable=True)
+    iniciado_em = Column(DateTime(timezone=True), server_default=func.now())
+    finalizado_em = Column(DateTime(timezone=True), nullable=True)
+    ip = Column(String(100), nullable=True)
+    user_agent = Column(Text, nullable=True)
+
+    admin = relationship("Usuario", foreign_keys=[admin_id], back_populates="suporte_sessoes_admin")
+    usuario = relationship("Usuario", foreign_keys=[usuario_id], back_populates="suporte_sessoes_usuario")
 
 
 class Notificacao(Base):

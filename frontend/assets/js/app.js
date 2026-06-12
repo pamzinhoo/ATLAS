@@ -1,6 +1,6 @@
 import { auth } from './auth.js';
 import { router } from './router.js';
-import { api } from './api.js';
+import { api, getApiBase } from './api.js';
 import { renderDashboard } from './dashboard.js';
 import { renderNotas } from './notas.js';
 import { renderFrequência } from './frequencia.js';
@@ -619,6 +619,9 @@ function normalizeUserPayload(data = {}) {
     perfil: data.perfil || auth.user?.perfil || 'aluno',
     access_status: data.access_status || 'ok',
     pacotes: Array.isArray(data.pacotes) ? data.pacotes : [],
+    modo_suporte: !!data.modo_suporte,
+    impersonated_by: data.impersonated_by || null,
+    suporte_sessao_id: data.suporte_sessao_id || null,
   };
 }
 
@@ -637,6 +640,47 @@ function forceAppVisible() {
     appEl.style.display = 'flex';
     appEl.style.flexDirection = 'column';
     appEl.style.height = '100vh';
+  }
+}
+
+function renderSupportBanner() {
+  let banner = document.getElementById('suporte-banner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'suporte-banner';
+    banner.className = 'suporte-banner hidden';
+    banner.innerHTML = '<span id="suporte-banner-text"></span><button id="btn-voltar-admin" type="button">Voltar para Admin</button>';
+    document.body.appendChild(banner);
+  }
+
+  const active = auth.isSupportMode();
+  const text = document.getElementById('suporte-banner-text');
+  const button = document.getElementById('btn-voltar-admin');
+  document.body.classList.toggle('suporte-mode', active);
+  banner.classList.toggle('hidden', !active);
+  if (!active) return;
+
+  if (text) {
+    text.textContent = `Modo suporte ativo - Visualizando como ${auth.getNome()} / ${capitalize(auth.getPerfil() || 'usuario')}`;
+  }
+  if (button && button.dataset.bound !== '1') {
+    button.dataset.bound = '1';
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await api.adminPlatform.finalizarModoSuporte({ suporte_sessao_id: auth.user?.suporte_sessao_id || null });
+        auth.updateFromMe(await api.auth.me());
+        window.location.reload();
+      } catch (e) {
+        if ((e.message || '').includes('Sem conexão com o servidor')) {
+          const redirectTo = `${window.location.origin}${window.location.pathname}${window.location.hash}`;
+          window.location.href = `${getApiBase()}/admin-global/suporte/finalizar-redirect?redirect_to=${encodeURIComponent(redirectTo)}`;
+          return;
+        }
+        alert(e.message);
+        button.disabled = false;
+      }
+    });
   }
 }
 
@@ -961,7 +1005,7 @@ async function showApp(preloadedMe = null) {
     const normalizedPreloaded = preloadedMe ? normalizeUserPayload(preloadedMe) : null;
     if (normalizedPreloaded) auth.updateFromMe(normalizedPreloaded);
 
-    const perfil = normalizedPreloaded?.perfil || auth.getPerfil() || 'aluno';
+    let perfil = normalizedPreloaded?.perfil || auth.getPerfil() || 'aluno';
     forceAppVisible();
     _removeGate?.();
 
@@ -975,6 +1019,9 @@ async function showApp(preloadedMe = null) {
     }
     me = normalizeUserPayload(me || {});
     auth.updateFromMe(me);
+    perfil = me.perfil || perfil;
+    if (label) label.textContent = (auth.getNome() || me.nome || 'Usuario').split(' ')[0].toUpperCase();
+    renderSupportBanner();
 
     applyAccessLockLayout();
     buildNav(perfil);
@@ -1019,6 +1066,8 @@ function hideApp(showExpired = false) {
   const appNode = document.getElementById('app');
   const loginNode = document.getElementById('login-page');
   if (appNode) appNode.style.display = 'none';
+  document.body.classList.remove('suporte-mode');
+  document.getElementById('suporte-banner')?.classList.add('hidden');
   if (loginNode) {
     loginNode.style.display = '';
     loginNode.style.pointerEvents = '';

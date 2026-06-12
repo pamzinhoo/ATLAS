@@ -37,6 +37,9 @@ export const auth = {
       responsavel_vinculado: !!data.responsavel_vinculado,
       pacotes: Array.isArray(data.pacotes) ? data.pacotes : [],
       pacote_redes_sociais_links: data.pacote_redes_sociais_links || null,
+      modo_suporte: !!data.modo_suporte,
+      impersonated_by: data.impersonated_by || null,
+      suporte_sessao_id: data.suporte_sessao_id || null,
     };
     store.setItem('atlas_user', JSON.stringify(this.user));
   },
@@ -124,6 +127,9 @@ export const auth = {
       responsavel_vinculado: !!me.responsavel_vinculado,
       pacotes: Array.isArray(me.pacotes) ? me.pacotes : [],
       pacote_redes_sociais_links: me.pacote_redes_sociais_links || null,
+      modo_suporte: !!me.modo_suporte,
+      impersonated_by: me.impersonated_by || null,
+      suporte_sessao_id: me.suporte_sessao_id || null,
     };
     const rawLocal = localStorage.getItem('atlas_user');
     const targetStore = rawLocal ? localStorage : sessionStorage;
@@ -142,5 +148,9 @@ export const auth = {
       return { status, block_reason: 'escola', blocked: true, message: 'Vincule escola' };
     }
     return { status, blocked: false };
+  },
+
+  isSupportMode() {
+    return !!this.user?.modo_suporte;
   },
 };

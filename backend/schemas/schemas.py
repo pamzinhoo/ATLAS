@@ -37,6 +37,21 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
+class SuporteEntrarRequest(BaseModel):
+    motivo: Optional[str] = None
+
+
+class SuporteEntrarResponse(BaseModel):
+    access_token: Optional[str] = None
+    token_type: str = "bearer"
+    user: dict
+    suporte_sessao_id: int
+
+
+class FinalizarSuporteRequest(BaseModel):
+    suporte_sessao_id: Optional[int] = None
+
+
 # ── Usuario ───────────────────────────────────────────────────────────────────
 class UsuarioBase(BaseModel):
     nome: str

@@ -441,23 +441,60 @@ async function renderSaAtualizacoes() {
 async function renderSaModoSuporte() {
   let escolas = [];
   try { escolas = await api.adminPlatform.escolas(); } catch {}
-  let logs = adminStore('modo_suporte_logs', []);
-  setTimeout(()=>{ document.getElementById('btn-ms-entrar')?.addEventListener('click',()=>{
-    const sel=document.getElementById('ms-escola');
-    const escola=sel?.selectedOptions?.[0]?.textContent || '-';
-    const escolaId=sel?.value || null;
-    const perfil=document.getElementById('ms-perfil')?.value||'diretor';
-    logs.unshift({id:nextAdminId(logs), escola, perfil, data:new Date().toISOString()});
-    saveAdminStore('modo_suporte_logs',logs);
-    const suporteUser = { id: 900000 + Date.now(), usuario_id: 900000 + Date.now(), nome: `Suporte ${perfil}`, perfil, escola_id: escolaId, escola_nome: escola, access_status: 'ok', pacotes: [] };
-    const previousUser = localStorage.getItem('atlas_user') || sessionStorage.getItem('atlas_user') || '';
-    localStorage.setItem('atlas_modo_suporte_admin_backup', previousUser);
-    localStorage.setItem('atlas_user', JSON.stringify(suporteUser));
-    sessionStorage.setItem('atlas_user', JSON.stringify(suporteUser));
-    alert(`Modo suporte iniciado como ${perfil} em ${escola}. A tela será recarregada nesse perfil.`);
-    window.location.reload();
-  }); },100);
-  return `<div class="page-header"><h2>Modo Suporte</h2></div><div class="card" style="max-width:680px;margin-bottom:16px"><div class="form-row"><div class="field"><label>Escola</label><select id="ms-escola">${escolas.map(e=>`<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('') || '<option value="1">Escola Teste</option>'}</select></div><div class="field"><label>Entrar como</label><select id="ms-perfil"><option>diretor</option><option>coordenador</option><option>professor</option><option>aluno</option></select></div></div><button class="btn btn-primary" id="btn-ms-entrar">Entrar em modo suporte</button><p style="color:var(--text-light);margin-top:8px">Modo suporte simula o perfil escolhido na escola selecionada e registra auditoria local de teste.</p></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Escola</th><th>Perfil</th><th>Data</th></tr></thead><tbody>${logs.map(l=>`<tr><td>${esc(l.escola)}</td><td>${esc(l.perfil)}</td><td>${fmtDate(l.data)}</td></tr>`).join('') || '<tr><td colspan="3" style="padding:24px;text-align:center;color:var(--text-light)">Nenhum uso registrado.</td></tr>'}</tbody></table></div></div>`;
+  const escolaOpts = escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
+
+  setTimeout(() => {
+    const carregar = async () => {
+      const tbody = document.getElementById('ms-users-body');
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">Carregando...</td></tr>';
+      try {
+        const params = {};
+        const escolaId = document.getElementById('ms-escola')?.value || '';
+        const perfil = document.getElementById('ms-perfil')?.value || '';
+        const search = document.getElementById('ms-search')?.value?.trim() || '';
+        if (escolaId) params.escola_id = escolaId;
+        if (perfil) params.perfil = perfil;
+        if (search) params.search = search;
+        const usuarios = await api.adminPlatform.suporteUsuarios(params);
+        tbody.innerHTML = usuarios.map(u => `
+          <tr>
+            <td><strong>${esc(u.nome)}</strong></td>
+            <td>${esc(u.email)}</td>
+            <td>${esc(PERFIL_LABEL[u.perfil] || u.perfil)}</td>
+            <td>${esc(u.escola_nome || '-')}</td>
+            <td>${esc(u.turma || u.matricula || '-')}</td>
+            <td><button class="btn btn-primary btn-sm" data-suporte-entrar="${u.id}">Entrar como este usuario</button></td>
+          </tr>`).join('') || '<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">Nenhum usuario encontrado.</td></tr>';
+        tbody.querySelectorAll('[data-suporte-entrar]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const motivo = document.getElementById('ms-motivo')?.value?.trim() || 'Suporte tecnico';
+            btn.disabled = true;
+            try {
+              await api.adminPlatform.entrarModoSuporte(btn.dataset.suporteEntrar, { motivo });
+              auth.updateFromMe(await api.auth.me());
+              window.location.reload();
+            } catch (e) {
+              alert(e.message);
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">${esc(e.message || 'Erro ao carregar usuarios.')}</td></tr>`;
+      }
+    };
+
+    ['ms-escola', 'ms-perfil'].forEach(id => document.getElementById(id)?.addEventListener('change', carregar));
+    document.getElementById('btn-ms-buscar')?.addEventListener('click', carregar);
+    document.getElementById('ms-search')?.addEventListener('input', () => {
+      clearTimeout(window.__atlasSuporteTimer);
+      window.__atlasSuporteTimer = setTimeout(carregar, 250);
+    });
+    carregar();
+  }, 100);
+
+  return `<div class="page-header"><h2>Modo Suporte</h2></div><div class="card" style="margin-bottom:16px"><div class="form-row"><div class="field"><label>Escola</label><select id="ms-escola"><option value="">Todas</option>${escolaOpts}</select></div><div class="field"><label>Perfil</label><select id="ms-perfil"><option value="">Todos</option><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option><option value="professor">Professor</option><option value="aluno">Aluno</option></select></div><div class="field"><label>Busca</label><input id="ms-search" placeholder="Nome, email, matricula ou turma"></div><div class="field" style="grid-column:1/-1"><label>Motivo do acesso</label><textarea id="ms-motivo" rows="3" placeholder="Suporte tecnico / validacao pos-deploy"></textarea></div></div><button class="btn btn-primary" id="btn-ms-buscar">Buscar usuarios</button><p style="color:var(--text-light);margin-top:8px">Sessao temporaria com auditoria e bloqueio de acoes sensiveis.</p></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Escola</th><th>Turma / Matricula</th><th>Acao</th></tr></thead><tbody id="ms-users-body"><tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">Carregando...</td></tr></tbody></table></div></div>`;
 }
 
 function escolaFields(prefix, values = {}) {
