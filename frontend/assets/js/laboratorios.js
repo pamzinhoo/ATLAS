@@ -78,7 +78,7 @@ export async function renderLaboratorios() {
       <div class="modal">
         <div class="modal-header">
           <h3>Nova Reserva</h3>
-          <button class="modal-close" id="modal-reserva-close">✕</button>
+          <button class="modal-close" id="modal-reserva-close"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="form-row">
           <div class="field">
@@ -146,7 +146,7 @@ async function loadReservas(labId, data) {
           await api.laboratorios.cancelar(btn.dataset.id);
           await loadReservas(labId, data);
         } catch (e) {
-          alert('Erro: ' + e.message);
+          showToast('Erro: ' + e.message, 'error');
         }
       });
     });
@@ -154,19 +154,38 @@ async function loadReservas(labId, data) {
     area.innerHTML = '<p style="color:var(--text-light)">Não foi possível carregar reservas.</p>';
   }
 }
+/**🕯️
 
+               ╭─────────────╮
+        ╭────╯  ✦            ✦ ╰────╮
+       ╭──╯                                 ╰──╮
+
+          🕯️ │      ╲      ▲      ╱       │ 🕯️
+              │       ╲    ╱ ╲    ╱        │
+              │        ╲ ╱     ╲ ╱         │
+             │         ╳ Satosh ╳          │
+              │        ╱ ╲     ╱ ╲         │
+              │       ╱    ╲ ╱    ╲        │
+
+         🕯️ │      ╱      ▼      ╲       │ 🕯️
+
+       ╰──╮                                 ╭──╯
+          ╰────╮   ✦      ✦   ╭────╯
+                   ╰───────────╯
+
+                   */ 
 async function salvarReserva() {
   const labId = parseInt(document.getElementById('res-lab')?.value);
   const data = document.getElementById('res-data')?.value;
   const inicio = document.getElementById('res-inicio')?.value;
   const fim = document.getElementById('res-fim')?.value;
   const objetivo = document.getElementById('res-objetivo')?.value;
-  if (!labId || !data || !inicio || !fim) { alert('Preencha todos os campos obrigatórios.'); return; }
+  if (!labId || !data || !inicio || !fim) { showToast('Preencha todos os campos obrigatórios.', 'warning'); return; }
   try {
     await api.laboratorios.reservar({ laboratorio_id: labId, data, horario_inicio: inicio, horario_fim: fim, objetivo });
     document.getElementById('modal-reserva').classList.remove('open');
     await loadReservas(labId, data);
   } catch (e) {
-    alert('Erro: ' + e.message);
+    showToast('Erro: ' + e.message, 'error');
   }
 }

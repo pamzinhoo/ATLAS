@@ -1147,35 +1147,6 @@ def enviar_comunicacao_global(body: dict, db: Session = Depends(get_db), current
     return {"message": "Comunicacao enviada", "escolas": len(escolas), "comunicados": criados, "notificacoes": notificacoes, "canal": canal}
 
 
-@router.post("/atlas-ai/escola")
-def salvar_atlas_ai_escola(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
-    import json
-    from pathlib import Path
-    escola_id = str(body.get("escola_id") or "global")
-    cfg_path = Path(__file__).resolve().parents[1] / "atlas_ai_config.json"
-    try:
-        cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {"escolas": {}}
-    except Exception:
-        cfg = {"escolas": {}}
-    cfg.setdefault("escolas", {})[escola_id] = {
-        "bloqueado": bool(body.get("bloqueado")),
-        "limite": int(body.get("limite") or 0),
-        "updated_at": datetime.utcnow().isoformat() + "Z",
-    }
-    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
-    _log(db, current_user, "update", "atlas_ai_config", None, {"escola_id": escola_id, "bloqueado": bool(body.get("bloqueado"))})
-    db.commit()
-    return {"message": "Configuracao salva", "config": cfg["escolas"][escola_id]}
-
-
-@router.get("/atlas-ai/status")
-def atlas_ai_status(current_user: Usuario = Depends(admin_only)):
-    import json
-    from pathlib import Path
-    cfg_path = Path(__file__).resolve().parents[1] / "atlas_ai_config.json"
-    cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {"escolas": {}}
-    return cfg
-
 
 @router.get("/atualizacoes")
 def listar_atualizacoes(db: Session = Depends(get_db), current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador"))):

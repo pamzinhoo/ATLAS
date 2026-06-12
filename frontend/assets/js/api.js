@@ -68,12 +68,16 @@ export const api = {
     login: (email, senha, lembrar) => request('POST', '/auth/login', { email, senha, lembrar }),
     cadastro: (nome, email, senha, lembrar, perfil = 'aluno', codigo_responsavel = null) =>
       request('POST', '/auth/cadastro', { nome, email, senha, lembrar, perfil, codigo_responsavel }),
-    googleStartUrl: () => `${API_BASE}/auth/google/start`,
+    googleStartUrl: (perfil, token) => {
+      const p = new URLSearchParams({ perfil: perfil || 'login' });
+      if (token) p.set('token', token);
+      return `${API_BASE}/auth/google/start?${p}`;
+    },
     logout: () => request('POST', '/auth/logout'),
     me: () => request('GET', '/auth/me'),
     consentimento: (v) => request('PUT', '/auth/consentimento', { consentimento: v }),
     vincularResponsavel: (codigo) => request('POST', '/auth/responsavel/vincular', { codigo }),
-    vincularAlunoEscola: (codigo_escolar) => request('POST', '/auth/aluno/vincular-escola', { codigo_escolar }),
+    alterarVinculoResponsavel: (codigo) => request('PUT', '/auth/responsavel/alterar-vinculo', { codigo }),
     vincularEscola: (codigo_escolar) => request('POST', '/auth/aluno/vincular-escola', { codigo_escolar }),
     escolaCodigo: () => request('GET', '/auth/escola/codigo'),
   },
@@ -172,8 +176,6 @@ export const api = {
     togglePlano:    (id)         => request('PUT',  `/admin-global/planos/${id}/toggle`),
     excluirPlano:   (id)         => request('DELETE', `/admin-global/planos/${id}`),
     enviarComunicado: (body)     => request('POST', '/admin-global/comunicacao', body),
-    salvarAiEscola: (body)       => request('POST', '/admin-global/atlas-ai/escola', body),
-    aiStatus:       ()           => request('GET', '/admin-global/atlas-ai/status'),
     listarAtualizacoes: ()       => request('GET', '/admin-global/atualizacoes'),
     publicarAtualizacao: (body)  => request('POST', '/admin-global/atualizacoes', body),
     excluirAtualizacao: (id)      => request('DELETE', `/admin-global/atualizacoes/${id}`),
@@ -195,9 +197,6 @@ export const api = {
     criarDisciplina:   (body)       => request('POST', '/coordenador/disciplinas', body),
     atribuirProfessor: (discId, professorId) => request('PUT', `/coordenador/disciplinas/${discId}/professor`, { professor_id: professorId }),
     removerDisciplina: (id)         => request('DELETE', `/coordenador/disciplinas/${id}`),
-  },
-  atlasAi: {
-    chat: (mensagem, historico) => request('POST', '/atlas-ai/chat', { mensagem, historico }),
   },
   conquistas: {
     list: (alunoId) => request('GET', `/conquistas/${alunoId ? '?aluno_id=' + alunoId : ''}`),

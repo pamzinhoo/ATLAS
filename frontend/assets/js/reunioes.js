@@ -19,7 +19,7 @@ async function renderProfessorReunioes() {
         try {
           await api.del(`/reunioes/slots/${btn.dataset.id}`);
           window.atlasNav('reunioes');
-        } catch (e) { alert(e.message); }
+        } catch (e) { showToast(e.message, 'error'); }
       });
     });
   }, 100);
@@ -68,7 +68,7 @@ function slotCard(s, agendado) {
           ${ag.motivo ? `<p style="font-size:12px;color:var(--text-light);margin:4px 0 0">Motivo: ${ag.motivo}</p>` : ''}
           ` : '<span class="badge" style="background:#dcfce7;color:#16a34a">Disponível</span>'}
         </div>
-        ${!agendado ? `<button class="btn btn-sm btn-del-slot" data-id="${s.id}" style="background:#fee2e2;color:#dc2626">🗑</button>` : ''}
+        ${!agendado ? `<button class="btn btn-sm btn-del-slot" data-id="${s.id}" style="background:#fee2e2;color:#dc2626"><i class="fa-solid fa-trash"></i></button>` : ''}
       </div>
     </div>`;
 }
@@ -76,11 +76,11 @@ function slotCard(s, agendado) {
 async function criarSlot() {
   const data = document.getElementById('slot-data')?.value;
   const horario = document.getElementById('slot-horario')?.value;
-  if (!data || !horario) return alert('Informe data e horário');
+  if (!data || !horario) return showToast('Informe data e horário', 'warning');
   try {
     await api.post(`/reunioes/slots?data=${data}&horario=${horario}`);
     window.atlasNav('reunioes');
-  } catch (e) { alert(e.message); }
+  } catch (e) { showToast(e.message, 'error'); }
 }
 
 async function renderResponsavelReunioes() {
@@ -98,9 +98,9 @@ async function renderResponsavelReunioes() {
         const motivo = prompt('Motivo da reunião (opcional):');
         try {
           await api.post(`/reunioes/agendar/${btn.dataset.id}?motivo=${encodeURIComponent(motivo || '')}`);
-          alert('Reunião agendada com sucesso!');
+          showToast('Reunião agendada com sucesso!');
           window.atlasNav('reunioes');
-        } catch (e) { alert(e.message); }
+        } catch (e) { showToast(e.message, 'error'); }
       });
     });
     document.querySelectorAll('.btn-cancelar-ag').forEach(btn => {

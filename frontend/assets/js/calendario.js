@@ -141,7 +141,7 @@ export async function renderCalendário() {
       const descricao = document.getElementById('ev-descricao')?.value?.trim() || null;
 
       if (!titulo || !dataInicio) {
-        alert('Preencha titulo e data de inicio.');
+        showToast('Preencha titulo e data de inicio.', 'warning');
         return;
       }
 
@@ -150,7 +150,7 @@ export async function renderCalendário() {
         fecharModalEvento();
         await renderMonth(canDelete);
       } catch (e) {
-        alert(e.message);
+        showToast(e.message, 'error');
       }
     });
   }, 50);
@@ -303,7 +303,7 @@ function renderEventosDoMes(eventos, canDelete = false) {
         await api.calendario.delete(btn.dataset.id);
         await renderMonth(canDelete);
       } catch (e) {
-        alert(e.message);
+        showToast(e.message, 'error');
       }
     });
   });

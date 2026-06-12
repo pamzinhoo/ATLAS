@@ -106,7 +106,7 @@ async function salvarCronograma() {
   const turmaId = parseInt(document.getElementById('cronograma-turma')?.value, 10);
   const ano = parseInt(document.getElementById('cronograma-ano')?.value, 10);
   if (!turmaId) {
-    alert('Selecione uma turma.');
+    showToast('Selecione uma turma.', 'warning');
     return;
   }
   if (btn) {
@@ -117,7 +117,7 @@ async function salvarCronograma() {
     await api.cronograma.save({ ano_letivo: ano, turma_id: turmaId, aulas: fromInputs() });
     if (btn) btn.textContent = 'Salvo';
   } catch (e) {
-    alert(e.message);
+    showToast(e.message, 'error');
     if (btn) btn.textContent = 'Erro ao salvar';
   } finally {
     setTimeout(() => {

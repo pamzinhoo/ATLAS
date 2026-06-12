@@ -15,7 +15,7 @@ export async function renderCriarTurma() {
       const sala = document.getElementById('turma-sala')?.value?.trim() || null;
 
       if (!nome || !serie || !turno) {
-        alert('Preencha nome, serie e turno da turma.');
+        showToast('Preencha nome, serie e turno da turma.', 'warning');
         return;
       }
 
@@ -27,10 +27,10 @@ export async function renderCriarTurma() {
           if (!/Method Not Allowed|405|Acesso negado|Not Found|404/i.test(err.message)) throw err;
           await api.admin.criarTurma(payload);
         }
-        alert('Turma criada com sucesso.');
+        showToast('Turma criada com sucesso.');
         window.atlasNav?.('coord-professores');
       } catch (e) {
-        alert(e.message);
+        showToast(e.message, 'error');
       }
     });
   }, 100);
@@ -122,15 +122,15 @@ export async function renderDiretorProfissionais() {
         perfil: document.getElementById('diretor-prof-perfil')?.value || 'coordenador',
       };
       if (!body.nome || !body.email || !body.senha) {
-        alert('Preencha nome, e-mail e senha.');
+        showToast('Preencha nome, e-mail e senha.', 'warning');
         return;
       }
       try {
         await api.admin.criarProfissional(body);
-        alert('Profissional criado com sucesso.');
+        showToast('Profissional criado com sucesso.');
         window.atlasNav?.('diretor-profissionais');
       } catch (e) {
-        alert(e.message);
+        showToast(e.message, 'error');
       }
     });
 
@@ -142,10 +142,10 @@ export async function renderDiretorProfissionais() {
         if (!confirm(`Desativar ${perfil} "${nome}"?\n\nO usuário perderá o acesso ao sistema. Esta ação pode ser revertida pelo administrador.`)) return;
         try {
           await api.admin.deletarProfessor(id);
-          alert(`${perfil} "${nome}" desativado com sucesso.`);
+          showToast(`${perfil} "${nome}" desativado com sucesso.`);
           window.atlasNav?.('diretor-profissionais');
         } catch (e) {
-          alert(e.message);
+          showToast(e.message, 'error');
         }
       });
     });
@@ -264,15 +264,15 @@ export async function renderDesignarAluno() {
       const alunoId = parseInt(selectAluno?.value, 10);
       const turmaId = parseInt(document.getElementById('designar-turma-id')?.value, 10);
       if (!alunoId || !turmaId) {
-        alert('Escolha o aluno e a turma.');
+        showToast('Escolha o aluno e a turma.', 'warning');
         return;
       }
       try {
         await api.coordenador.designarAluno(alunoId, turmaId);
-        alert('Aluno designado para a turma.');
+        showToast('Aluno designado para a turma.');
         window.atlasNav?.('designar-aluno');
       } catch (e) {
-        alert(e.message);
+        showToast(e.message, 'error');
       }
     });
 
@@ -283,10 +283,10 @@ export async function renderDesignarAluno() {
       if (!confirm(`Desativar "${nome}"?\n\nO aluno perderá o acesso ao sistema. Esta ação pode ser revertida pelo administrador.`)) return;
       try {
         await api.admin.deletarAluno(alunoId);
-        alert(`Aluno "${nome}" desativado com sucesso.`);
+        showToast(`Aluno "${nome}" desativado com sucesso.`);
         window.atlasNav?.('designar-aluno');
       } catch (e) {
-        alert(e.message);
+        showToast(e.message, 'error');
       }
     });
   }, 100);
@@ -369,13 +369,13 @@ export async function renderCoordenador() {
           await api.coordenador.deletarTurma(turmaId);
         } catch (err) {
           if (!/Method Not Allowed|405|Not Found|404/i.test(err.message)) {
-            alert(err.message);
+            showToast(err.message, 'error');
             return;
           }
           try {
             await api.admin.deletarTurma(turmaId);
           } catch (e2) {
-            alert(e2.message);
+            showToast(e2.message, 'error');
             return;
           }
         }
@@ -401,7 +401,7 @@ export async function renderCoordenador() {
 
   return `
     <div class="page-header" style="margin-bottom:16px">
-      <h2 style="font-size:1.2em;font-weight:800">👩‍🏫 Gestão de Professores por Turma</h2>
+      <h2 style="font-size:1.2em;font-weight:800"><i class="fa-solid fa-chalkboard-user"></i> Gestão de Professores por Turma</h2>
     </div>
 
     <div style="display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start">
@@ -443,7 +443,7 @@ export async function renderCoordenador() {
       <div class="modal" style="max-width:440px">
         <div class="modal-header">
           <h3>Nova Disciplina</h3>
-          <button class="modal-close" id="modal-disc-close">✕</button>
+          <button class="modal-close" id="modal-disc-close"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="form-row">
           <div class="field" style="grid-column:1/-1">
@@ -510,7 +510,7 @@ async function renderDisciplinas(turmaId) {
                   </td>
                   <td style="text-align:center">${d.carga_horaria || '—'}h</td>
                   <td>
-                    <button class="btn btn-danger btn-sm btn-rm-disc" data-disc="${d.id}" title="Remover disciplina">✕</button>
+                    <button class="btn btn-danger btn-sm btn-rm-disc" data-disc="${d.id}" title="Remover disciplina"><i class="fa-solid fa-xmark"></i></button>
                   </td>
                 </tr>`).join('')}
             </tbody>
@@ -527,7 +527,7 @@ async function renderDisciplinas(turmaId) {
         sel.style.borderColor = '#22c55e';
         setTimeout(() => sel.style.borderColor = '', 1500);
       } catch (err) {
-        alert(err.message);
+        showToast(err.message, 'error');
         sel.style.borderColor = '#ef4444';
       }
     });
@@ -541,7 +541,7 @@ async function renderDisciplinas(turmaId) {
       try {
         await api.coordenador.removerDisciplina(discId);
         btn.closest('tr').remove();
-      } catch (e) { alert(e.message); }
+      } catch (e) { showToast(e.message, 'error'); }
     });
   });
 
@@ -552,12 +552,12 @@ async function renderDisciplinas(turmaId) {
 }
 
 async function salvarDisciplina() {
-  if (!_turmaSelecionada) { alert('Selecione uma turma primeiro.'); return; }
+  if (!_turmaSelecionada) { showToast('Selecione uma turma primeiro.', 'warning'); return; }
   const nome  = document.getElementById('disc-nome')?.value?.trim();
   const profId = document.getElementById('disc-prof')?.value ? parseInt(document.getElementById('disc-prof').value) : null;
   const ch    = parseInt(document.getElementById('disc-ch')?.value) || null;
 
-  if (!nome) { alert('Informe o nome da disciplina.'); return; }
+  if (!nome) { showToast('Informe o nome da disciplina.', 'warning'); return; }
 
   try {
     await api.coordenador.criarDisciplina({
@@ -568,7 +568,7 @@ async function salvarDisciplina() {
     });
     fecharModalDisc();
     await renderDisciplinas(_turmaSelecionada);
-  } catch (e) { alert(e.message); }
+  } catch (e) { showToast(e.message, 'error'); }
 }
 
 function fecharModalDisc() {

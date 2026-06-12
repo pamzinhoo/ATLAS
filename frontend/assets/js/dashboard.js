@@ -65,22 +65,22 @@ async function renderAlunoDash(nome) {
     <p style="margin-bottom:16px;color:var(--text-light)">Olá, <strong>${nome}</strong>! Bem-vindo ao ATLAS.</p>
     <div class="dash-grid">
       <div class="dash-card" onclick="window.atlasNav('notas')">
-        <div class="dc-icon">📊</div>
+        <div class="dc-icon"><i class="fa-solid fa-chart-bar"></i></div>
         <div class="dc-value">${mediaGeral}</div>
         <div class="dc-label">Média Geral</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('frequencia')">
-        <div class="dc-icon">✅</div>
+        <div class="dc-icon"><i class="fa-solid fa-circle-check" style="color:#16a34a"></i></div>
         <div class="dc-value" style="color:${freq.percentual>=75?'#16a34a':'#dc2626'}">${freq.percentual}%</div>
         <div class="dc-label">Frequência</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('frequencia')">
-        <div class="dc-icon">❌</div>
+        <div class="dc-icon"><i class="fa-solid fa-circle-xmark" style="color:#dc2626"></i></div>
         <div class="dc-value" style="color:#dc2626">${freq.faltas}</div>
         <div class="dc-label">Faltas</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('tarefas')">
-        <div class="dc-icon">📋</div>
+        <div class="dc-icon"><i class="fa-solid fa-clipboard-list"></i></div>
         <div class="dc-value" style="color:${tarefasPendentes>0?'#f59e0b':'#16a34a'}">${tarefasPendentes}</div>
         <div class="dc-label">Tarefas Pendentes</div>
       </div>
@@ -129,32 +129,32 @@ async function renderProfDash(nome) {
     ${renderPlanLinks(auth.getPerfil() === 'diretor' ? 'dashboard_diretor' : 'dashboard_coordenador')}
     <div class="dash-grid">
       <div class="dash-card" onclick="window.atlasNav('notas')">
-        <div class="dc-icon">📝</div>
+        <div class="dc-icon"><i class="fa-solid fa-pen-to-square"></i></div>
         <div class="dc-value">→</div>
         <div class="dc-label">Lançar Notas</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('frequencia')">
-        <div class="dc-icon">✅</div>
+        <div class="dc-icon"><i class="fa-solid fa-circle-check" style="color:#16a34a"></i></div>
         <div class="dc-value">→</div>
         <div class="dc-label">Registrar Frequência</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('tarefas')">
-        <div class="dc-icon">📋</div>
+        <div class="dc-icon"><i class="fa-solid fa-clipboard-list"></i></div>
         <div class="dc-value" style="color:${tarefasPendentes>0?'#f59e0b':'#16a34a'}">${tarefasPendentes || '→'}</div>
         <div class="dc-label">Entregas p/ Corrigir</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('diario')">
-        <div class="dc-icon">📓</div>
+        <div class="dc-icon"><i class="fa-solid fa-book-open"></i></div>
         <div class="dc-value">→</div>
         <div class="dc-label">Diário de Classe</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('mural')">
-        <div class="dc-icon">📌</div>
+        <div class="dc-icon"><i class="fa-solid fa-thumbtack"></i></div>
         <div class="dc-value">→</div>
         <div class="dc-label">Mural da Turma</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('reunioes')">
-        <div class="dc-icon">📅</div>
+        <div class="dc-icon"><i class="fa-solid fa-calendar-days"></i></div>
         <div class="dc-value">→</div>
         <div class="dc-label">Reuniões</div>
       </div>
@@ -175,7 +175,7 @@ async function renderCoordDash(nome) {
       <td>${a.turma || '—'}</td>
       <td>${a.media_geral ?? '—'}</td>
       <td>${a.frequencia_percentual != null ? a.frequencia_percentual + '%' : '—'}</td>
-      <td><span class="badge ${a.nivel_risco === 'alto' ? 'badge-red' : 'badge-mid'}">${a.nivel_risco === 'alto' ? '⚠ Alto' : '~ Médio'}</span></td>
+      <td><span class="badge ${a.nivel_risco === 'alto' ? 'badge-red' : 'badge-mid'}">${a.nivel_risco === 'alto' ? '<i class="fa-solid fa-triangle-exclamation"></i> Alto' : 'Médio'}</span></td>
     </tr>`).join('');
 
   return `
@@ -184,7 +184,7 @@ async function renderCoordDash(nome) {
     ${renderPlanLinks(auth.getPerfil() === 'diretor' ? 'dashboard_diretor' : 'dashboard_coordenador')}
     <div class="dash-grid">
       <div class="dash-card" style="cursor:pointer" onclick="window.atlasNav('risco')">
-        <div class="dc-icon" style="color:#dc2626">⚠</div>
+        <div class="dc-icon" style="color:#dc2626"><i class="fa-solid fa-triangle-exclamation"></i></div>
         <div class="dc-value" style="color:#dc2626">${alto.length}</div>
         <div class="dc-label">Risco Alto</div>
       </div>
@@ -194,12 +194,12 @@ async function renderCoordDash(nome) {
         <div class="dc-label">Risco Médio</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('diario-relatorio')">
-        <div class="dc-icon">📓</div>
+        <div class="dc-icon"><i class="fa-solid fa-book-open"></i></div>
         <div class="dc-value">→</div>
         <div class="dc-label">Diário de Classe</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('documentos')">
-        <div class="dc-icon">📄</div>
+        <div class="dc-icon"><i class="fa-solid fa-file-lines"></i></div>
         <div class="dc-value">→</div>
         <div class="dc-label">Documentos</div>
       </div>
@@ -213,7 +213,7 @@ async function renderCoordDash(nome) {
       </table>
     </div>
     <button class="btn btn-primary" style="margin-top:10px" onclick="window.atlasNav('risco')">Ver todos (${em_risco.length})</button>
-    ` : '<p style="color:#16a34a;margin-top:16px">✓ Nenhum aluno em risco detectado.</p>'}`;
+    ` : '<p style="color:#16a34a;margin-top:16px"><i class="fa-solid fa-check"></i> Nenhum aluno em risco detectado.</p>'}`;
 }
 
 async function renderRespDash(nome) {
@@ -262,22 +262,22 @@ async function renderRespDash(nome) {
     <p style="margin-bottom:16px;color:var(--text-light)">Bem-vindo(a), <strong>${nome}</strong>!</p>
     <div class="dash-grid">
       <div class="dash-card" onclick="window.atlasNav('notas')">
-        <div class="dc-icon">📊</div>
+        <div class="dc-icon"><i class="fa-solid fa-chart-bar"></i></div>
         <div class="dc-value">${mediaGeral}</div>
         <div class="dc-label">Média Geral</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('frequencia')">
-        <div class="dc-icon">✅</div>
+        <div class="dc-icon"><i class="fa-solid fa-circle-check" style="color:#16a34a"></i></div>
         <div class="dc-value" style="color:${freqBarCor}">${freq.percentual}%</div>
         <div class="dc-label">Frequência</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('frequencia')">
-        <div class="dc-icon">❌</div>
+        <div class="dc-icon"><i class="fa-solid fa-circle-xmark" style="color:#dc2626"></i></div>
         <div class="dc-value" style="color:#dc2626">${freq.faltas}</div>
         <div class="dc-label">Faltas</div>
       </div>
       <div class="dash-card" onclick="window.atlasNav('tarefas')">
-        <div class="dc-icon">📋</div>
+        <div class="dc-icon"><i class="fa-solid fa-clipboard-list"></i></div>
         <div class="dc-value" style="color:${tarefasPendentes>0?'#f59e0b':'#16a34a'}">${tarefasPendentes}</div>
         <div class="dc-label">Tarefas Pendentes</div>
       </div>
@@ -292,7 +292,7 @@ async function renderRespDash(nome) {
         <div style="background:${freqBarCor};width:${freq.percentual}%;height:100%;border-radius:100px;transition:width .4s"></div>
       </div>
       <div style="font-size:11px;color:${freqBarCor};margin-top:4px;font-weight:600">
-        ${freq.percentual >= 75 ? '✓ Frequência regular' : '⚠ Abaixo do mínimo de 75%'}
+        ${freq.percentual >= 75 ? '<i class="fa-solid fa-check"></i> Frequência regular' : '<i class="fa-solid fa-triangle-exclamation"></i> Abaixo do mínimo de 75%'}
       </div>
     </div>
 
@@ -321,8 +321,8 @@ async function renderRespDash(nome) {
       </table>
     </div>` : ''}
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px">
-      <button class="btn btn-primary" onclick="window.atlasNav('reunioes')">📅 Agendar Reunião com Professor</button>
-      <button class="btn btn-secondary" onclick="window.atlasNav('documentos')">📄 Solicitar Documento</button>
+      <button class="btn btn-primary" onclick="window.atlasNav('reunioes')"><i class="fa-solid fa-calendar-days"></i> Agendar Reunião com Professor</button>
+      <button class="btn btn-secondary" onclick="window.atlasNav('documentos')"><i class="fa-solid fa-file-lines"></i> Solicitar Documento</button>
     </div>`;
 }
 
@@ -334,36 +334,36 @@ async function renderAdminDash() {
     <div class="section-title">PAINEL ADMINISTRATIVO</div>
     <div class="dash-grid">
       <div class="dash-card">
-        <div class="dc-icon">🎓</div>
+        <div class="dc-icon"><i class="fa-solid fa-graduation-cap"></i></div>
         <div class="dc-value">${met.total_alunos}</div>
         <div class="dc-label">Alunos</div>
       </div>
       <div class="dash-card">
-        <div class="dc-icon">👨‍🏫</div>
+        <div class="dc-icon"><i class="fa-solid fa-chalkboard-user"></i></div>
         <div class="dc-value">${met.total_professores}</div>
         <div class="dc-label">Professores</div>
       </div>
       <div class="dash-card">
-        <div class="dc-icon">🏫</div>
+        <div class="dc-icon"><i class="fa-solid fa-school"></i></div>
         <div class="dc-value">${met.total_turmas}</div>
         <div class="dc-label">Turmas Ativas</div>
       </div>
       <div class="dash-card">
-        <div class="dc-icon">✅</div>
+        <div class="dc-icon"><i class="fa-solid fa-circle-check" style="color:#16a34a"></i></div>
         <div class="dc-value">${met.frequencia_media}%</div>
         <div class="dc-label">Freq. Média</div>
       </div>
       <div class="dash-card">
-        <div class="dc-icon">👤</div>
+        <div class="dc-icon"><i class="fa-solid fa-user"></i></div>
         <div class="dc-value">${met.total_usuarios || '-'}</div>
         <div class="dc-label">Usuários</div>
       </div>
     </div>
     <div class="section-title" style="margin-top:8px">ACESSO RÁPIDO</div>
     <div style="display:flex;flex-wrap:wrap;gap:10px">
-      <button class="btn btn-primary" onclick="document.querySelectorAll('[data-route=admin-alunos]')[0]?.click()">👥 Gerenciar Alunos</button>
-      <button class="btn btn-primary" onclick="document.querySelectorAll('[data-route=admin-professores]')[0]?.click()">👨‍🏫 Professores</button>
-      <button class="btn btn-primary" onclick="document.querySelectorAll('[data-route=admin-turmas]')[0]?.click()">🏫 Turmas</button>
-      <button class="btn btn-secondary" onclick="document.querySelectorAll('[data-route=admin-auditoria]')[0]?.click()">📋 Auditoria</button>
+      <button class="btn btn-primary" onclick="document.querySelectorAll('[data-route=admin-alunos]')[0]?.click()"><i class="fa-solid fa-users"></i> Gerenciar Alunos</button>
+      <button class="btn btn-primary" onclick="document.querySelectorAll('[data-route=admin-professores]')[0]?.click()"><i class="fa-solid fa-chalkboard-user"></i> Professores</button>
+      <button class="btn btn-primary" onclick="document.querySelectorAll('[data-route=admin-turmas]')[0]?.click()"><i class="fa-solid fa-school"></i> Turmas</button>
+      <button class="btn btn-secondary" onclick="document.querySelectorAll('[data-route=admin-auditoria]')[0]?.click()"><i class="fa-solid fa-clipboard-list"></i> Auditoria</button>
     </div>`;
 }

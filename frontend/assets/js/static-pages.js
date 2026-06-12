@@ -38,10 +38,10 @@ export function renderEmail() {
       <p>Todos os alunos e servidores das escolas estaduais do Paraná possuem acesso ao e-mail institucional fornecido pela Secretaria da Educação.</p>
       <div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px 0">
         <a href="https://mail.google.com" target="_blank" class="btn btn-primary" style="text-decoration:none;color:#fff;background:#1A3557">
-          📧 Acessar Gmail Institucional
+          <i class="fa-solid fa-envelope"></i> Acessar Gmail Institucional
         </a>
         <a href="https://outlook.office.com" target="_blank" class="btn btn-secondary" style="text-decoration:none">
-          📨 Acessar Outlook
+          <i class="fa-solid fa-envelope-open"></i> Acessar Outlook
         </a>
       </div>
       <p><strong>Formato do e-mail:</strong></p>
@@ -138,7 +138,7 @@ export function renderManual() {
     { icon: 'notebook', titulo: 'Notas e tarefas', texto: 'Veja notas, acompanhe entregas e mantenha a rotina academica organizada.' },
     { icon: 'calendar', titulo: 'Calendário', texto: 'Confira eventos, provas, reunioes, datas letivas e cronogramas.' },
     { icon: 'books', titulo: 'Biblioteca e documentos', texto: 'Acesse emprestimos, materiais institucionais e arquivos escolares.' },
-    { icon: 'robot', titulo: 'ATLAS AI e recursos', texto: 'Use o assistente do sistema e outros servicos complementares da plataforma.' },
+    { icon: 'squares-four', titulo: 'Recursos complementares', texto: 'Acesse laboratórios, cantina, saúde, ranking e outros serviços da plataforma.' },
   ];
 
   const perfis = [
@@ -306,7 +306,6 @@ function renderFuncoesOld() {
     { icon: 'books',          label: 'Biblioteca',     route: 'biblioteca' },
     { icon: 'calendar',       label: 'Calendário',     route: 'calendario' },
     { icon: 'trophy',         label: 'Ranking',        route: 'ranking' },
-    { icon: 'robot',          label: 'ATLAS AI',       route: 'atlas-ai' },
     { icon: 'flask',          label: 'Laboratórios',   route: 'laboratorios' },
   ];
   return `
@@ -344,7 +343,6 @@ export function renderFuncoes() {
     { icon: 'chat-circle',    label: 'Chat da Turma',  route: 'chat' },
     { icon: 'calendar',       label: 'Calendário',     route: 'calendario' },
     { icon: 'trophy',         label: 'Ranking',        route: 'ranking' },
-    { icon: 'robot',          label: 'ATLAS AI',       route: 'atlas-ai' },
     { icon: 'flask',          label: 'Laboratorios',   route: 'laboratorios' },
   ];
 
@@ -403,17 +401,17 @@ export async function renderSaúde() {
         const btn = document.getElementById('btn-enviar-chamado-psicologo');
         const msg = document.getElementById('psicologo-mensagem')?.value?.trim();
         if (!msg || msg.length < 10) {
-          alert('Descreva brevemente o motivo do atendimento.');
+          showToast('Descreva brevemente o motivo do atendimento.');
           return;
         }
         btn.disabled = true;
         btn.textContent = 'Enviando...';
         try {
           await api.saude.criarChamadoPsicologo(msg);
-          alert('Chamado enviado para a equipe escolar.');
+          showToast('Chamado enviado para a equipe escolar.');
           window.atlasNav?.('saude');
         } catch (e) {
-          alert(e.message);
+          showToast(e.message, 'error');
           btn.disabled = false;
           btn.textContent = 'Solicitar atendimento';
         }

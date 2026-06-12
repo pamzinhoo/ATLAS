@@ -95,6 +95,7 @@ echo   coordenacao@escola.pr.gov.br / coord123
 echo   joao.silva@escola.pr.gov.br  / prof123
 echo   carlos.alves@escola.pr.gov.br / aluno123
 echo   responsavel1@escola.pr.gov.br / resp123
+echo  	diretor@escola.pr.gov.br / diretor123
 echo.
 
 :: Iniciar frontend em janela separada

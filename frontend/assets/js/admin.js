@@ -9,7 +9,7 @@ export async function renderAdminEntrada() {
     document.getElementById('btn-admin-escola')?.addEventListener('click', async () => {
       const escolaId = document.getElementById('admin-escola-select')?.value;
       if (!escolaId) {
-        alert('Escolha uma escola.');
+        showToast('Escolha uma escola.', 'warning');
         return;
       }
       reRender('<div class="loading"><div class="spinner"></div> Carregando escola...</div>');
@@ -50,7 +50,6 @@ export async function renderAdmin(section = 'sa-dashboard') {
     case 'sa-analytics': return renderSaAnalytics();
     case 'sa-modulos': return renderSaModulos();
     case 'sa-flags': return renderSaFlags();
-    case 'sa-ai': return renderSaAI();
     case 'sa-backups': return renderSaBackups();
     case 'sa-atualizacoes': return renderSaAtualizacoes();
     case 'sa-modo-suporte': return renderSaModoSuporte();
@@ -184,7 +183,7 @@ async function renderSaContratos() {
           if (badgeWrap) badgeWrap.innerHTML = statusBadge(select.value);
         } catch (e) {
           select.value = previous;
-          alert(e.message);
+          showToast(e.message, 'error');
         }
       });
     });
@@ -263,7 +262,7 @@ async function renderSaSuporte() {
       const mensagem = document.getElementById('ticket-desc')?.value?.trim();
       const prioridade = document.getElementById('ticket-prioridade')?.value || 'Média';
       const escola = document.getElementById('ticket-escola-modal')?.value || document.getElementById('ticket-escola')?.value || escolaPadrao;
-      if (!titulo || !categoria || !mensagem) { alert('Preencha título, categoria e descrição.'); return; }
+      if (!titulo || !categoria || !mensagem) { showToast('Preencha título, categoria e descrição.', 'warning'); return; }
       tickets.push({ id: nextAdminId(tickets), escola, titulo, categoria, prioridade, status: 'aberto', responsavel: 'Admin', criador: 'Admin', mensagem, data: new Date().toISOString() });
       saveAdminStore('tickets', tickets);
       document.getElementById('ticket-modal')?.classList.remove('open');
@@ -300,7 +299,7 @@ export function renderDiretorSuporte() {
       const categoria = document.getElementById('dir-ticket-categoria')?.value?.trim();
       const mensagem = document.getElementById('dir-ticket-desc')?.value?.trim();
       const prioridade = document.getElementById('dir-ticket-prioridade')?.value || 'Média';
-      if (!titulo || !categoria || !mensagem) { alert('Preencha título, categoria e descrição.'); return; }
+      if (!titulo || !categoria || !mensagem) { showToast('Preencha título, categoria e descrição.', 'warning'); return; }
       tickets.push({ id: nextAdminId(tickets), escola, titulo, categoria, prioridade, status: 'aberto', responsavel: 'Admin', criador: 'Diretor', mensagem, data: new Date().toISOString() });
       saveAdminStore('tickets', tickets);
       document.getElementById('dir-ticket-modal')?.classList.remove('open');
@@ -322,7 +321,7 @@ async function renderSaComunicacao() {
       const conteudo = document.getElementById('com-conteudo')?.value?.trim();
       const destino = document.getElementById('com-destino')?.value || 'Todas as escolas';
       const canal = document.getElementById('com-canal')?.value || 'Interno';
-      if (!titulo || !conteudo) { alert('Informe título e mensagem.'); return; }
+      if (!titulo || !conteudo) { showToast('Informe título e mensagem.', 'warning'); return; }
       const registro = { id: nextAdminId(msgs), titulo, conteudo, destino, canal, status: 'publicado', data: new Date().toISOString() };
       try {
         await api.adminPlatform.enviarComunicado({ titulo, conteudo, destino, canal });
@@ -353,7 +352,7 @@ async function renderSaAnalytics() {
 async function renderSaModulos() {
   let escolas = [];
   try { escolas = await api.adminPlatform.escolas(); } catch {}
-  const mods = ['Atlas AI','Biblioteca','Cantina','Patrimônio','Saúde','Reservas','Laboratórios','Documentos','Ranking'];
+  const mods = ['Biblioteca','Cantina','Patrimônio','Saúde','Reservas','Laboratórios','Documentos','Ranking'];
   let cfg = adminStore('modulos', {});
   setTimeout(() => {
     document.querySelectorAll('[data-modulo]').forEach(ch => ch.addEventListener('change', () => {
@@ -374,40 +373,14 @@ async function renderSaFlags() {
   return `<div class="page-header"><h2>Feature Flags</h2></div><div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="btn btn-primary" id="btn-flag-add">+ Nova Flag</button></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Flag</th><th>Alvo</th><th>Status</th><th>Ação</th></tr></thead><tbody>${flags.map(f=>`<tr><td><strong>${esc(f.nome)}</strong></td><td>${esc(f.alvo)}</td><td>${statusBadge(f.status)}</td><td><button class="btn btn-secondary btn-sm" data-flag-toggle="${f.id}">Ativar/Desativar</button></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
-async function renderSaAI() {
-  let escolas = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
-  let limites = adminStore('ai_limites', { global: 1000, usado: 127, escolas: {} });
-  if (!limites || typeof limites !== 'object' || Array.isArray(limites)) limites = { global: 1000, usado: 127, escolas: {} };
-  if (!limites.escolas || typeof limites.escolas !== 'object' || Array.isArray(limites.escolas)) limites.escolas = {};
-  if (!Number.isFinite(Number(limites.global))) limites.global = 1000;
-  if (!Number.isFinite(Number(limites.usado))) limites.usado = 127;
-  const escolaAtual = escolas[0]?.id || 'global';
-  setTimeout(()=>{
-    document.getElementById('ai-escola')?.addEventListener('change', async () => reRender(await renderSaAI()));
-    document.getElementById('btn-ai-save')?.addEventListener('click', async ()=>{
-      const escola_id = document.getElementById('ai-escola')?.value || 'global';
-      const bloqueado = !!document.getElementById('ai-bloq')?.checked;
-      const limite = Number(document.getElementById('ai-limite')?.value || 0);
-      limites.global = limite;
-      limites.escolas[escola_id] = { bloqueado, limite, updated_at: new Date().toISOString() };
-      saveAdminStore('ai_limites',limites);
-      try { await api.adminPlatform.salvarAiEscola({ escola_id, bloqueado, limite }); } catch {}
-      alert('Configuração da Atlas AI salva para a escola.');
-      reRender(await renderSaAI());
-    });
-  },100);
-  const cfg = limites.escolas[escolaAtual] || { bloqueado:false, limite:limites.global };
-  return `<div class="page-header"><h2>Atlas AI</h2></div><div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">${card('IA', limites.usado, 'Perguntas usadas')} ${card('LIM', cfg.limite || limites.global, 'Limite da escola')} ${card('STS', cfg.bloqueado ? 'Bloqueado' : 'Liberado', 'Status')}</div><div class="card" style="max-width:680px"><div class="field"><label>Escola</label><select id="ai-escola">${escolas.map(e=>`<option value="${esc(e.id)}" ${String(e.id)===String(escolaAtual)?'selected':''}>${esc(e.nome)}</option>`).join('') || '<option value="global">Global</option>'}</select></div><div class="field"><label>Limite de perguntas para a escola</label><input type="number" id="ai-limite" value="${esc(cfg.limite || limites.global)}"></div><label style="display:flex;gap:10px;align-items:center;margin:12px 0"><input type="checkbox" id="ai-bloq" ${cfg.bloqueado?'checked':''}> Bloquear Atlas AI para esta escola</label><button class="btn btn-primary" id="btn-ai-save">Salvar configuração</button></div>`;
-}
 
 async function renderSaBackups() {
   let data = {items: []};
   try { data = await api.adminPlatform.listarBackups(); } catch {}
   setTimeout(()=>{
     document.getElementById('btn-backup-manual')?.addEventListener('click', async()=>{
-      try { const b = await api.adminPlatform.gerarBackup(); alert(`Backup gerado: ${b.filename}`); reRender(await renderSaBackups()); }
-      catch(e){ alert(e.message); }
+      try { const b = await api.adminPlatform.gerarBackup(); showToast(`Backup gerado: ${b.filename}`); reRender(await renderSaBackups()); }
+      catch(e){ showToast(e.message, 'error'); }
     });
   },100);
   return `<div class="page-header"><h2>Backups</h2></div><div class="card" style="margin-bottom:16px"><button class="btn btn-primary" id="btn-backup-manual">Salvar manualmente o banco</button><p style="color:var(--text-light);margin-top:10px">SQLite: copia o arquivo .db real. Para backup automático a cada 24h, agende no servidor uma chamada para /admin-global/backups/manual.</p></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Tamanho real</th><th>Criado em</th><th>Download</th></tr></thead><tbody>${(data.items||[]).map(b=>`<tr><td>${esc(b.filename)}</td><td>${storageLabel((b.size_bytes || 0) / 1024 / 1024)}</td><td>${fmtDate(b.created_at)}</td><td><a class="btn btn-secondary btn-sm" href="${apiBaseUrl('/admin-global/backups/download/'+encodeURIComponent(b.filename))}" target="_blank">Baixar</a></td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:24px">Nenhum backup gerado.</td></tr>'}</tbody></table></div></div>`;
@@ -421,7 +394,7 @@ async function renderSaAtualizacoes() {
       const titulo = document.getElementById('upd-titulo')?.value?.trim();
       const versao = document.getElementById('upd-versao')?.value?.trim();
       const descricao = document.getElementById('upd-desc')?.value?.trim();
-      if(!titulo || !descricao){ alert('Informe título e descrição.'); return; }
+      if(!titulo || !descricao){ showToast('Informe título e descrição.', 'warning'); return; }
       try { await api.adminPlatform.publicarAtualizacao({titulo, versao, descricao}); }
       catch(e){ const local=adminStore('updates', []); local.unshift({id:nextAdminId(local), versao:versao||`2.0.${local.length+1}`, titulo, descricao, status:'publicado_local', data:new Date().toISOString()}); saveAdminStore('updates', local); }
       reRender(await renderSaAtualizacoes());
@@ -690,7 +663,7 @@ function readPlanoPayload(prefix) {
 }
 
 function planoForm(prefix, values = {}) {
-  const recursosBase = ['Comunicados', 'Notas', 'Frequência', 'Documentos', 'Cantina', 'Reservas', 'Biblioteca', 'Laboratórios', 'Saúde', 'Ranking', 'Atlas AI', 'Patrimônio'];
+  const recursosBase = ['Comunicados', 'Notas', 'Frequência', 'Documentos', 'Cantina', 'Reservas', 'Biblioteca', 'Laboratórios', 'Saúde', 'Ranking', 'Patrimônio'];
   const selected = new Set(values.recursos || []);
   return `
     <div class="form-row">
@@ -738,7 +711,7 @@ window.atlasPlanoIconUpload = function(event, prefix) {
   const okTypes = ['image/png', 'image/jpeg'];
   const okName = /\.(png|jpe?g)$/i.test(file.name || '');
   if (!okTypes.includes(file.type) || !okName) {
-    alert('Arquivo inválido. Envie apenas PNG, JPG ou JPEG.');
+    showToast('Arquivo inválido. Envie apenas PNG, JPG ou JPEG.', 'warning');
     event.target.value = '';
     if (hidden) hidden.value = '';
     if (preview) preview.innerHTML = '';
@@ -780,26 +753,26 @@ async function renderSaPlanos() {
     document.getElementById('btn-sa-salvar-plano')?.addEventListener('click', async () => {
       const id = document.getElementById('sa-plano-id')?.value;
       const body = readPlanoPayload('sa-p');
-      if (!body.nome) { alert('Informe o nome do plano.'); return; }
+      if (!body.nome) { showToast('Informe o nome do plano.', 'warning'); return; }
       try {
         if (id) await api.adminPlatform.atualizarPlano(id, body);
         else await api.adminPlatform.criarPlano(body);
         close();
         reRender(await renderSaPlanos());
-      } catch (e) { alert(e.message); }
+      } catch (e) { showToast(e.message, 'error'); }
     });
     document.querySelectorAll('.btn-sa-duplicar-plano').forEach(btn => btn.addEventListener('click', async () => {
       try { await api.adminPlatform.duplicarPlano(btn.dataset.id); reRender(await renderSaPlanos()); }
-      catch (e) { alert(e.message); }
+      catch (e) { showToast(e.message, 'error'); }
     }));
     document.querySelectorAll('.btn-sa-toggle-plano').forEach(btn => btn.addEventListener('click', async () => {
       try { await api.adminPlatform.togglePlano(btn.dataset.id); reRender(await renderSaPlanos()); }
-      catch (e) { alert(e.message); }
+      catch (e) { showToast(e.message, 'error'); }
     }));
     document.querySelectorAll('.btn-sa-excluir-plano').forEach(btn => btn.addEventListener('click', async () => {
       if (!confirm('Excluir este plano?')) return;
       try { await api.adminPlatform.excluirPlano(btn.dataset.id); reRender(await renderSaPlanos()); }
-      catch (e) { alert(e.message); }
+      catch (e) { showToast(e.message, 'error'); }
     }));
   }, 100);
 
@@ -922,11 +895,11 @@ async function renderSaEscolas() {
     document.getElementById('modal-sa-escola-close')?.addEventListener('click', () => document.getElementById('modal-sa-escola')?.classList.remove('open'));
     document.getElementById('btn-sa-salvar-escola')?.addEventListener('click', async () => {
       const body = readEscolaPayload('sa-e');
-      if (!body.nome) { alert('Nome da escola e obrigatorio.'); return; }
+      if (!body.nome) { showToast('Nome da escola e obrigatorio.'); return; }
       try {
         await api.adminPlatform.criarEscola(body);
         reRender(await renderSaEscolas());
-      } catch (e) { alert(e.message); }
+      } catch (e) { showToast(e.message, 'error'); }
     });
     document.querySelectorAll('.btn-sa-ver').forEach(btn => btn.addEventListener('click', async () => {
       reRender('<div class="loading"><div class="spinner"></div> Carregando escola...</div>');
@@ -936,7 +909,7 @@ async function renderSaEscolas() {
     document.querySelectorAll('.btn-sa-tog-esc').forEach(btn => btn.addEventListener('click', async () => {
       if (!confirm(`Alterar status de "${btn.dataset.nome}"?`)) return;
       try { await api.adminPlatform.toggleEscola(btn.dataset.id); reRender(await renderSaEscolas()); }
-      catch (e) { alert(e.message); }
+      catch (e) { showToast(e.message, 'error'); }
     }));
   }, 100);
 
@@ -1039,13 +1012,13 @@ function bindEscolaDetalhe() {
     bindPacoteFields();
     document.getElementById('btn-voltar-escolas')?.addEventListener('click', async () => reRender(await renderSaEscolas()));
     document.getElementById('btn-det-salvar')?.addEventListener('click', async function () {
-      try { await api.adminPlatform.atualizarEscola(this.dataset.id, readEscolaPayload('det', false)); alert('Escola atualizada.'); }
-      catch (e) { alert(e.message); }
+      try { await api.adminPlatform.atualizarEscola(this.dataset.id, readEscolaPayload('det', false)); showToast('Escola atualizada.'); }
+      catch (e) { showToast(e.message, 'error'); }
     });
     document.getElementById('btn-det-toggle')?.addEventListener('click', async function () {
       if (!confirm('Deseja alterar o status desta escola?')) return;
       try { await api.adminPlatform.toggleEscola(this.dataset.id); reRender(await renderSaEscolaDetalhe(this.dataset.id)); bindEscolaDetalhe(); }
-      catch (e) { alert(e.message); }
+      catch (e) { showToast(e.message, 'error'); }
     });
     document.getElementById('btn-det-criar-user')?.addEventListener('click', async function () {
       const escola_id = parseInt(this.dataset.escola, 10);
@@ -1056,9 +1029,9 @@ function bindEscolaDetalhe() {
         perfil: document.getElementById('det-u-perfil')?.value,
         escola_id,
       };
-      if (!body.nome || !body.email || !body.senha) { alert('Preencha nome, e-mail e senha.'); return; }
+      if (!body.nome || !body.email || !body.senha) { showToast('Preencha nome, e-mail e senha.', 'warning'); return; }
       try { await api.adminPlatform.criarUsuario(body); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
-      catch (e) { alert(e.message); }
+      catch (e) { showToast(e.message, 'error'); }
     });
     bindUserButtons(document);
   }, 100);
@@ -1101,9 +1074,9 @@ async function renderSaUsuários() {
         perfil,
         escola_id: parseInt(document.getElementById('sa-u-escola-new')?.value, 10) || null,
       };
-      if (!body.nome || !body.email || !body.senha) { alert('Preencha nome, e-mail e senha.'); return; }
+      if (!body.nome || !body.email || !body.senha) { showToast('Preencha nome, e-mail e senha.', 'warning'); return; }
       try { await api.adminPlatform.criarUsuario(body); document.getElementById('modal-sa-user')?.classList.remove('open'); doFilter(); }
-      catch (e) { alert(e.message); }
+      catch (e) { showToast(e.message, 'error'); }
     });
     renderUsersTable(usuarios, escolas);
   }, 100);
@@ -1167,15 +1140,15 @@ function bindUserButtons(root) {
     btn.addEventListener('click', async () => {
       const nova = prompt(`Nova senha para "${btn.dataset.nome}" (min. 6 caracteres):`);
       if (nova === null) return;
-      if (nova.length < 6) { alert('Senha muito curta.'); return; }
-      try { await api.adminPlatform.resetSenha(btn.dataset.id, nova); alert('Senha redefinida.'); }
-      catch (e) { alert(e.message); }
+      if (nova.length < 6) { showToast('Senha muito curta.'); return; }
+      try { await api.adminPlatform.resetSenha(btn.dataset.id, nova); showToast('Senha redefinida.'); }
+      catch (e) { showToast(e.message, 'error'); }
     });
   });
   root.querySelectorAll('.btn-uu-tg,.btn-tu').forEach(btn => {
     btn.addEventListener('click', async () => {
       try { await api.adminPlatform.toggleUsuario(btn.dataset.id); reRender(await renderSaUsuários()); }
-      catch (e) { alert(e.message); }
+      catch (e) { showToast(e.message, 'error'); }
     });
   });
   root.querySelectorAll('.btn-uu-rm-school').forEach(btn => {
@@ -1185,7 +1158,7 @@ function bindUserButtons(root) {
         await api.adminPlatform.atribuirEscola(btn.dataset.id, null);
         reRender(await renderSaEscolaDetalhe(btn.dataset.escola));
         bindEscolaDetalhe();
-      } catch (e) { alert(e.message); }
+      } catch (e) { showToast(e.message, 'error'); }
     });
   });
 }
@@ -1245,13 +1218,13 @@ async function renderSaSistema() {
     document.getElementById('btn-reset-all-data')?.addEventListener('click', async () => {
       if (!confirm('ATENÇÃO: isto apaga absolutamente tudo, inclusive logins de teste. Continuar?')) return;
       if (!confirm('Confirma novamente? Esta ação não recria nenhum usuário.')) return;
-      try { await api.adminPlatform.resetAllData(); alert('Banco totalmente limpo. Será necessário criar novos usuários manualmente.'); }
-      catch (e) { alert(e.message); }
+      try { await api.adminPlatform.resetAllData(); showToast('Banco totalmente limpo. Será necessário criar novos usuários manualmente.'); }
+      catch (e) { showToast(e.message, 'error'); }
     });
     document.getElementById('btn-reset-test-data')?.addEventListener('click', async () => {
       if (!confirm('Isto apaga o banco inteiro e deixa apenas os logins de teste. Continuar?')) return;
-      try { await api.adminPlatform.resetTestData(); alert('Banco limpo. Faca login novamente se necessario.'); }
-      catch (e) { alert(e.message); }
+      try { await api.adminPlatform.resetTestData(); showToast('Banco limpo. Faca login novamente se necessario.'); }
+      catch (e) { showToast(e.message, 'error'); }
     });
   }, 100);
   return `
@@ -1318,7 +1291,7 @@ export async function renderDiretorAtualizacoes() {
     document.querySelectorAll('[data-install-update]').forEach(btn => btn.addEventListener('click', () => {
       const version = btn.dataset.installUpdate || '';
       localStorage.setItem('atlas_installed_version', version);
-      alert(`Atualização ${version} instalada localmente. Em produção, esse botão chamaria o atualizador/deploy do ATLAS.`);
+      showToast(`Atualização ${version} instalada localmente. Em produção, esse botão chamaria o atualizador/deploy do ATLAS.`);
       reRender(renderDiretorAtualizacoes());
     }));
   }, 100);

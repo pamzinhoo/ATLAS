@@ -226,7 +226,7 @@ async function salvarNota(tr) {
   } catch (e) {
     tr.style.background = '#fee2e2';
     setTimeout(() => { tr.style.background = ''; }, 1200);
-    alert(`Erro ao salvar nota: ${e.message}`);
+    showToast(`Erro ao salvar nota: ${e.message}`, 'error');
   }
 }
 
@@ -279,7 +279,7 @@ window.downloadBoletim = async function() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   } catch (e) {
-    alert('Erro ao baixar boletim: ' + e.message);
+    showToast('Erro ao baixar boletim: ' + e.message, 'error');
   } finally {
     if (btn) {
       btn.disabled = false;

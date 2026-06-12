@@ -7,7 +7,7 @@ from config import settings
 from database import engine, Base
 from middleware.security import SecurityHeadersMiddleware, RateLimitMiddleware
 from models.models import ContractLead
-from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai, contracts
+from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, contracts
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude
 
@@ -197,7 +197,6 @@ app.include_router(admin.router,        prefix="/api/admin")
 app.include_router(admin_global.router, prefix="/api/admin-global")
 app.include_router(contracts.router,    prefix="/api/contracts")
 app.include_router(coordenador.router,       prefix="/api/coordenador")
-app.include_router(atlas_ai.router,          prefix="/api/atlas-ai")
 app.include_router(tarefas.router,           prefix="/api/tarefas")
 app.include_router(conquistas.router,        prefix="/api/conquistas")
 app.include_router(mural.router,             prefix="/api/mural")

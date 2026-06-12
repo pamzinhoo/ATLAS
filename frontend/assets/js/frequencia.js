@@ -23,17 +23,17 @@ async function renderVerFrequência() {
     <div class="section-title">MINHA FREQUÊNCIA</div>
     <div class="dash-grid" style="margin-bottom:20px">
       <div class="dash-card">
-        <div class="dc-icon">📊</div>
+        <div class="dc-icon"><i class="fa-solid fa-chart-bar"></i></div>
         <div class="dc-value" style="color:${freq.percentual>=75?'#16a34a':'#dc2626'}">${freq.percentual}%</div>
         <div class="dc-label">Percentual</div>
       </div>
       <div class="dash-card">
-        <div class="dc-icon">✅</div>
+        <div class="dc-icon"><i class="fa-solid fa-circle-check" style="color:#16a34a"></i></div>
         <div class="dc-value">${freq.presentes}</div>
         <div class="dc-label">Presenças</div>
       </div>
       <div class="dash-card">
-        <div class="dc-icon">❌</div>
+        <div class="dc-icon"><i class="fa-solid fa-circle-xmark" style="color:#dc2626"></i></div>
         <div class="dc-value" style="color:#dc2626">${freq.faltas}</div>
         <div class="dc-label">Faltas</div>
       </div>
@@ -43,7 +43,7 @@ async function renderVerFrequência() {
       <div class="freq-bar-wrap" style="flex:1">
         <div class="freq-bar ${cor}" style="width:${freq.percentual}%"></div>
       </div>
-      <span style="font-size:12px;color:var(--text-light)">${freq.percentual >= 75 ? '✓ Regular' : '⚠ Abaixo do mínimo'}</span>
+      <span style="font-size:12px;color:var(--text-light)">${freq.percentual >= 75 ? '<i class="fa-solid fa-check"></i> Regular' : '<i class="fa-solid fa-triangle-exclamation"></i> Abaixo do mínimo'}</span>
     </div>
     ${registros.length ? `
     <div class="section-title">HISTÓRICO</div>
@@ -114,8 +114,8 @@ async function carregarAlunosFreq() {
         </select>
       </div>
       <div style="display:flex;gap:10px;margin-bottom:12px">
-        <button class="btn btn-success btn-sm" id="btn-todos-presentes">✓ Todos Presentes</button>
-        <button class="btn btn-danger btn-sm" id="btn-todos-falta">✗ Todos Falta</button>
+        <button class="btn btn-success btn-sm" id="btn-todos-presentes"><i class="fa-solid fa-check"></i> Todos Presentes</button>
+        <button class="btn btn-danger btn-sm" id="btn-todos-falta"><i class="fa-solid fa-xmark"></i> Todos Falta</button>
       </div>
       <div class="table-wrap">
         <table>
@@ -136,7 +136,7 @@ async function carregarAlunosFreq() {
         </table>
       </div>
       <div style="margin-top:14px">
-        <button class="btn btn-primary" id="btn-salvar-freq">💾 Salvar Frequência</button>
+        <button class="btn btn-primary" id="btn-salvar-freq"><i class="fa-solid fa-floppy-disk"></i> Salvar Frequência</button>
       </div>`;
 
     area.querySelectorAll('.freq-check').forEach(cb => {
@@ -173,11 +173,11 @@ async function salvarFrequência(alunos, data) {
     const res = await api.frequencia.batch({ disciplina_id: parseInt(discId), data, registros });
     const offline = res?.offline;
     if (btn) {
-      btn.textContent = offline ? '📴 Salvo offline — sincronizará quando online' : '✓ Salvo!';
+      btn.textContent = offline ? 'Salvo offline — sincronizará quando online' : 'Salvo!';
       btn.classList.replace('btn-primary', 'btn-success');
       setTimeout(() => {
         if (btn) {
-          btn.textContent = '💾 Salvar Frequência';
+          btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Salvar Frequência';
           btn.classList.replace('btn-success', 'btn-primary');
           btn.disabled = false;
         }
@@ -188,8 +188,8 @@ async function salvarFrequência(alunos, data) {
       await reg.sync.register('sync-frequencia');
     }
   } catch (e) {
-    if (btn) { btn.disabled = false; btn.textContent = '💾 Salvar Frequência'; }
-    alert('Erro ao salvar: ' + e.message);
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Salvar Frequência'; }
+    showToast('Erro ao salvar: ' + e.message, 'error');
   }
 }
 
@@ -219,7 +219,7 @@ async function renderAdministracaoJustificativas() {
           row.style.background = status === 'aprovada' ? '#dcfce7' : '#fee2e2';
           row.querySelector('[data-status-cell]').innerHTML = `<span class="badge ${status === 'aprovada' ? 'badge-green' : 'badge-red'}">${status}</span>`;
           row.querySelector('td:last-child').innerHTML = 'Avaliada';
-        } catch (e) { alert(e.message); }
+        } catch (e) { showToast(e.message, 'error'); }
       });
     });
   }, 100);
@@ -258,14 +258,14 @@ async function renderEnviarJustificativaEscola() {
       const alunoId = parseInt(document.getElementById('just-aluno')?.value, 10);
       const descricao = document.getElementById('just-descricao')?.value?.trim();
       if (!alunoId || !descricao) {
-        alert('Selecione o aluno e descreva a justificativa.');
+        showToast('Selecione o aluno e descreva a justificativa.', 'warning');
         return;
       }
       try {
         await api.frequencia.criarJustificativa({ aluno_id: alunoId, descricao });
-        alert('Justificativa enviada para a Administracao.');
+        showToast('Justificativa enviada para a Administracao.');
         window.atlasNav?.('justificativas');
-      } catch (e) { alert(e.message); }
+      } catch (e) { showToast(e.message, 'error'); }
     });
   }, 100);
 
@@ -299,14 +299,14 @@ async function renderEnviarJustificativaResponsavel() {
       const descricao = document.getElementById('just-descricao')?.value?.trim();
       const dataFalta = document.getElementById('just-data')?.value;
       if (!dataFalta || !descricao) {
-        alert('Informe a data da falta e descreva a justificativa.');
+        showToast('Informe a data da falta e descreva a justificativa.', 'warning');
         return;
       }
       try {
         await api.frequencia.criarJustificativa({ descricao: `Data da falta: ${formatDate(dataFalta)}\n${descricao}` });
-        alert('Justificativa enviada para a Administracao.');
+        showToast('Justificativa enviada para a Administracao.');
         window.atlasNav?.('justificativas');
-      } catch (e) { alert(e.message); }
+      } catch (e) { showToast(e.message, 'error'); }
     });
   }, 100);
 

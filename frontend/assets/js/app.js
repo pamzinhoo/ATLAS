@@ -10,7 +10,6 @@ import { renderBiblioteca } from './biblioteca.js';
 import { renderCalendário } from './calendario.js';
 import { renderCronograma } from './cronograma.js';
 import { renderRanking } from './ranking.js';
-import { renderAtlasAi } from './atlas-ai.js';
 import { renderAdmin, renderAdminEntrada, renderDiretorSuporte, renderDiretorAtualizacoes } from './admin.js';
 import { renderCoordenador, renderCriarTurma, renderDesignarAluno, renderDiretorProfissionais, renderResponsaveisVinculados } from './coordenador.js';
 import { renderCantina } from './cantina.js';
@@ -68,7 +67,6 @@ const NAV_CONFIG = {
       ]
     },
     { icon: ic('trophy'),        label: 'Ranking',    route: 'ranking' },
-    { icon: ic('robot'),         label: 'ATLAS AI',   route: 'atlas-ai' },
     { icon: ic('heartbeat'),     label: 'Saúde',      route: 'saude' },
     { icon: ic('calendar'),      label: 'Calendário', route: 'calendario' },
     { icon: ic('squares-four'),  label: 'Plataformas',route: 'plataformas' },
@@ -229,7 +227,7 @@ function registerRoutes() {
   router.register('calendario', renderCalendário);
   router.register('cronograma', renderCronograma);
   router.register('ranking', renderRanking);
-  router.register('atlas-ai', renderAtlasAi);
+  // atlas-ai removed
   router.register('laboratorios', renderLaboratorios);
   router.register('wifi', renderWifi);
   router.register('email', renderEmail);
@@ -391,7 +389,7 @@ async function init() {
   bindConfigExtraSections();
   cadastroPassToggle?.addEventListener('click', () => {
     cadastroSenhaIn.type = cadastroSenhaIn.type === 'password' ? 'text' : 'password';
-    cadastroPassToggle.innerHTML = cadastroSenhaIn.type === 'password' ? '&#128065;' : '&#128584;';
+    cadastroPassToggle.innerHTML = cadastroSenhaIn.type === 'password' ? '<i class="fa-solid fa-eye"></i>' : '<i class="fa-solid fa-eye-slash"></i>';
   });
   cadastroPerfilIn?.addEventListener('change', () => {
     const isResponsável = cadastroPerfilIn.value === 'responsavel';
@@ -454,7 +452,22 @@ async function init() {
     if (cadastroErrorDiv) cadastroErrorDiv.classList.remove('visible');
     googleCadastroBtn.disabled = true;
     googleCadastroBtn.querySelector('span:last-child').textContent = 'Abrindo Google...';
-    window.location.href = api.auth.googleStartUrl();
+    const perfil = cadastroPerfilIn?.value || 'aluno';
+    const token = perfil === 'responsavel' ? (cadastroTokenIn?.value?.trim() || null) : null;
+    window.location.href = api.auth.googleStartUrl(perfil, token);
+  });
+
+  // Restaura botões Google quando a página volta do bfcache (botão "voltar" do navegador)
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    if (googleBtn) {
+      googleBtn.disabled = false;
+      googleBtn.querySelector('span:last-child').textContent = 'Entrar com Google';
+    }
+    if (googleCadastroBtn) {
+      googleCadastroBtn.disabled = false;
+      googleCadastroBtn.querySelector('span:last-child').textContent = 'Cadastrar com Google';
+    }
   });
 
   cadastroBtn?.addEventListener('click', async () => {
@@ -472,6 +485,16 @@ async function init() {
       );
       await showApp();
     } catch (e) {
+      // E-mail já cadastrado → redireciona para login com e-mail pré-preenchido
+      if (e.message && e.message.includes('ja possui cadastro')) {
+        const emailDigitado = cadastroEmailIn.value.trim();
+        authCarousel?.classList.remove('show-register');
+        if (emailDigitado) emailIn.value = emailDigitado;
+        senhaIn?.focus();
+        errorDiv.textContent = 'Este e-mail já está cadastrado. Entre com sua senha.';
+        errorDiv.classList.add('visible');
+        return;
+      }
       cadastroErrorDiv.textContent = e.message;
       cadastroErrorDiv.classList.add('visible');
     } finally {
@@ -572,7 +595,7 @@ async function init() {
   document.getElementById('config-install-pwa')?.addEventListener('click', async () => {
     const btn = document.getElementById('config-install-pwa');
     if (!deferredPwaPrompt) {
-      alert('Se a instalação nao aparecer, use o menu do navegador e escolha "Instalar aplicativo".');
+      showToast('Se a instalação nao aparecer, use o menu do navegador e escolha "Instalar aplicativo".', 'warning');
       return;
     }
     btn.disabled = true;
@@ -825,7 +848,7 @@ function renderAccessGate() {
       btn.disabled = true;
       btn.textContent = 'Vinculando...';
       try {
-        await api.auth.vincularResponsável(codigo);
+        await api.auth.vincularResponsavel(codigo);
         await refreshUserContext();
         applyAccessLockLayout();
         if (auth.isAccessBlocked()) renderAccessGate();
@@ -894,7 +917,7 @@ function renderAccessGate() {
       btn.disabled = true;
       btn.textContent = 'Vinculando...';
       try {
-        await api.auth.vincularAlunoEscola(codigo);
+        await api.auth.vincularEscola(codigo);
         await refreshUserContext();
         applyAccessLockLayout();
         showApp();
@@ -945,6 +968,19 @@ function ensureConfigExtraSections() {
         <div id="config-student-school-error" class="login-error"></div>
         <button class="btn btn-primary" id="config-student-school-submit" type="button">Vincular escola</button>
       </div>
+    </div>
+    <div class="cfg-section" id="config-responsavel-section" style="display:none">
+      <div class="cfg-section-title"><i class="ph ph-users"></i> Aluno Vinculado</div>
+      <div class="cfg-row cfg-row-col" id="config-resp-aluno-wrap">
+        <span class="cfg-label">Aluno atual</span>
+        <span id="config-resp-aluno-nome" class="cfg-value">Não vinculado</span>
+      </div>
+      <div class="cfg-row cfg-row-col" style="margin-top:4px">
+        <label class="cfg-label" for="config-resp-codigo">Código do aluno</label>
+        <input type="text" id="config-resp-codigo" maxlength="13" placeholder="ATL-XXXX-XXXX" style="text-transform:uppercase">
+        <div id="config-resp-error" class="login-error" style="margin-top:6px"></div>
+        <button class="btn btn-primary" id="config-resp-submit" type="button" style="margin-top:8px">Salvar</button>
+      </div>
     </div>`;
   firstSection.insertAdjacentElement('afterend', wrapper);
 }
@@ -966,7 +1002,7 @@ function bindConfigExtraSections() {
     btn.disabled = true;
     btn.textContent = 'Vinculando...';
     try {
-      await api.auth.vincularAlunoEscola(codigo);
+      await api.auth.vincularEscola(codigo);
       const me = await refreshUserContext();
       fillConfigExtraSections(me);
       applyAccessLockLayout();
@@ -981,23 +1017,61 @@ function bindConfigExtraSections() {
       btn.textContent = 'Vincular escola';
     }
   });
+
+  // Formato ATL-XXXX-XXXX no input do responsável
+  document.getElementById('config-resp-codigo')?.addEventListener('input', (e) => {
+    let v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (v.length > 3) v = v.slice(0, 3) + '-' + v.slice(3);
+    if (v.length > 8) v = v.slice(0, 8) + '-' + v.slice(8);
+    e.target.value = v.slice(0, 13);
+  });
+
+  document.getElementById('config-resp-submit')?.addEventListener('click', async () => {
+    const err = document.getElementById('config-resp-error');
+    const btn = document.getElementById('config-resp-submit');
+    const nomeEl = document.getElementById('config-resp-aluno-nome');
+    const codigo = document.getElementById('config-resp-codigo')?.value?.trim().toUpperCase();
+    if (err) err.classList.remove('visible');
+    if (!codigo) {
+      if (err) { err.textContent = 'Informe o código do aluno.'; err.classList.add('visible'); }
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Salvando...';
+    try {
+      const res = await api.auth.alterarVinculoResponsavel(codigo);
+      if (nomeEl) nomeEl.textContent = res.aluno_nome || 'Aluno vinculado';
+      document.getElementById('config-resp-codigo').value = '';
+      await refreshUserContext();
+      showToast('Vínculo atualizado com sucesso.', 'success');
+    } catch (e) {
+      if (err) { err.textContent = e.message; err.classList.add('visible'); }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Salvar';
+    }
+  });
 }
 
 function fillConfigExtraSections(me) {
   const perfil = auth.getPerfil();
   const schoolSection = document.getElementById('config-school-code-section');
   const studentSection = document.getElementById('config-student-school-section');
+  const respSection = document.getElementById('config-responsavel-section');
   const studentLinked = document.getElementById('config-student-school-linked');
   const studentForm = document.getElementById('config-student-school-form');
   const studentName = document.getElementById('config-student-school-name');
   const schoolCode = document.getElementById('config-school-code');
+  const respNome = document.getElementById('config-resp-aluno-nome');
 
   if (schoolSection) schoolSection.style.display = 'none';
   if (studentSection) studentSection.style.display = perfil === 'aluno' ? '' : 'none';
+  if (respSection) respSection.style.display = perfil === 'responsavel' ? '' : 'none';
   if (schoolCode) schoolCode.textContent = me?.escola_codigo || '-';
   if (studentName) studentName.textContent = me?.escola_nome || '-';
   if (studentLinked) studentLinked.style.display = me?.escola_id ? '' : 'none';
   if (studentForm) studentForm.style.display = me?.escola_id ? 'none' : '';
+  if (respNome) respNome.textContent = me?.responsavel_aluno_nome || (me?.responsavel_vinculado ? 'Aluno vinculado' : 'Não vinculado');
 }
 
 async function showApp(preloadedMe = null) {
@@ -1223,6 +1297,37 @@ function urlBase64ToUint8Array(base64String) {
 // Expõe para chamada após login
 window.initPushNotifications = initPushNotifications;
 
+// ── Toast global ─────────────────────────────────────────────────────────────
+const TOAST_ICONS = {
+  success: '<i class="fa-solid fa-check"></i>',
+  error:   '<i class="fa-solid fa-xmark"></i>',
+  warning: '<i class="fa-solid fa-triangle-exclamation"></i>',
+  info:    '<i class="fa-solid fa-circle-info"></i>',
+};
+window.showToast = function showToast(message, type = 'success', duration = 4000) {
+  let container = document.getElementById('atlas-toast-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'atlas-toast-container';
+    document.body.appendChild(container);
+  }
+  const toast = document.createElement('div');
+  toast.className = `atlas-toast ${type}`;
+  toast.innerHTML = `
+    <span class="atlas-toast-icon">${TOAST_ICONS[type] || TOAST_ICONS.info}</span>
+    <span class="atlas-toast-msg">${message}</span>
+    <button class="atlas-toast-close" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button>
+    <span class="atlas-toast-progress" style="animation-duration:${duration}ms"></span>
+  `;
+  const dismiss = () => {
+    toast.classList.add('toast-exit');
+    toast.addEventListener('animationend', () => toast.remove(), { once: true });
+  };
+  toast.querySelector('.atlas-toast-close').addEventListener('click', dismiss);
+  container.appendChild(toast);
+  setTimeout(dismiss, duration);
+};
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function consumeGoogleLoginResult() {
   if (!window.location.hash.startsWith('#atlas_google=')) return null;
@@ -1273,14 +1378,14 @@ function initCookieConsent() {
 // ── Configurações da Escola (código para diretor) ─────────────────────────────
 
 async function renderEscolaConfig() {
-  const content = document.getElementById('content');
+  const content = document.getElementById('page-content');
   if (!content) return;
   content.innerHTML = `
     <div class="page-header"><h1>Configurações da Escola</h1></div>
     <div class="card" style="max-width:480px;margin-top:24px">
       <h3 style="margin-bottom:16px">Código de Acesso da Escola</h3>
       <p style="font-size:14px;color:var(--text-light);margin-bottom:20px;line-height:1.6">
-        Compartilhe este código com os alunos para que eles possam vincular suas contas Ã  escola.
+        Compartilhe este código com os alunos para que eles possam vincular suas contas à escola.
         Apenas diretores podem ver este código.
       </p>
       <div id="escola-codigo-display"
@@ -1345,7 +1450,7 @@ function showAccessGate(me) {
 function _gateHtmlAlunoEsperandoResponsável(token) {
   return `
     <div style="max-width:460px;width:100%;text-align:center">
-      <div style="font-size:36px;margin-bottom:8px">🔒</div>
+      <div style="font-size:36px;margin-bottom:8px"><i class="fa-solid fa-lock" style="color:var(--primary)"></i></div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px">
         Vinculação com Responsável Pendente
       </h2>
@@ -1372,7 +1477,7 @@ function _gateHtmlAlunoEsperandoResponsável(token) {
 function _gateHtmlResponsávelVincular() {
   return `
     <div style="max-width:420px;width:100%">
-      <div style="font-size:36px;margin-bottom:8px;text-align:center">🔒</div>
+      <div style="font-size:36px;margin-bottom:8px;text-align:center"><i class="fa-solid fa-lock" style="color:var(--primary)"></i></div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
         Vincular ao Aluno
       </h2>
@@ -1395,9 +1500,9 @@ function _gateHtmlResponsávelVincular() {
 function _gateHtmlVincularEscola() {
   return `
     <div style="max-width:420px;width:100%">
-      <div style="font-size:36px;margin-bottom:8px;text-align:center">ðŸ«</div>
+      <div style="font-size:36px;margin-bottom:8px;text-align:center"><i class="fa-solid fa-school" style="color:var(--primary)"></i></div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
-        Vincular Ã  Escola
+        Vincular à Escola
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
         Informe o código escolar para liberar o acesso completo ao ATLAS.
@@ -1471,7 +1576,7 @@ function _bindGateEvents(me) {
     btn.disabled = true;
     btn.textContent = 'Vinculando...';
     try {
-      await api.auth.vincularResponsável(code);
+      await api.auth.vincularResponsavel(code);
       const fresh = await api.auth.me();
       auth.updateFromMe(fresh);
       _removeGate();

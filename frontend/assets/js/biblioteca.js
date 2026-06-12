@@ -175,14 +175,14 @@ async function salvarLivro() {
   const autor = document.getElementById('livro-autor')?.value?.trim();
   const categoria = document.getElementById('livro-categoria')?.value;
   const qtd = parseInt(document.getElementById('livro-qtd')?.value) || 1;
-  if (!titulo || !autor) { alert('Preencha titulo e autor.'); return; }
+  if (!titulo || !autor) { showToast('Preencha titulo e autor.', 'warning'); return; }
 
   try {
     await api.biblioteca.criarLivro({ titulo, autor, categoria, quantidade_total: qtd });
     document.getElementById('modal-livro')?.classList.remove('open');
     window.atlasNav?.('biblioteca');
   } catch (e) {
-    alert(e.message);
+    showToast(e.message, 'error');
   }
 }
 
@@ -193,7 +193,7 @@ async function salvarEmprestimo() {
   const dataPrevista = document.getElementById('emp-prevista')?.value;
   const podeGerenciar = ['admin', 'coordenador'].includes(auth.getPerfil());
   if (!livroId || (podeGerenciar && !alunoId) || !dataEmprestimo || !dataPrevista) {
-    alert(podeGerenciar ? 'Preencha livro, aluno e datas.' : 'Preencha livro e prazo de devolucao.');
+    showToast(podeGerenciar ? 'Preencha livro, aluno e datas.' : 'Preencha livro e prazo de devolucao.', 'warning');
     return;
   }
 
@@ -209,7 +209,7 @@ async function salvarEmprestimo() {
     document.getElementById('modal-emprestimo')?.classList.remove('open');
     window.atlasNav?.('biblioteca');
   } catch (e) {
-    alert(e.message);
+    showToast(e.message, 'error');
   }
 }
 
@@ -283,6 +283,6 @@ window.biblioDevolver = async (id) => {
     await api.biblioteca.devolver(id, data);
     window.atlasNav?.('biblioteca');
   } catch (e) {
-    alert(e.message);
+    showToast(e.message, 'error');
   }
 };

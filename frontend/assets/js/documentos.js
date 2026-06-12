@@ -28,7 +28,7 @@ async function renderMeusDocumentos() {
           await api.post(`/documentos/solicitar?tipo=${btn.dataset.tipo}`);
           window.atlasNav('documentos');
         } catch (e) {
-          alert(e.message);
+          showToast(e.message, 'error');
           btn.dataset.busy = '0';
           btn.disabled = false;
           btn.textContent = 'Solicitar';
@@ -82,7 +82,7 @@ async function renderGestãoDocumentos() {
           await api.upload(`/documentos/${docId}/assinar`, fd);
           window.atlasNav('documentos');
         } catch (e) {
-          alert(e.message);
+          showToast(e.message, 'error');
           btn.dataset.busy = '0';
           btn.disabled = false;
           btn.textContent = 'Assinar';
@@ -155,6 +155,6 @@ async function baixarDocumento(docId, tipo) {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   } catch (e) {
-    alert('Erro: ' + e.message);
+    showToast('Erro: ' + e.message, 'error');
   }
 }
