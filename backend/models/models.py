@@ -269,6 +269,7 @@ class Evento(Base):
     data_inicio = Column(String(30), nullable=False)
     data_fim = Column(String(30), nullable=True)
     turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=True)
+    target_all = Column(Boolean, default=False)
     disciplina_id = Column(Integer, ForeignKey("disciplinas.id"), nullable=True)
     criado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -276,6 +277,17 @@ class Evento(Base):
 
     turma = relationship("Turma", back_populates="eventos")
     disciplina = relationship("Disciplina", back_populates="eventos")
+    turmas_alvo = relationship("EventoTurma", back_populates="evento", cascade="all, delete-orphan")
+
+
+class EventoTurma(Base):
+    __tablename__ = "evento_turmas"
+    id = Column(Integer, primary_key=True, index=True)
+    evento_id = Column(Integer, ForeignKey("eventos.id"), nullable=False, index=True)
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=False, index=True)
+
+    evento = relationship("Evento", back_populates="turmas_alvo")
+    turma = relationship("Turma")
 
 
 class CronogramaAula(Base):
@@ -372,6 +384,40 @@ class SuporteSessao(Base):
     usuario = relationship("Usuario", foreign_keys=[usuario_id], back_populates="suporte_sessoes_usuario")
 
 
+class TicketSuporte(Base):
+    __tablename__ = "tickets_suporte"
+    id = Column(Integer, primary_key=True, index=True)
+    protocolo = Column(String(30), unique=True, nullable=False, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    criador_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    titulo = Column(String(200), nullable=False)
+    categoria = Column(String(100), nullable=False)
+    descricao = Column(Text, nullable=False)
+    prioridade = Column(String(20), default="media")
+    status = Column(String(20), default="aberto", index=True)
+    resposta_admin = Column(Text, nullable=True)
+    encerrado_em = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    criador = relationship("Usuario")
+
+
+class ChamadoSaude(Base):
+    __tablename__ = "chamados_saude"
+    id = Column(Integer, primary_key=True, index=True)
+    protocolo = Column(String(30), unique=True, nullable=False, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    solicitante_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    categoria = Column(String(100), nullable=False)
+    descricao = Column(Text, nullable=False)
+    status = Column(String(20), default="pendente", index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    solicitante = relationship("Usuario")
+
+
 class Notificacao(Base):
     __tablename__ = "notificacoes"
     id = Column(Integer, primary_key=True, index=True)
@@ -384,6 +430,19 @@ class Notificacao(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     usuario = relationship("Usuario", back_populates="notificacoes")
+
+
+class AtualizacaoSistema(Base):
+    __tablename__ = "atualizacoes_sistema"
+    id = Column(Integer, primary_key=True, index=True)
+    versao = Column(String(40), unique=True, nullable=False, index=True)
+    titulo = Column(String(200), nullable=False)
+    descricao = Column(Text, nullable=False)
+    data_implementacao = Column(String(30), nullable=False)
+    created_by = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    autor = relationship("Usuario")
 
 
 class Documento(Base):

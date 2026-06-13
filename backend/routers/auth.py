@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta
 import json
 import random
-import re
 from secrets import token_urlsafe
 from typing import Optional
 from urllib.parse import urlencode
@@ -255,26 +254,22 @@ def _create_default_user(
     return user
 
 
-def _create_google_state(perfil: str = "login", token: Optional[str] = None) -> str:
+def _create_google_state() -> str:
     payload = {
         "type": "google_oauth_state",
         "nonce": token_urlsafe(24),
         "exp": datetime.utcnow() + timedelta(minutes=10),
-        "perfil": perfil,
     }
-    if token:
-        payload["token"] = token
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
-def _validate_google_state(state: str) -> dict:
+def _validate_google_state(state: str) -> None:
     try:
         payload = jwt.decode(state, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
     except JWTError:
         raise HTTPException(status_code=400, detail="Login Google expirado. Tente novamente.")
     if payload.get("type") != "google_oauth_state":
         raise HTTPException(status_code=400, detail="Estado OAuth invalido.")
-    return payload
 
 
 async def _exchange_google_code(code: str) -> dict:
@@ -322,9 +317,9 @@ async def _verify_google_id_token(id_token: str) -> dict:
             jwt_error = exc
         else:
             if claims.get("iss") not in GOOGLE_ISSUERS:
-                raise HTTPException(status_code=400, detail="Emissor Google inválido.")
+                raise HTTPException(status_code=400, detail="Emissor Google invalido.")
             if not claims.get("email_verified"):
-                raise HTTPException(status_code=403, detail="E-mail Google não verificado.")
+                raise HTTPException(status_code=403, detail="E-mail Google nao verificado.")
             return claims
 
     async with httpx.AsyncClient(timeout=10) as client:
@@ -337,13 +332,13 @@ async def _verify_google_id_token(id_token: str) -> dict:
         raise HTTPException(status_code=400, detail="Token Google emitido para outro cliente OAuth.")
 
     if claims.get("iss") not in GOOGLE_ISSUERS:
-        raise HTTPException(status_code=400, detail="Emissor Google inválido.")
+        raise HTTPException(status_code=400, detail="Emissor Google invalido.")
     if str(claims.get("email_verified", "")).lower() not in {"true", "1"}:
-        raise HTTPException(status_code=403, detail="E-mail Google não verificado.")
+        raise HTTPException(status_code=403, detail="E-mail Google nao verificado.")
     return claims
 
 
-def _google_finish_html(user: Optional[Usuario] = None, error: Optional[str] = None, db: Optional[Session] = None) -> HTMLResponse:
+def _google_finish_html(user: Optional[Usuario] = None, error: Optional[str] = None) -> HTMLResponse:
     token_data = None
     if user:
         # Monta dados completos como em /auth/me
@@ -359,7 +354,7 @@ def _google_finish_html(user: Optional[Usuario] = None, error: Optional[str] = N
             "escola_id": user.escola_id,
             "escola_nome": user.escola.nome if user.escola else None,
             "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-            "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if db and user.escola else None,
+            "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
             "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
             "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
             "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
@@ -406,7 +401,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
         _register_failed_login(key)
         raise HTTPException(status_code=400, detail="E-mail ou senha incorretos")
     if not user.ativo:
-        raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administração.")
+        raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
 
     _clear_login_failures(key)
     _ensure_student_account(db, user)
@@ -435,7 +430,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
         "escola_id": user.escola_id,
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if db and user.escola else None,
+        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
         "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
@@ -458,7 +453,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
     if len(senha) < 6:
         raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 6 caracteres.")
     if db.query(Usuario).filter(Usuario.email == email).first():
-        raise HTTPException(status_code=409, detail="Este e-mail ja possui cadastro. Faca o login para acessar.")
+        raise HTTPException(status_code=400, detail="Nao foi possivel concluir o cadastro com os dados informados.")
 
     perfil = (body.perfil or "aluno").strip().lower()
     if perfil not in ("aluno", "responsavel"):
@@ -479,7 +474,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         if not aluno:
             raise HTTPException(status_code=404, detail="Codigo do aluno invalido.")
         if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id, Responsavel.usuario_id != user.id).first():
-            raise HTTPException(status_code=409, detail="Este código já está vinculado a outro responsável.")
+            raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
         # Query direta evita cache stale do relacionamento user.responsavel
         responsavel = db.query(Responsavel).filter(Responsavel.usuario_id == user.id).first()
         if not responsavel:
@@ -511,7 +506,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         "escola_id": user.escola_id,
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if db and user.escola else None,
+        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
         "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
@@ -522,27 +517,19 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
 
 
 @router.get("/google/start")
-def google_start(perfil: Optional[str] = None, token: Optional[str] = None, login_hint: Optional[str] = None):
+def google_start():
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
-        raise HTTPException(status_code=503, detail="Login Google não configurado no servidor.")
-
-    perfil_clean = perfil if perfil in ("aluno", "responsavel") else "login"
+        raise HTTPException(status_code=503, detail="Login Google nao configurado no servidor.")
 
     params = {
         "client_id": settings.GOOGLE_CLIENT_ID,
         "redirect_uri": settings.GOOGLE_REDIRECT_URI,
         "response_type": "code",
         "scope": "openid email profile",
-        "state": _create_google_state(perfil_clean, token),
+        "state": _create_google_state(),
         "prompt": "select_account",
+        "hd": settings.GOOGLE_ALLOWED_EMAIL_DOMAIN.lstrip("@"),
     }
-    # Login e responsavel podem usar Gmail pessoal; aluno precisa de email institucional
-    if perfil_clean == "aluno":
-        params["hd"] = settings.GOOGLE_ALLOWED_EMAIL_DOMAIN.lstrip("@")
-
-    if login_hint:
-        params["login_hint"] = login_hint
-
     return RedirectResponse(f"{GOOGLE_AUTH_URL}?{urlencode(params)}")
 
 
@@ -560,58 +547,26 @@ async def google_callback(
         if not code or not state:
             raise HTTPException(status_code=400, detail="Resposta Google incompleta.")
 
-        state_payload = _validate_google_state(state)
-        perfil_from_state = state_payload.get("perfil", "login")
-        token_from_state = state_payload.get("token")
-
+        _validate_google_state(state)
         token_data = await _exchange_google_code(code)
         claims = await _verify_google_id_token(token_data.get("id_token", ""))
 
         email = (claims.get("email") or "").strip().lower()
-        nome = (claims.get("name") or email.split("@")[0]).strip()
-        picture = claims.get("picture")
-
         allowed_domain = settings.GOOGLE_ALLOWED_EMAIL_DOMAIN.lower()
-        is_institutional = email.endswith(allowed_domain)
-
-        if perfil_from_state == "aluno":
-            # Registro de aluno: obrigatorio email institucional
-            if not is_institutional or not validate_email_domain(email):
-                raise HTTPException(status_code=403, detail=f"Cadastro de aluno requer e-mail {allowed_domain}")
-        elif perfil_from_state == "login":
-            # Login: email institucional ou Gmail registrado como responsavel
-            if not is_institutional:
-                # Nao e email institucional — so aceita se for responsavel cadastrado
-                existing = db.query(Usuario).filter(Usuario.email == email, Usuario.ativo == True).first()
-                if not existing:
-                    raise HTTPException(status_code=403, detail="Conta Gmail não cadastrada. So responsáveis cadastrados podem entrar com Gmail.")
-                if existing.perfil != PerfilEnum.responsavel:
-                    raise HTTPException(status_code=403, detail="Acesso via Gmail permitido apenas para responsáveis cadastrados.")
-        # perfil "responsavel": qualquer email e permitido (incluindo gmail)
+        if not email.endswith(allowed_domain):
+            raise HTTPException(status_code=403, detail=f"Acesso permitido apenas para e-mails {allowed_domain}")
+        if not validate_email_domain(email):
+            raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
 
         user = db.query(Usuario).filter(Usuario.email == email).first()
-
         if not user:
-            if perfil_from_state == "login":
-                raise HTTPException(status_code=403, detail="Conta não cadastrada. Solicite seu cadastro antes de usar o Google.")
-
-            # Auto-cadastro via Google para aluno ou responsavel
-            perfil_enum = PerfilEnum.aluno if perfil_from_state == "aluno" else PerfilEnum.responsavel
-            user = _create_default_user(db, nome, email, foto_url=picture, perfil=perfil_enum)
-            db.refresh(user)  # recarrega relações para evitar duplicate key no _ensure_* abaixo
-
-            # Para responsavel, vincular ao aluno se token fornecido
-            if perfil_from_state == "responsavel" and token_from_state:
-                aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == token_from_state).first()
-                if aluno and user.responsavel:
-                    user.responsavel.aluno_id = aluno.id
-                    db.flush()
-
+            raise HTTPException(status_code=403, detail="Conta nao cadastrada. Solicite seu cadastro antes de usar o Google.")
         if not user.ativo:
-            raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administração.")
+            raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
 
         _ensure_student_account(db, user)
         _ensure_responsavel_account(db, user)
+        picture = claims.get("picture")
         if picture and not user.foto_url:
             user.foto_url = picture
 
@@ -624,7 +579,7 @@ async def google_callback(
         db.commit()
         db.refresh(user)
 
-        return _google_finish_html(user, db=db)
+        return _google_finish_html(user)
     except HTTPException as exc:
         return _google_finish_html(error=str(exc.detail))
 
@@ -638,13 +593,13 @@ def refresh_token(
 ):
     refresh_value = (body.refresh_token if body else None) or request.cookies.get(REFRESH_COOKIE)
     if not refresh_value:
-        raise HTTPException(status_code=401, detail="Token inválido")
+        raise HTTPException(status_code=401, detail="Token invalido")
     payload = decode_token(refresh_value)
     if payload.get("type") != "refresh":
-        raise HTTPException(status_code=401, detail="Token inválido")
+        raise HTTPException(status_code=401, detail="Token invalido")
     user = db.query(Usuario).filter(Usuario.id == int(payload["sub"])).first()
     if not user or not user.ativo:
-        raise HTTPException(status_code=401, detail="Usuário não encontrado")
+        raise HTTPException(status_code=401, detail="Usuario nao encontrado")
     tokens = _build_token_response(user)
     _set_auth_cookies(response, tokens)
     
@@ -661,7 +616,7 @@ def refresh_token(
         "escola_id": user.escola_id,
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if db and user.escola else None,
+        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
         "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
@@ -672,10 +627,7 @@ def refresh_token(
 
 
 @router.get("/me")
-def get_me(
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
-):
+def get_me(current_user: Usuario = Depends(get_current_user)):
     responsavel_aluno = current_user.responsavel.aluno if current_user.responsavel and current_user.responsavel.aluno else None
     aluno_turma = current_user.aluno.turma if current_user.aluno else None
     responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
@@ -688,7 +640,7 @@ def get_me(
         "escola_id": current_user.escola_id,
         "escola_nome": current_user.escola.nome if current_user.escola else None,
         "pacotes": list(current_user.escola.pacotes or []) if current_user.escola else [],
-        "pacote_redes_sociais_links": _links_do_plano(db, current_user.escola, current_user.perfil) if current_user.escola else None,
+        "pacote_redes_sociais_links": _links_do_plano(next(get_db()), current_user.escola, current_user.perfil) if current_user.escola else None,
         "foto_url": current_user.foto_url,
         "consentimento_lgpd": current_user.consentimento_lgpd,
         "aluno_id": current_user.aluno.id if current_user.aluno else None,
@@ -708,6 +660,39 @@ def get_me(
         "modo_suporte": bool(getattr(current_user, "modo_suporte", False)),
         "impersonated_by": getattr(current_user, "impersonated_by", None),
         "suporte_sessao_id": getattr(current_user, "suporte_sessao_id", None),
+    }
+
+
+@router.post("/aluno/vincular-escola")
+def vincular_escola_aluno(
+    body: dict,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_perfil("aluno")),
+):
+    from models.models import Escola
+    codigo = (body.get("codigo_escolar") or "").strip().upper()
+    if not codigo:
+        raise HTTPException(400, "Informe o código escolar.")
+    escola = db.query(Escola).filter(Escola.codigo == codigo, Escola.ativo == True).first()
+    if not escola:
+        raise HTTPException(404, "Código escolar inválido. Verifique com o Diretor da sua escola.")
+    if current_user.escola_id:
+        raise HTTPException(409, "Você já está vinculado a uma escola.")
+    current_user.escola_id = escola.id
+    current_user.escola_vinculada_em = datetime.utcnow()
+    db.add(Auditoria(
+        usuario_id=current_user.id,
+        escola_id=escola.id,
+        acao="vincular_escola",
+        tabela_afetada="usuarios",
+        registro_id=current_user.id,
+        dados_novos={"escola_id": escola.id, "codigo": codigo},
+    ))
+    db.commit()
+    return {
+        "message": "Escola vinculada com sucesso.",
+        "escola_id": escola.id,
+        "escola_nome": escola.nome,
     }
 
 
@@ -736,9 +721,9 @@ def vincular_responsavel(
         raise HTTPException(status_code=400, detail="Informe o codigo de responsavel.")
     aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == codigo).first()
     if not aluno:
-        raise HTTPException(status_code=404, detail="Código inválido.")
+        raise HTTPException(status_code=404, detail="Codigo invalido.")
     if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id, Responsavel.usuario_id != current_user.id).first():
-        raise HTTPException(status_code=409, detail="Este código já está vinculado a outro responsável.")
+        raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
 
     responsavel = _ensure_responsavel_account(db, current_user)
     if responsavel.aluno_id and responsavel.aluno_id != aluno.id:
@@ -753,53 +738,7 @@ def vincular_responsavel(
     ))
     db.commit()
     return {
-        "message": "Responsável vinculado ao aluno.",
-        "aluno_id": aluno.id,
-        "aluno_nome": aluno.usuario.nome if aluno.usuario else "",
-    }
-
-
-@router.put("/responsavel/alterar-vinculo")
-def alterar_vinculo_responsavel(
-    body: dict,
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("responsavel")),
-):
-    """Permite ao responsável trocar o aluno vinculado à sua conta."""
-    codigo = (body.get("codigo") or "").strip().upper()
-    if not codigo:
-        raise HTTPException(status_code=400, detail="Informe o código do aluno.")
-    if not re.match(r'^ATL-[A-Z0-9]{4}-[A-Z0-9]{4}$', codigo):
-        raise HTTPException(status_code=422, detail="Formato inválido. Use ATL-XXXX-XXXX.")
-
-    aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == codigo).first()
-    if not aluno:
-        raise HTTPException(status_code=404, detail="Código inválido. Verifique o código com o aluno.")
-
-    outro = (
-        db.query(Responsavel)
-        .filter(Responsavel.aluno_id == aluno.id, Responsavel.usuario_id != current_user.id)
-        .first()
-    )
-    if outro:
-        raise HTTPException(status_code=409, detail="Este código já está vinculado a outro responsável.")
-
-    responsavel = _ensure_responsavel_account(db, current_user)
-    aluno_anterior_id = responsavel.aluno_id
-    responsavel.aluno_id = aluno.id
-
-    db.add(Auditoria(
-        usuario_id=current_user.id,
-        acao="alterar_vinculo_responsavel",
-        tabela_afetada="responsaveis",
-        registro_id=responsavel.id,
-        dados_anteriores={"aluno_id": aluno_anterior_id},
-        dados_novos={"aluno_id": aluno.id, "codigo": codigo},
-    ))
-    db.commit()
-    db.refresh(current_user)
-    return {
-        "message": "Vínculo atualizado com sucesso.",
+        "message": "Responsavel vinculado ao aluno.",
         "aluno_id": aluno.id,
         "aluno_nome": aluno.usuario.nome if aluno.usuario else "",
     }
@@ -813,17 +752,17 @@ def vincular_aluno_escola(
 ):
     access_status = get_user_access_status(current_user)
     if access_status["block_reason"] == "responsavel":
-        raise HTTPException(403, "Conclua primeiro a vinculação com o responsável.")
+        raise HTTPException(403, "Conclua primeiro a vinculacao com o responsavel.")
     if current_user.escola_id:
-        raise HTTPException(409, "Aluno já vinculado a uma escola.")
+        raise HTTPException(409, "Aluno ja vinculado a uma escola.")
 
     codigo = (body.get("codigo_escolar") or "").strip().upper()
     if not codigo:
-        raise HTTPException(400, detail="Informe o código escolar.")
+        raise HTTPException(400, detail="Informe o codigo escolar.")
 
     escola = db.query(Escola).filter(Escola.codigo == codigo, Escola.ativo == True).first()
     if not escola:
-        raise HTTPException(404, detail="Código escolar inválido.")
+        raise HTTPException(404, detail="Codigo escolar invalido.")
 
     current_user.escola_id = escola.id
     current_user.escola_vinculada_em = datetime.utcnow()
@@ -837,7 +776,7 @@ def vincular_aluno_escola(
     ))
     db.commit()
     return {
-        "message": "Aluno vinculado à escola.",
+        "message": "Aluno vinculado a escola.",
         "escola_id": escola.id,
         "escola_nome": escola.nome,
         "escola_vinculada_em": current_user.escola_vinculada_em,

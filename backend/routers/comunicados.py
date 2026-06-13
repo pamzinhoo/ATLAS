@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 import aiofiles, os, uuid
 from database import get_db
-from models.models import Comunicado, Notificacao, Usuario, Turma
+from models.models import Aluno, Comunicado, Disciplina, Notificacao, PerfilEnum, Professor, Responsavel, Usuario, Turma
 from schemas.schemas import ComunicadoCreate, ComunicadoOut
 from utils.security import block_support_mode, get_current_user, require_perfil
 
@@ -59,6 +59,51 @@ def create_comunicado(
 ):
     comunicado = Comunicado(**body.model_dump(), autor_id=current_user.id, escola_id=current_user.escola_id)
     db.add(comunicado)
+    db.flush()
+
+    usuarios = db.query(Usuario).filter(Usuario.escola_id == current_user.escola_id, Usuario.id != current_user.id)
+    segmento = (body.segmento or "geral").lower()
+    destinatarios = []
+
+    if segmento == "geral":
+        destinatarios = usuarios.all()
+    elif segmento == "turma" and body.turma_id:
+        aluno_ids = db.query(Aluno.usuario_id).filter(Aluno.turma_id == body.turma_id).all()
+        responsavel_ids = (
+            db.query(Responsavel.usuario_id)
+            .join(Aluno, Responsavel.aluno_id == Aluno.id)
+            .filter(Aluno.turma_id == body.turma_id)
+            .all()
+        )
+        professor_ids = (
+            db.query(Usuario.id)
+            .join(Professor, Professor.usuario_id == Usuario.id)
+            .join(Disciplina, Disciplina.professor_id == Professor.id)
+            .filter(Disciplina.turma_id == body.turma_id, Usuario.escola_id == current_user.escola_id)
+            .distinct()
+            .all()
+        )
+        allowed_ids = {row[0] for row in aluno_ids + responsavel_ids + professor_ids if row and row[0]}
+        destinatarios = usuarios.filter(Usuario.id.in_(allowed_ids)).all() if allowed_ids else []
+    else:
+        perfil_map = {
+            "aluno": PerfilEnum.aluno,
+            "responsavel": PerfilEnum.responsavel,
+            "professor": PerfilEnum.professor,
+            "coordenador": PerfilEnum.coordenador,
+            "diretor": PerfilEnum.diretor,
+        }
+        perfil_destino = perfil_map.get(segmento)
+        destinatarios = usuarios.filter(Usuario.perfil == perfil_destino).all() if perfil_destino else []
+
+    for usuario in destinatarios:
+        db.add(Notificacao(
+            usuario_id=usuario.id,
+            titulo=comunicado.titulo,
+            mensagem=comunicado.conteudo,
+            tipo="comunicado",
+            link="#caixa-entrada",
+        ))
     db.commit()
     db.refresh(comunicado)
     return comunicado
@@ -124,7 +169,7 @@ def get_notificacoes(
         "nao_lidas": unread,
         "notificacoes": [
             {"id": n.id, "titulo": n.titulo, "mensagem": n.mensagem,
-             "tipo": n.tipo, "lida": n.lida, "created_at": n.created_at}
+             "tipo": n.tipo, "lida": n.lida, "link": n.link, "created_at": n.created_at}
             for n in notifs
         ]
     }
@@ -144,3 +189,18 @@ def mark_read(
         notif.lida = True
         db.commit()
     return {"message": "Marcada como lida"}
+
+
+@router.put("/notificacoes/lidas")
+def mark_all_read(
+    tipo: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    q = db.query(Notificacao).filter(Notificacao.usuario_id == current_user.id, Notificacao.lida == False)
+    if tipo:
+        q = q.filter(Notificacao.tipo == tipo)
+    for notif in q.all():
+        notif.lida = True
+    db.commit()
+    return {"message": "Notificacoes marcadas como lidas"}

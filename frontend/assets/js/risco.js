@@ -21,7 +21,7 @@ export async function renderRisco() {
     });
     document.getElementById('btn-ver-desempenho')?.addEventListener('click', async () => {
       const tid = document.getElementById('filtro-turma-risco')?.value;
-      if (!tid) return showToast('Selecione uma turma', 'warning');
+      if (!tid) return alert('Selecione uma turma');
       await carregarDesempenho(tid);
     });
   }, 100);
@@ -34,7 +34,7 @@ export async function renderRisco() {
     <div class="section-title">DASHBOARD DE RISCO DE REPROVAÇÃO</div>
     <div class="dash-grid" style="margin-bottom:20px">
       <div class="dash-card" style="border-top:4px solid #dc2626">
-        <div class="dc-icon" style="color:#dc2626"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <div class="dc-icon" style="color:#dc2626">⚠</div>
         <div class="dc-value" style="color:#dc2626">${alto.length}</div>
         <div class="dc-label">Risco Alto</div>
       </div>
@@ -44,7 +44,7 @@ export async function renderRisco() {
         <div class="dc-label">Risco Médio</div>
       </div>
       <div class="dash-card" style="border-top:4px solid #16a34a">
-        <div class="dc-icon" style="color:#16a34a"><i class="fa-solid fa-check"></i></div>
+        <div class="dc-icon" style="color:#16a34a">✓</div>
         <div class="dc-value" style="color:#16a34a">${ok.length}</div>
         <div class="dc-label">Situação Normal</div>
       </div>
@@ -60,7 +60,7 @@ export async function renderRisco() {
           </select>
         </div>
         <div class="field" style="display:flex;align-items:flex-end">
-          <button class="btn btn-secondary" id="btn-ver-desempenho"><i class="fa-solid fa-chart-bar"></i> Relatório de Desempenho</button>
+          <button class="btn btn-secondary" id="btn-ver-desempenho">📊 Relatório de Desempenho</button>
         </div>
       </div>
     </div>
@@ -70,7 +70,7 @@ export async function renderRisco() {
 }
 
 function buildTabelaRisco(dados) {
-  if (dados.length === 0) return '<p style="color:#16a34a"><i class="fa-solid fa-check"></i> Nenhum aluno em risco.</p>';
+  if (dados.length === 0) return '<p style="color:#16a34a">✓ Nenhum aluno em risco.</p>';
 
   const emRisco = dados.filter(a => a.nivel_risco !== 'ok');
   const normal = dados.filter(a => a.nivel_risco === 'ok');
@@ -83,7 +83,7 @@ function buildTabelaRisco(dados) {
       <td style="text-align:center;color:${a.frequencia_percentual!=null?(a.frequencia_percentual<75?'#dc2626':'#16a34a'):'#94a3b8'}">${a.frequencia_percentual != null ? a.frequencia_percentual + '%' : '—'}</td>
       <td>
         <span class="badge ${a.nivel_risco==='alto'?'badge-red':a.nivel_risco==='medio'?'badge-mid':'badge-green'}">
-          ${a.nivel_risco==='alto'?'<i class="fa-solid fa-triangle-exclamation"></i> Alto':a.nivel_risco==='medio'?'Médio':'<i class="fa-solid fa-check"></i> Normal'}
+          ${a.nivel_risco==='alto'?'⚠ Alto':a.nivel_risco==='medio'?'~ Médio':'✓ Normal'}
         </span>
         ${a.motivos?.length ? `<div style="font-size:11px;color:var(--text-light);margin-top:2px">${a.motivos.join(' · ')}</div>` : ''}
       </td>

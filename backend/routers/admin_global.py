@@ -35,6 +35,7 @@ from models.models import (
     Livro,
     Nota,
     Notificacao,
+    AtualizacaoSistema,
     PerfilEnum,
     Professor,
     Turma,
@@ -64,7 +65,7 @@ PACOTE_REDES_SOCIAIS = "redes_sociais"
 PACOTES_VALIDOS = {PACOTE_REDES_SOCIAIS}
 SOCIAL_KEYS = ("instagram", "facebook", "tiktok", "whatsapp")
 SCHOOL_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-SUPORTE_PERFIS = [PerfilEnum.diretor, PerfilEnum.coordenador, PerfilEnum.professor, PerfilEnum.aluno]
+SUPORTE_PERFIS = [PerfilEnum.diretor, PerfilEnum.coordenador, PerfilEnum.professor, PerfilEnum.aluno, PerfilEnum.responsavel]
 
 
 
@@ -1147,60 +1148,96 @@ def enviar_comunicacao_global(body: dict, db: Session = Depends(get_db), current
     return {"message": "Comunicacao enviada", "escolas": len(escolas), "comunicados": criados, "notificacoes": notificacoes, "canal": canal}
 
 
+@router.post("/atlas-ai/escola")
+def salvar_atlas_ai_escola(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    import json
+    from pathlib import Path
+    escola_id = str(body.get("escola_id") or "global")
+    cfg_path = Path(__file__).resolve().parents[1] / "atlas_ai_config.json"
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {"escolas": {}}
+    except Exception:
+        cfg = {"escolas": {}}
+    cfg.setdefault("escolas", {})[escola_id] = {
+        "bloqueado": bool(body.get("bloqueado")),
+        "limite": int(body.get("limite") or 0),
+        "updated_at": datetime.utcnow().isoformat() + "Z",
+    }
+    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    _log(db, current_user, "update", "atlas_ai_config", None, {"escola_id": escola_id, "bloqueado": bool(body.get("bloqueado"))})
+    db.commit()
+    return {"message": "Configuracao salva", "config": cfg["escolas"][escola_id]}
+
+
+@router.get("/atlas-ai/status")
+def atlas_ai_status(current_user: Usuario = Depends(admin_only)):
+    import json
+    from pathlib import Path
+    cfg_path = Path(__file__).resolve().parents[1] / "atlas_ai_config.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {"escolas": {}}
+    return cfg
+
 
 @router.get("/atualizacoes")
 def listar_atualizacoes(db: Session = Depends(get_db), current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador"))):
-    import json
-    from pathlib import Path
-    path = Path(__file__).resolve().parents[1] / "atualizacoes_sistema.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
-    except Exception:
-        data = {"items": []}
-    return data
+    items = db.query(AtualizacaoSistema).order_by(AtualizacaoSistema.created_at.desc()).all()
+    return {
+        "items": [
+            {
+                "id": item.id,
+                "versao": item.versao,
+                "titulo": item.titulo,
+                "descricao": item.descricao,
+                "data_implementacao": item.data_implementacao,
+                "created_at": item.created_at,
+            }
+            for item in items
+        ]
+    }
 
 
 @router.post("/atualizacoes")
 def publicar_atualizacao(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
-    import json
-    from pathlib import Path
-    path = Path(__file__).resolve().parents[1] / "atualizacoes_sistema.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
-    except Exception:
-        data = {"items": []}
     titulo = (body.get("titulo") or "").strip()
     descricao = (body.get("descricao") or "").strip()
-    versao = (body.get("versao") or f"2.0.{len(data.get('items', [])) + 1}").strip()
-    if not titulo or not descricao:
-        raise HTTPException(400, "Titulo e descricao sao obrigatorios")
-    item = {"id": int(datetime.utcnow().timestamp()), "versao": versao, "titulo": titulo, "descricao": descricao, "status": "publicado", "data": datetime.utcnow().isoformat() + "Z"}
-    data.setdefault("items", []).insert(0, item)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    # Notifica diretores e coordenadores
+    versao = (body.get("versao") or "").strip()
+    data_implementacao = (body.get("data_implementacao") or "").strip()
+    if not titulo or not descricao or not versao or not data_implementacao:
+        raise HTTPException(400, "Versao, titulo, descricao e data de implementacao sao obrigatorios")
+    if db.query(AtualizacaoSistema).filter(AtualizacaoSistema.versao == versao).first():
+        raise HTTPException(400, "Ja existe uma atualizacao com esta versao")
+
+    item = AtualizacaoSistema(
+        versao=versao,
+        titulo=titulo,
+        descricao=descricao,
+        data_implementacao=data_implementacao,
+        created_by=current_user.id,
+    )
+    db.add(item)
+    db.flush()
     usuarios = db.query(Usuario).filter(Usuario.perfil.in_([PerfilEnum.diretor, PerfilEnum.coordenador])).all()
     for usuario in usuarios:
-        db.add(Notificacao(usuario_id=usuario.id, titulo=f"Atualizacao ATLAS: {titulo}", mensagem=descricao, tipo="atualizacao", link="#atualizacoes"))
-    _log(db, current_user, "publish", "atualizacoes", item["id"], item)
+        db.add(Notificacao(usuario_id=usuario.id, titulo=f"Atualizacao ATLAS: {titulo}", mensagem=descricao, tipo="atualizacao", link="#caixa-entrada"))
+    _log(db, current_user, "publish", "atualizacoes_sistema", item.id, {"versao": versao, "titulo": titulo})
     db.commit()
-    return item
+    return {
+        "id": item.id,
+        "versao": item.versao,
+        "titulo": item.titulo,
+        "descricao": item.descricao,
+        "data_implementacao": item.data_implementacao,
+        "created_at": item.created_at,
+    }
 
 
 @router.delete("/atualizacoes/{update_id}")
 def excluir_atualizacao(update_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
-    import json
-    from pathlib import Path
-    path = Path(__file__).resolve().parents[1] / "atualizacoes_sistema.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
-    except Exception:
-        data = {"items": []}
-    before = len(data.get("items", []))
-    data["items"] = [u for u in data.get("items", []) if int(u.get("id", -1)) != int(update_id)]
-    if len(data["items"]) == before:
+    item = db.query(AtualizacaoSistema).filter(AtualizacaoSistema.id == update_id).first()
+    if not item:
         raise HTTPException(404, "Atualizacao nao encontrada")
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    _log(db, current_user, "delete", "atualizacoes", update_id, {})
+    db.delete(item)
+    _log(db, current_user, "delete", "atualizacoes_sistema", update_id, {})
     db.commit()
     return {"message": "Atualizacao excluida"}
 

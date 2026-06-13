@@ -29,12 +29,7 @@ export async function renderMural() {
     });
   }, 100);
 
-  const tipoIcone = {
-    recado:   '<i class="fa-solid fa-thumbtack"></i>',
-    destaque: '<i class="fa-solid fa-star"></i>',
-    foto:     '<i class="fa-solid fa-camera"></i>',
-    evento:   '<i class="fa-solid fa-calendar-days"></i>',
-  };
+  const tipoIcone = { recado: '📌', destaque: '⭐', foto: '📷', evento: '📅' };
 
   return `
     <div class="section-title">MURAL DA TURMA</div>
@@ -49,10 +44,10 @@ export async function renderMural() {
         <div class="field">
           <label>Tipo</label>
           <select id="post-tipo">
-            <option value="recado">Recado</option>
-            <option value="destaque">Destaque</option>
-            <option value="evento">Evento</option>
-            <option value="foto">Foto</option>
+            <option value="recado">📌 Recado</option>
+            <option value="destaque">⭐ Destaque</option>
+            <option value="evento">📅 Evento</option>
+            <option value="foto">📷 Foto</option>
           </select>
         </div>
         <div class="field" style="display:flex;align-items:center;gap:8px;margin-top:20px">
@@ -68,17 +63,17 @@ export async function renderMural() {
         <label>Imagem / Arquivo (opcional)</label>
         <input id="post-arquivo" type="file" accept="image/*,.pdf">
       </div>
-      <button class="btn btn-success" id="btn-salvar-post"><i class="fa-solid fa-thumbtack"></i> Publicar</button>
+      <button class="btn btn-success" id="btn-salvar-post">📌 Publicar</button>
     </div>` : ''}
     ${posts.length === 0 ? '<p style="color:var(--text-light)">Nenhum post no mural.</p>' : ''}
     <div style="display:flex;flex-direction:column;gap:12px">
       ${posts.map(p => {
-        const icone = tipoIcone[p.tipo] || '<i class="fa-solid fa-thumbtack"></i>';
-        const fixadoBadge = p.fixado ? '<span class="badge badge-green" style="font-size:10px"><i class="fa-solid fa-thumbtack"></i> Fixado</span>' : '';
+        const icone = tipoIcone[p.tipo] || '📌';
+        const fixadoBadge = p.fixado ? '<span class="badge badge-green" style="font-size:10px">📌 Fixado</span>' : '';
         const arquivoUrl = resolveApiAssetUrl(p.arquivo_url);
         const imgEl = arquivoUrl && /\.(jpg|jpeg|png|gif|webp)(\?.*)?$/i.test(arquivoUrl)
           ? `<img src="${arquivoUrl}" style="max-width:100%;border-radius:8px;margin-top:10px" loading="lazy">`
-          : (arquivoUrl ? `<a href="${arquivoUrl}" target="_blank" class="btn btn-secondary btn-sm" style="margin-top:8px"><i class="fa-solid fa-paperclip"></i> Anexo</a>` : '');
+          : (arquivoUrl ? `<a href="${arquivoUrl}" target="_blank" class="btn btn-secondary btn-sm" style="margin-top:8px">📎 Anexo</a>` : '');
         return `
         <div class="card" style="${p.fixado ? 'border-left:4px solid var(--primary)' : ''}">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
@@ -94,8 +89,8 @@ export async function renderMural() {
             </div>
             ${podeEditar ? `
             <div style="display:flex;flex-direction:column;gap:6px;flex-shrink:0">
-              <button class="btn btn-secondary btn-sm btn-fixar-post" data-id="${p.id}"><i class="fa-solid fa-thumbtack"></i> ${p.fixado ? 'Desafixar' : 'Fixar'}</button>
-              <button class="btn btn-sm btn-del-post" data-id="${p.id}" style="background:#fee2e2;color:#dc2626"><i class="fa-solid fa-trash"></i></button>
+              <button class="btn btn-secondary btn-sm btn-fixar-post" data-id="${p.id}">${p.fixado ? '📌 Desafixar' : '📌 Fixar'}</button>
+              <button class="btn btn-sm btn-del-post" data-id="${p.id}" style="background:#fee2e2;color:#dc2626">🗑</button>
             </div>` : ''}
           </div>
         </div>`;
@@ -109,7 +104,7 @@ async function salvarPost() {
   const tipo = document.getElementById('post-tipo')?.value;
   const fixado = document.getElementById('post-fixado')?.checked;
   const arquivo = document.getElementById('post-arquivo')?.files[0];
-  if (!titulo || !conteudo) return showToast('Preencha título e conteúdo', 'warning');
+  if (!titulo || !conteudo) return alert('Preencha título e conteúdo');
 
   const fd = new FormData();
   fd.append('titulo', titulo);
@@ -121,5 +116,5 @@ async function salvarPost() {
   try {
     await api.upload('/mural/', fd);
     window.atlasNav('mural');
-  } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+  } catch (e) { alert('Erro: ' + e.message); }
 }

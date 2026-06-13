@@ -78,7 +78,7 @@ async function carregarDiario() {
   const discId = document.getElementById('diario-disc')?.value;
   const data = document.getElementById('diario-data')?.value;
   const aulaNum = document.getElementById('diario-aula-num')?.value;
-  if (!turmaId || !discId || !data) return showToast('Preencha turma, disciplina e data.', 'warning');
+  if (!turmaId || !discId || !data) return alert('Preencha turma, disciplina e data.');
 
   const hist = document.getElementById('diario-historico');
   const form = document.getElementById('diario-form');
@@ -131,7 +131,7 @@ async function salvarDiario() {
   const aulaNum = document.getElementById('diario-aula-num')?.value;
   const editId = document.getElementById('btn-salvar-diario')?.dataset.editId;
 
-  if (!conteudo) return showToast('Informe o conteúdo ministrado.', 'warning');
+  if (!conteudo) return alert('Informe o conteúdo ministrado.');
 
   try {
     if (editId) {
@@ -141,7 +141,7 @@ async function salvarDiario() {
     }
     await carregarDiario();
   } catch (e) {
-    showToast('Erro: ' + e.message, 'error');
+    alert('Erro: ' + e.message);
   }
 }
 
@@ -149,11 +149,11 @@ async function baixarDiarioPdf() {
   const turmaId = document.getElementById('diario-turma')?.value;
   const discId = document.getElementById('diario-disc')?.value;
   const data = document.getElementById('diario-data')?.value;
-  if (!turmaId) return showToast('Selecione uma turma.', 'warning');
+  if (!turmaId) return alert('Selecione uma turma.');
 
   const token = localStorage.getItem('atlas_token') || sessionStorage.getItem('atlas_token');
   const base = (window.ATLAS_CONFIG?.apiUrl) || 'http://localhost:8000/api';
-  if (!token) return showToast('Sessao expirada. Faca login novamente.');
+  if (!token) return alert('Sessao expirada. Faca login novamente.');
 
   try {
     const href = `${base}/diario/pdf?turma_id=${turmaId}${discId ? `&disciplina_id=${discId}` : ''}${data ? `&data_inicio=${data}&data_fim=${data}` : ''}&token=${encodeURIComponent(token)}`;
@@ -165,6 +165,6 @@ async function baixarDiarioPdf() {
     a.click();
     document.body.removeChild(a);
   } catch (e) {
-    showToast('Erro: ' + e.message, 'error');
+    alert('Erro: ' + e.message);
   }
 }

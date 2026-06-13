@@ -7,9 +7,9 @@ from config import settings
 from database import engine, Base
 from middleware.security import SecurityHeadersMiddleware, RateLimitMiddleware
 from models.models import ContractLead
-from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, contracts
+from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai, contracts
 from routers import admin_global, coordenador
-from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude
+from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte
 
 os.makedirs("uploads/comunicados", exist_ok=True)
 os.makedirs("uploads/justificativas", exist_ok=True)
@@ -44,6 +44,7 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "laboratorios",     "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "cronograma_aulas", "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "auditoria",        "escola_id", "INTEGER REFERENCES escolas(id)")
+        _add_col_if_missing(conn, insp, "eventos",          "target_all", "BOOLEAN DEFAULT 0")
         _add_col_if_missing(conn, insp, "escolas",          "pacotes", "JSON")
         _add_col_if_missing(conn, insp, "escolas",          "pacote_redes_sociais_links", "JSON")
         _add_col_if_missing(conn, insp, "escolas",          "codigo", "VARCHAR(20)")
@@ -197,6 +198,7 @@ app.include_router(admin.router,        prefix="/api/admin")
 app.include_router(admin_global.router, prefix="/api/admin-global")
 app.include_router(contracts.router,    prefix="/api/contracts")
 app.include_router(coordenador.router,       prefix="/api/coordenador")
+app.include_router(atlas_ai.router,          prefix="/api/atlas-ai")
 app.include_router(tarefas.router,           prefix="/api/tarefas")
 app.include_router(conquistas.router,        prefix="/api/conquistas")
 app.include_router(mural.router,             prefix="/api/mural")
@@ -206,6 +208,7 @@ app.include_router(documentos.router,        prefix="/api/documentos")
 app.include_router(risco.router,             prefix="/api/analytics")
 app.include_router(push_notifications.router, prefix="/api/push")
 app.include_router(saude.router,              prefix="/api/saude")
+app.include_router(suporte.router,            prefix="/api/suporte")
 
 
 @app.get("/")

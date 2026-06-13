@@ -150,7 +150,7 @@ async function salvarTarefa() {
   const pts = document.getElementById('tar-pts')?.value;
   const desc = document.getElementById('tar-desc')?.value;
   const arquivo = document.getElementById('tar-arquivo')?.files[0];
-  if (!titulo || !discId) return showToast('Preencha título e disciplina', 'warning');
+  if (!titulo || !discId) return alert('Preencha título e disciplina');
 
   const fd = new FormData();
   fd.append('titulo', titulo);
@@ -165,7 +165,7 @@ async function salvarTarefa() {
     await api.upload('/tarefas/', fd);
     window.atlasNav('tarefas');
   } catch (e) {
-    showToast('Erro: ' + e.message, 'error');
+    alert('Erro: ' + e.message);
   }
 }
 
@@ -206,12 +206,12 @@ async function verEntregas(tarefaId, titulo) {
 window.corrigirEntrega = async function(tarefaId, entregaId) {
   const nota = parseFloat(document.getElementById(`nota-${entregaId}`)?.value);
   const feedback = document.getElementById(`fb-${entregaId}`)?.value;
-  if (isNaN(nota)) return showToast('Informe uma nota', 'warning');
+  if (isNaN(nota)) return alert('Informe uma nota');
   try {
     await api.put(`/tarefas/${tarefaId}/entregas/${entregaId}/corrigir?nota=${nota}&feedback=${encodeURIComponent(feedback || '')}`);
     verEntregas(tarefaId, '');
   } catch (e) {
-    showToast('Erro: ' + e.message, 'error');
+    alert('Erro: ' + e.message);
   }
 };
 

@@ -12,6 +12,11 @@ export async function renderCalendário() {
   const canCreate = ['admin', 'diretor', 'coordenador', 'professor'].includes(perfil);
   const canAnnotate = perfil !== 'responsavel';
   const canDelete = ['admin', 'diretor', 'coordenador'].includes(perfil);
+  const canTargetAll = ['admin', 'diretor', 'coordenador'].includes(perfil);
+  let turmasDisponiveis = [];
+  if (canCreate) {
+    try { turmasDisponiveis = await api.calendario.turmasDisponiveis(); } catch {}
+  }
 
   const html = `
     <div class="section-title">CALENDARIO ESCOLAR
@@ -80,6 +85,15 @@ export async function renderCalendário() {
             <label>Descricao</label>
             <input type="text" id="ev-descricao" placeholder="Detalhes do evento">
           </div>
+          <div class="field" style="grid-column:1/-1">
+            <label>Turmas alvo *</label>
+            ${canTargetAll ? `<label style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" id="ev-target-all"> Todas as turmas da escola</label>` : ''}
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;max-height:180px;overflow:auto;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
+              ${turmasDisponiveis.length
+                ? turmasDisponiveis.map(turma => `<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="ev-turma-item" value="${turma.id}"><span>${turma.nome}${turma.serie ? ` · ${turma.serie}` : ''}${turma.turno ? ` · ${turma.turno}` : ''}</span></label>`).join('')
+                : '<span style="color:var(--text-light)">Nenhuma turma disponivel.</span>'}
+            </div>
+          </div>
         </div>
         <div style="display:flex;gap:10px;margin-top:16px">
           <button class="btn btn-primary" id="btn-salvar-evento">Salvar Evento</button>
@@ -132,6 +146,13 @@ export async function renderCalendário() {
       if (sel && map[e.target.value]) sel.value = map[e.target.value];
     });
 
+    document.getElementById('ev-target-all')?.addEventListener('change', (e) => {
+      document.querySelectorAll('.ev-turma-item').forEach(input => {
+        input.disabled = e.target.checked;
+        if (e.target.checked) input.checked = false;
+      });
+    });
+
     document.getElementById('btn-salvar-evento')?.addEventListener('click', async () => {
       const titulo = document.getElementById('ev-titulo')?.value?.trim();
       const tipo = document.getElementById('ev-tipo')?.value;
@@ -139,18 +160,24 @@ export async function renderCalendário() {
       const dataInicio = document.getElementById('ev-data-inicio')?.value;
       const dataFim = document.getElementById('ev-data-fim')?.value || null;
       const descricao = document.getElementById('ev-descricao')?.value?.trim() || null;
+      const targetAll = !!document.getElementById('ev-target-all')?.checked;
+      const turmaIds = [...document.querySelectorAll('.ev-turma-item:checked')].map(input => Number(input.value)).filter(Boolean);
 
       if (!titulo || !dataInicio) {
-        showToast('Preencha titulo e data de inicio.', 'warning');
+        alert('Preencha titulo e data de inicio.');
+        return;
+      }
+      if (!targetAll && turmaIds.length === 0) {
+        alert('Selecione ao menos uma turma.');
         return;
       }
 
       try {
-        await api.calendario.create({ titulo, tipo, cor, data_inicio: dataInicio, data_fim: dataFim, descricao });
+        await api.calendario.create({ titulo, tipo, cor, data_inicio: dataInicio, data_fim: dataFim, descricao, turma_ids: turmaIds, target_all: targetAll });
         fecharModalEvento();
         await renderMonth(canDelete);
       } catch (e) {
-        showToast(e.message, 'error');
+        alert(e.message);
       }
     });
   }, 50);
@@ -192,6 +219,12 @@ function fecharModalEvento() {
   ['ev-titulo', 'ev-descricao', 'ev-data-inicio', 'ev-data-fim'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
+  });
+  const targetAll = document.getElementById('ev-target-all');
+  if (targetAll) targetAll.checked = false;
+  document.querySelectorAll('.ev-turma-item').forEach(input => {
+    input.checked = false;
+    input.disabled = false;
   });
 }
 
@@ -303,7 +336,7 @@ function renderEventosDoMes(eventos, canDelete = false) {
         await api.calendario.delete(btn.dataset.id);
         await renderMonth(canDelete);
       } catch (e) {
-        showToast(e.message, 'error');
+        alert(e.message);
       }
     });
   });

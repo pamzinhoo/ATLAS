@@ -1,0 +1,350 @@
+import { api } from './api.js';
+import { auth } from './auth.js';
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch]));
+}
+
+function fmtDate(value) {
+  if (!value) return '-';
+  try {
+    return new Date(value).toLocaleString('pt-BR');
+  } catch {
+    return String(value);
+  }
+}
+
+function statusBadge(status) {
+  const map = {
+    aberto: 'badge-blue',
+    andamento: 'badge-yellow',
+    resolvido: 'badge-green',
+    encerrado: 'badge-gray',
+    pendente: 'badge-yellow',
+  };
+  return `<span class="badge ${map[status] || 'badge-blue'}">${esc(status || '-')}</span>`;
+}
+
+function refresh(route) {
+  window.atlasNav?.(route);
+}
+
+export async function renderPrompt3Suporte() {
+  const perfil = auth.getPerfil();
+  const canSeeSchool = perfil === 'diretor';
+  let tickets = [];
+  try { tickets = await api.suporte.list(); } catch {}
+
+  setTimeout(() => {
+    document.getElementById('btn-p3-ticket-add')?.addEventListener('click', () => {
+      document.getElementById('p3-ticket-modal')?.classList.add('open');
+    });
+    document.getElementById('p3-ticket-modal-close')?.addEventListener('click', () => {
+      document.getElementById('p3-ticket-modal')?.classList.remove('open');
+    });
+    document.getElementById('btn-p3-ticket-save')?.addEventListener('click', async () => {
+      const titulo = document.getElementById('p3-ticket-titulo')?.value?.trim();
+      const categoria = document.getElementById('p3-ticket-categoria')?.value?.trim();
+      const descricao = document.getElementById('p3-ticket-desc')?.value?.trim();
+      const prioridade = (document.getElementById('p3-ticket-prioridade')?.value || 'media').toLowerCase();
+      if (!titulo || !categoria || !descricao) {
+        alert('Preencha titulo, categoria e descricao.');
+        return;
+      }
+      try {
+        await api.suporte.create({ titulo, categoria, descricao, prioridade });
+        refresh('suporte');
+      } catch (e) {
+        alert(e.message);
+      }
+    });
+  }, 50);
+
+  return `
+    <div class="page-header"><h2>Suporte</h2></div>
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+      <p style="color:var(--text-light);margin:0">${canSeeSchool ? 'Diretor acompanha apenas tickets da propria escola.' : 'Voce acompanha apenas os seus tickets.'}</p>
+      <button class="btn btn-primary" id="btn-p3-ticket-add">+ Abrir Ticket</button>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Protocolo</th><th>Titulo</th><th>Categoria</th><th>Prioridade</th><th>Status</th><th>Descricao</th></tr></thead>
+          <tbody>
+            ${tickets.map(t => `
+              <tr>
+                <td><strong>${esc(t.protocolo || `#${t.id}`)}</strong><br><small>${fmtDate(t.created_at)}</small></td>
+                <td><strong>${esc(t.titulo || '-')}</strong>${t.resposta_admin ? `<br><small style="color:var(--text-light)">Retorno: ${esc(t.resposta_admin)}</small>` : ''}</td>
+                <td>${esc(t.categoria)}</td>
+                <td>${esc(t.prioridade || '-')}</td>
+                <td>${statusBadge(t.status)}</td>
+                <td>${esc(t.descricao || '-')}</td>
+              </tr>
+            `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:24px">Nenhum ticket encontrado.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-overlay" id="p3-ticket-modal">
+      <div class="modal" style="max-width:640px">
+        <div class="modal-header"><h3>Abrir ticket para o Admin</h3><button class="modal-close" id="p3-ticket-modal-close">x</button></div>
+        <div class="form-row">
+          <div class="field"><label>Prioridade</label><select id="p3-ticket-prioridade"><option value="baixa">Baixa</option><option value="media" selected>Media</option><option value="alta">Alta</option><option value="critica">Critica</option></select></div>
+          <div class="field"><label>Categoria</label><input id="p3-ticket-categoria" placeholder="Login, Cantina, Comunicacao..."></div>
+          <div class="field" style="grid-column:1/-1"><label>Titulo</label><input id="p3-ticket-titulo" placeholder="Resumo do problema"></div>
+          <div class="field" style="grid-column:1/-1"><label>Descricao</label><textarea id="p3-ticket-desc" rows="5" placeholder="Explique o problema com detalhes"></textarea></div>
+        </div>
+        <button class="btn btn-primary" id="btn-p3-ticket-save" style="width:100%;margin-top:12px">Enviar ticket</button>
+      </div>
+    </div>`;
+}
+
+export async function renderPrompt3AdminSuporte() {
+  let tickets = [];
+  try { tickets = await api.suporte.list(); } catch {}
+
+  setTimeout(() => {
+    document.querySelectorAll('[data-p3-ticket-save]').forEach(btn => btn.addEventListener('click', async () => {
+      const ticketId = btn.dataset.p3TicketSave;
+      const status = document.getElementById(`p3-ticket-status-${ticketId}`)?.value || 'andamento';
+      const resposta = document.getElementById(`p3-ticket-resposta-${ticketId}`)?.value?.trim() || '';
+      try {
+        await api.suporte.update(ticketId, { status, resposta_admin: resposta });
+        refresh('sa-suporte');
+      } catch (e) {
+        alert(e.message);
+      }
+    }));
+  }, 50);
+
+  return `
+    <div class="page-header"><h2>Suporte</h2></div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Protocolo</th><th>Titulo / Descricao</th><th>Categoria</th><th>Prioridade</th><th>Status</th><th>Resposta admin</th><th>Acoes</th></tr></thead>
+          <tbody>
+            ${tickets.map(t => `
+              <tr>
+                <td><strong>${esc(t.protocolo || `#${t.id}`)}</strong><br><small>${fmtDate(t.created_at)}</small></td>
+                <td><strong>${esc(t.titulo || '-')}</strong><br><small>${esc(t.descricao || '-')}</small></td>
+                <td>${esc(t.categoria)}</td>
+                <td>${esc(t.prioridade || '-')}</td>
+                <td>${statusBadge(t.status)}</td>
+                <td><textarea id="p3-ticket-resposta-${t.id}" rows="3" placeholder="Resposta do suporte">${esc(t.resposta_admin || '')}</textarea></td>
+                <td><select id="p3-ticket-status-${t.id}" style="padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:1em;min-width:140px;margin-bottom:8px"><option value="aberto" ${t.status === 'aberto' ? 'selected' : ''}>Aberto</option><option value="andamento" ${t.status === 'andamento' ? 'selected' : ''}>Andamento</option><option value="resolvido" ${t.status === 'resolvido' ? 'selected' : ''}>Resolvido</option><option value="encerrado" ${t.status === 'encerrado' ? 'selected' : ''}>Encerrado</option></select><button class="btn btn-primary btn-sm" data-p3-ticket-save="${t.id}">Salvar</button></td>
+              </tr>
+            `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-light);padding:24px">Nenhum ticket encontrado.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+export async function renderPrompt3Atualizacoes() {
+  let updates = [];
+  try { updates = (await api.adminPlatform.listarAtualizacoes()).items || []; } catch {}
+
+  setTimeout(() => {
+    document.querySelectorAll('[data-p3-update-read]').forEach(btn => btn.addEventListener('click', async () => {
+      try {
+        await api.comunicados.marcarTodasLidas('atualizacao');
+        refresh('atualizacoes');
+      } catch (e) {
+        alert(e.message);
+      }
+    }));
+  }, 50);
+
+  return `
+    <div class="page-header"><h2>Atualizacoes do Sistema</h2></div>
+    <div class="card">
+      <p style="color:var(--text-light);margin-bottom:14px">Central de aviso. Nao instala nada.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Versao</th><th>Titulo</th><th>Descricao</th><th>Data de implementacao</th><th>Acoes</th></tr></thead>
+          <tbody>
+            ${updates.map(u => `
+              <tr>
+                <td><strong>${esc(u.versao || '-')}</strong></td>
+                <td>${esc(u.titulo || '-')}</td>
+                <td>${esc(u.descricao || '-')}</td>
+                <td>${esc(u.data_implementacao || '-')}</td>
+                <td><button class="btn btn-secondary btn-sm" data-p3-update-read="${u.id}">Marcar como lida</button></td>
+              </tr>
+            `).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:24px">Nenhuma atualizacao publicada.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+export async function renderPrompt3AdminAtualizacoes() {
+  let updates = [];
+  try { updates = (await api.adminPlatform.listarAtualizacoes()).items || []; } catch {}
+
+  setTimeout(() => {
+    document.getElementById('btn-p3-update-add')?.addEventListener('click', async () => {
+      const versao = document.getElementById('p3-upd-versao')?.value?.trim();
+      const titulo = document.getElementById('p3-upd-titulo')?.value?.trim();
+      const descricao = document.getElementById('p3-upd-desc')?.value?.trim();
+      const dataImplementacao = document.getElementById('p3-upd-data')?.value;
+      if (!versao || !titulo || !descricao || !dataImplementacao) {
+        alert('Informe versao, titulo, descricao e data.');
+        return;
+      }
+      try {
+        await api.adminPlatform.publicarAtualizacao({ versao, titulo, descricao, data_implementacao: dataImplementacao });
+        refresh('sa-atualizacoes');
+      } catch (e) {
+        alert(e.message);
+      }
+    });
+    document.querySelectorAll('[data-p3-update-delete]').forEach(btn => btn.addEventListener('click', async () => {
+      if (!confirm('Excluir este aviso de atualizacao?')) return;
+      try {
+        await api.adminPlatform.excluirAtualizacao(btn.dataset.p3UpdateDelete);
+        refresh('sa-atualizacoes');
+      } catch (e) {
+        alert(e.message);
+      }
+    }));
+  }, 50);
+
+  return `
+    <div class="page-header"><h2>Central de Atualizacoes</h2></div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="form-row">
+        <div class="field"><label>Versao</label><input id="p3-upd-versao" placeholder="Ex: 2.1.0"></div>
+        <div class="field"><label>Titulo</label><input id="p3-upd-titulo" placeholder="Nova atualizacao"></div>
+        <div class="field"><label>Data de implementacao</label><input id="p3-upd-data" type="date"></div>
+        <div class="field" style="grid-column:1/-1"><label>Descricao</label><textarea id="p3-upd-desc" rows="4" placeholder="O que mudou nesta versao"></textarea></div>
+      </div>
+      <button class="btn btn-primary" id="btn-p3-update-add">Publicar aviso</button>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Versao</th><th>Titulo</th><th>Descricao</th><th>Implementacao</th><th>Publicado em</th><th>Acoes</th></tr></thead>
+          <tbody>
+            ${updates.map(u => `
+              <tr>
+                <td><strong>${esc(u.versao || '-')}</strong></td>
+                <td>${esc(u.titulo || '-')}</td>
+                <td>${esc(u.descricao || '-')}</td>
+                <td>${esc(u.data_implementacao || '-')}</td>
+                <td>${fmtDate(u.created_at)}</td>
+                <td><button class="btn btn-danger btn-sm" data-p3-update-delete="${u.id}">Excluir</button></td>
+              </tr>
+            `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:24px">Nenhum aviso publicado.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+export async function renderPrompt3Saude() {
+  const perfil = auth.getPerfil();
+  const canCreate = ['aluno', 'responsavel'].includes(perfil);
+  const canView = ['aluno', 'responsavel', 'coordenador', 'diretor', 'admin'].includes(perfil);
+
+  if (perfil === 'professor') {
+    return `<div class="page-header"><h2>Saude</h2></div><div class="card"><p style="color:var(--text-light)">Professor nao possui acesso a este modulo.</p></div>`;
+  }
+
+  let chamados = [];
+  if (canView) {
+    try { chamados = await api.saude.list(); } catch {}
+  }
+
+  setTimeout(() => {
+    document.getElementById('btn-p3-saude-enviar')?.addEventListener('click', async () => {
+      const categoria = document.getElementById('p3-saude-categoria')?.value || 'acolhimento';
+      const descricao = document.getElementById('p3-saude-desc')?.value?.trim();
+      if (!descricao || descricao.length < 10) {
+        alert('Descreva brevemente o motivo do atendimento.');
+        return;
+      }
+      try {
+        await api.saude.create({ categoria, descricao });
+        refresh('saude');
+      } catch (e) {
+        alert(e.message);
+      }
+    });
+  }, 50);
+
+  const headers = perfil === 'admin'
+    ? '<th>Data</th><th>Protocolo</th><th>Categoria</th><th>Descricao</th><th>Status</th><th>Solicitante</th><th>Perfil</th>'
+    : '<th>Data</th><th>Protocolo</th><th>Categoria</th><th>Descricao</th><th>Status</th>';
+
+  const rows = chamados.map(c => perfil === 'admin'
+    ? `<tr><td>${fmtDate(c.data)}</td><td><strong>${esc(c.protocolo)}</strong></td><td>${esc(c.categoria)}</td><td>${esc(c.descricao)}</td><td>${statusBadge(c.status)}</td><td>${esc(c.solicitante_nome || '-')}</td><td>${esc(c.perfil_solicitante || '-')}</td></tr>`
+    : `<tr><td>${fmtDate(c.data)}</td><td><strong>${esc(c.protocolo)}</strong></td><td>${esc(c.categoria)}</td><td>${esc(c.descricao)}</td><td>${statusBadge(c.status)}</td></tr>`
+  ).join('');
+
+  return `
+    <div class="page-header"><h2>Saude</h2></div>
+    ${canCreate ? `
+      <div class="card" style="margin-bottom:16px">
+        <div class="form-row">
+          <div class="field"><label>Categoria</label><select id="p3-saude-categoria"><option value="acolhimento">Acolhimento</option><option value="emocional">Apoio emocional</option><option value="orientacao">Orientacao</option><option value="urgencia">Urgencia</option></select></div>
+          <div class="field" style="grid-column:1/-1"><label>Descricao</label><textarea id="p3-saude-desc" rows="5" placeholder="Descreva o motivo do chamado"></textarea></div>
+        </div>
+        <button class="btn btn-primary" id="btn-p3-saude-enviar">Enviar chamado</button>
+      </div>
+    ` : ''}
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr>${headers}</tr></thead>
+          <tbody>${rows || `<tr><td colspan="${perfil === 'admin' ? 7 : 5}" style="text-align:center;color:var(--text-light);padding:24px">Nenhum chamado encontrado.</td></tr>`}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+export async function renderPrompt3CaixaEntrada() {
+  let data = { notificacoes: [] };
+  try { data = await api.comunicados.notificacoes(); } catch {}
+  if ((data.notificacoes || []).some(item => !item.lida)) {
+    try {
+      await api.comunicados.marcarTodasLidas();
+      data.notificacoes = (data.notificacoes || []).map(item => ({ ...item, lida: true }));
+      window.dispatchEvent(new CustomEvent('atlas:notificacoes-atualizadas'));
+    } catch {}
+  }
+
+  setTimeout(async () => {
+    document.querySelectorAll('[data-p3-notif-link]').forEach(btn => btn.addEventListener('click', async () => {
+      try { await api.comunicados.marcarLida(btn.dataset.p3NotifLink); } catch {}
+      const target = btn.dataset.route || 'avisos';
+      refresh(target);
+    }));
+  }, 50);
+
+  return `
+    <div class="page-header"><h2>Caixa de Entrada</h2></div>
+    <div class="card">
+      ${data.notificacoes?.length
+        ? `<div style="display:grid;gap:10px">${data.notificacoes.map(item => `
+            <button class="btn btn-secondary" data-p3-notif-link="${item.id}" data-route="${String(item.link || '').replace(/^#/, '') || 'avisos'}" style="text-align:left;display:block;padding:14px 16px">
+              <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+                <div>
+                  <strong>${esc(item.titulo || '-')}</strong>
+                  <div style="color:var(--text-light);margin-top:6px">${esc(item.mensagem || '-')}</div>
+                  <div style="font-size:12px;color:var(--text-light);margin-top:6px">${fmtDate(item.created_at)}</div>
+                </div>
+                ${item.lida ? '<span class="badge badge-gray">Lida</span>' : '<span class="badge badge-red">Nova</span>'}
+              </div>
+            </button>
+          `).join('')}</div>`
+        : '<p style="color:var(--text-light)">Nenhum aviso novo.</p>'}
+    </div>`;
+}

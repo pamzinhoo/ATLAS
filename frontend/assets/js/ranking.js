@@ -39,7 +39,7 @@ export async function renderRanking() {
         await api.ranking.recalcular(parseInt(tid, 10), mes);
         await loadRanking(parseInt(tid, 10), mes);
       } catch (e) {
-        showToast(e.message, 'error');
+        alert(e.message);
       }
     });
   }, 50);
@@ -84,11 +84,7 @@ async function loadRanking(turmaId, mes) {
       return;
     }
 
-    const medalhas = [
-      '<i class="fa-solid fa-medal" style="color:#f59e0b"></i>',
-      '<i class="fa-solid fa-medal" style="color:#94a3b8"></i>',
-      '<i class="fa-solid fa-medal" style="color:#b45309"></i>',
-    ];
+    const medalhas = ['🥇', '🥈', '🥉'];
     area.innerHTML = `
       <div class="ranking-list">
         ${data.map((r, i) => `

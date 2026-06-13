@@ -1,14 +1,35 @@
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy import case, func
 from typing import List, Optional
 
 from database import get_db
-from models.models import Aluno, Professor, Turma, Disciplina, Usuario
-from schemas.schemas import DisciplinaCreate, DisciplinaOut, TurmaCreate, TurmaOut
-from utils.security import require_perfil
+from models.models import (
+    Aluno,
+    CronogramaAula,
+    Disciplina,
+    Frequencia,
+    Justificativa,
+    Nota,
+    Professor,
+    Reserva,
+    Responsavel,
+    Turma,
+    Usuario,
+)
+from schemas.schemas import (
+    AlunoConsultaOut,
+    CentralPedagogicaOut,
+    DisciplinaCreate,
+    DisciplinaOut,
+    TurmaCreate,
+    TurmaEstruturaOut,
+    TurmaOut,
+)
+from utils.security import require_coord_features, require_director_features
 
 router = APIRouter(tags=["Coordenador"])
-coord_or_admin = require_perfil("coordenador", "diretor", "admin")
 
 
 def _ensure_school_access(current_user: Usuario, escola_id: Optional[int]) -> None:
@@ -17,19 +38,82 @@ def _ensure_school_access(current_user: Usuario, escola_id: Optional[int]) -> No
             raise HTTPException(403, "Acesso negado para outra escola")
 
 
-@router.get("/turmas", response_model=List[TurmaOut])
-def list_turmas(db: Session = Depends(get_db), current_user: Usuario = Depends(coord_or_admin)):
+@router.get("/turmas", response_model=List[TurmaEstruturaOut])
+def list_turmas(db: Session = Depends(get_db), current_user: Usuario = Depends(require_coord_features)):
     q = db.query(Turma).filter(Turma.ativo == True)
     if current_user.perfil.value != "admin" and current_user.escola_id:
         q = q.filter(Turma.escola_id == current_user.escola_id)
-    return q.order_by(Turma.nome).all()
+    turmas = q.order_by(Turma.nome).all()
+    turma_ids = [t.id for t in turmas]
+    if not turma_ids:
+        return []
+
+    alunos_por_turma = dict(
+        db.query(Aluno.turma_id, func.count(Aluno.id))
+        .join(Usuario, Aluno.usuario_id == Usuario.id)
+        .filter(Aluno.turma_id.in_(turma_ids), Usuario.ativo == True)
+        .group_by(Aluno.turma_id)
+        .all()
+    )
+
+    disciplinas_raw = (
+        db.query(Disciplina)
+        .filter(Disciplina.turma_id.in_(turma_ids), Disciplina.ativo == True)
+        .all()
+    )
+    disciplinas_por_turma = {}
+    professores_por_turma = {}
+    for disc in disciplinas_raw:
+        disciplinas_por_turma.setdefault(disc.turma_id, []).append(disc.nome)
+        if disc.professor and disc.professor.usuario and disc.professor.usuario.ativo:
+            professores_por_turma.setdefault(disc.turma_id, set()).add(disc.professor.usuario.nome)
+
+    cronogramas = (
+        db.query(CronogramaAula)
+        .filter(CronogramaAula.turma_id.in_(turma_ids))
+        .order_by(CronogramaAula.dia_semana, CronogramaAula.aula)
+        .all()
+    )
+    horarios_por_turma = {}
+    dias = {
+        1: "Seg",
+        2: "Ter",
+        3: "Qua",
+        4: "Qui",
+        5: "Sex",
+        6: "Sab",
+        7: "Dom",
+    }
+    for item in cronogramas:
+        resumo = f"{dias.get(item.dia_semana, item.dia_semana)} {item.aula}a aula"
+        if item.disciplina:
+            resumo += f" - {item.disciplina}"
+        if item.horario:
+            resumo += f" ({item.horario})"
+        horarios_por_turma.setdefault(item.turma_id, []).append(resumo)
+
+    return [
+        {
+            "id": turma.id,
+            "nome": turma.nome,
+            "serie": turma.serie,
+            "turno": turma.turno,
+            "ano_letivo": turma.ano_letivo,
+            "sala": turma.sala,
+            "quantidade_alunos": alunos_por_turma.get(turma.id, 0),
+            "professores": sorted(professores_por_turma.get(turma.id, set())),
+            "disciplinas": sorted(disciplinas_por_turma.get(turma.id, [])),
+            "horarios": horarios_por_turma.get(turma.id, []),
+        }
+        for turma in turmas
+    ]
 
 
 @router.post("/turmas", response_model=TurmaOut)
 def create_turma(
     body: TurmaCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(coord_or_admin),
+    current_user: Usuario = Depends(require_director_features),
 ):
     turma = Turma(**body.model_dump(), escola_id=current_user.escola_id)
     db.add(turma)
@@ -42,7 +126,7 @@ def create_turma(
 def delete_turma(
     turma_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(coord_or_admin),
+    current_user: Usuario = Depends(require_director_features),
 ):
     turma = db.query(Turma).filter(Turma.id == turma_id, Turma.ativo == True).first()
     if not turma:
@@ -53,22 +137,65 @@ def delete_turma(
     return {"message": "Turma removida"}
 
 
-@router.get("/alunos")
-def list_alunos(db: Session = Depends(get_db), current_user: Usuario = Depends(coord_or_admin)):
+@router.get("/alunos", response_model=List[AlunoConsultaOut])
+def list_alunos(db: Session = Depends(get_db), current_user: Usuario = Depends(require_coord_features)):
     q = db.query(Aluno).join(Usuario, Aluno.usuario_id == Usuario.id)
     if current_user.perfil.value != "admin" and current_user.escola_id:
         q = q.filter(Usuario.escola_id == current_user.escola_id)
+    alunos = [a for a in q.order_by(Usuario.nome).all() if a.usuario and a.usuario.ativo]
+    aluno_ids = [a.id for a in alunos]
+    if not aluno_ids:
+        return []
+
+    medias = dict(
+        db.query(Nota.aluno_id, func.round(func.avg(Nota.media), 2))
+        .filter(Nota.aluno_id.in_(aluno_ids), Nota.media.isnot(None))
+        .group_by(Nota.aluno_id)
+        .all()
+    )
+
+    freq_rows = (
+        db.query(
+            Frequencia.aluno_id,
+            func.count(Frequencia.id),
+            func.sum(case((Frequencia.presente == True, 1), else_=0)),
+        )
+        .filter(Frequencia.aluno_id.in_(aluno_ids))
+        .group_by(Frequencia.aluno_id)
+        .all()
+    )
+    frequencias = {}
+    for aluno_id, total, presentes in freq_rows:
+        if total:
+            frequencias[aluno_id] = round((presentes or 0) * 100 / total, 2)
+
+    responsaveis = (
+        db.query(Responsavel)
+        .join(Usuario, Responsavel.usuario_id == Usuario.id)
+        .filter(Responsavel.aluno_id.in_(aluno_ids), Usuario.ativo == True)
+        .order_by(Usuario.nome)
+        .all()
+    )
+    responsaveis_por_aluno = {}
+    for resp in responsaveis:
+        responsaveis_por_aluno.setdefault(resp.aluno_id, resp)
+
     return [
         {
-            "id": a.id,
-            "nome": a.usuario.nome if a.usuario else f"Aluno {a.id}",
-            "email": a.usuario.email if a.usuario else None,
-            "matricula": a.matricula,
-            "turma_id": a.turma_id,
-            "turma_nome": a.turma.nome if a.turma else None,
+            "id": aluno.id,
+            "nome": aluno.usuario.nome,
+            "email": aluno.usuario.email,
+            "matricula": aluno.matricula,
+            "turma_id": aluno.turma_id,
+            "turma_nome": aluno.turma.nome if aluno.turma else None,
+            "responsavel_nome": responsaveis_por_aluno[aluno.id].usuario.nome if responsaveis_por_aluno.get(aluno.id) and responsaveis_por_aluno[aluno.id].usuario else None,
+            "responsavel_email": responsaveis_por_aluno[aluno.id].usuario.email if responsaveis_por_aluno.get(aluno.id) and responsaveis_por_aluno[aluno.id].usuario else None,
+            "vinculo_responsavel": "vinculado" if responsaveis_por_aluno.get(aluno.id) else "pendente",
+            "frequencia_geral": frequencias.get(aluno.id),
+            "media_geral": medias.get(aluno.id),
+            "status": "ativo",
         }
-        for a in q.order_by(Usuario.nome).all()
-        if a.usuario and a.usuario.ativo
+        for aluno in alunos
     ]
 
 
@@ -77,7 +204,7 @@ def designar_aluno_turma(
     aluno_id: int,
     body: dict,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(coord_or_admin),
+    current_user: Usuario = Depends(require_director_features),
 ):
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
@@ -100,7 +227,7 @@ def designar_aluno_turma(
 
 
 @router.get("/professores")
-def list_professores(db: Session = Depends(get_db), current_user: Usuario = Depends(coord_or_admin)):
+def list_professores(db: Session = Depends(get_db), current_user: Usuario = Depends(require_coord_features)):
     q = db.query(Professor).join(Usuario, Professor.usuario_id == Usuario.id)
     if current_user.perfil.value != "admin" and current_user.escola_id:
         q = q.filter(Usuario.escola_id == current_user.escola_id)
@@ -122,7 +249,7 @@ def list_professores(db: Session = Depends(get_db), current_user: Usuario = Depe
 def list_disciplinas(
     turma_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(coord_or_admin),
+    current_user: Usuario = Depends(require_coord_features),
 ):
     q = db.query(Disciplina).filter(Disciplina.ativo == True)
     if current_user.perfil.value != "admin" and current_user.escola_id:
@@ -147,7 +274,7 @@ def list_disciplinas(
 def create_disciplina(
     body: DisciplinaCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(coord_or_admin),
+    current_user: Usuario = Depends(require_director_features),
 ):
     turma = db.query(Turma).filter(Turma.id == body.turma_id, Turma.ativo == True).first()
     if not turma:
@@ -166,7 +293,7 @@ def atribuir_professor(
     disc_id: int,
     body: dict,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(coord_or_admin),
+    current_user: Usuario = Depends(require_director_features),
 ):
     disc = db.query(Disciplina).filter(Disciplina.id == disc_id).first()
     if not disc:
@@ -188,7 +315,7 @@ def atribuir_professor(
 def delete_disciplina(
     disc_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(coord_or_admin),
+    current_user: Usuario = Depends(require_director_features),
 ):
     disc = db.query(Disciplina).filter(Disciplina.id == disc_id).first()
     if not disc:
@@ -197,3 +324,190 @@ def delete_disciplina(
     disc.ativo = False
     db.commit()
     return {"message": "Disciplina removida"}
+
+
+@router.get("/central-pedagogica", response_model=CentralPedagogicaOut)
+def get_central_pedagogica(
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_coord_features),
+):
+    ano_atual = datetime.now().year
+
+    alunos_q = db.query(Aluno).join(Usuario, Aluno.usuario_id == Usuario.id).filter(Usuario.ativo == True)
+    professores_q = db.query(Professor).join(Usuario, Professor.usuario_id == Usuario.id).filter(Usuario.ativo == True)
+    justificativas_q = db.query(Justificativa).join(Aluno, Justificativa.aluno_id == Aluno.id).join(Usuario, Aluno.usuario_id == Usuario.id)
+    reservas_q = db.query(Reserva).join(Professor, Reserva.professor_id == Professor.id).join(Usuario, Professor.usuario_id == Usuario.id)
+
+    if current_user.perfil.value != "admin" and current_user.escola_id:
+        escola_id = current_user.escola_id
+        alunos_q = alunos_q.filter(Usuario.escola_id == escola_id)
+        professores_q = professores_q.filter(Usuario.escola_id == escola_id)
+        justificativas_q = justificativas_q.filter(Usuario.escola_id == escola_id)
+        reservas_q = reservas_q.filter(Usuario.escola_id == escola_id)
+
+    alunos = alunos_q.order_by(Usuario.nome).all()
+    aluno_ids = [a.id for a in alunos]
+    medias = {}
+    frequencias = {}
+    if aluno_ids:
+        medias = dict(
+            db.query(Nota.aluno_id, func.round(func.avg(Nota.media), 2))
+            .filter(Nota.aluno_id.in_(aluno_ids), Nota.media.isnot(None))
+            .group_by(Nota.aluno_id)
+            .all()
+        )
+        freq_rows = (
+            db.query(
+                Frequencia.aluno_id,
+                func.count(Frequencia.id),
+                func.sum(case((Frequencia.presente == True, 1), else_=0)),
+            )
+            .filter(Frequencia.aluno_id.in_(aluno_ids))
+            .group_by(Frequencia.aluno_id)
+            .all()
+        )
+        for aluno_id, total, presentes in freq_rows:
+            if total:
+                frequencias[aluno_id] = round((presentes or 0) * 100 / total, 2)
+
+    responsaveis = {}
+    if aluno_ids:
+        for resp in (
+            db.query(Responsavel)
+            .join(Usuario, Responsavel.usuario_id == Usuario.id)
+            .filter(Responsavel.aluno_id.in_(aluno_ids), Usuario.ativo == True)
+            .all()
+        ):
+            responsaveis.setdefault(resp.aluno_id, resp)
+
+    alunos_em_risco = []
+    responsaveis_nao_vinculados = []
+    for aluno in alunos:
+        motivos = []
+        frequencia = frequencias.get(aluno.id)
+        media = medias.get(aluno.id)
+        tem_responsavel = aluno.id in responsaveis
+        if frequencia is not None and frequencia < 75:
+            motivos.append("frequencia abaixo de 75%")
+        if media is not None and media < 6:
+            motivos.append("media abaixo de 6")
+        if not tem_responsavel:
+            motivos.append("sem responsavel vinculado")
+
+        if motivos:
+            alunos_em_risco.append({
+                "id": aluno.id,
+                "nome": aluno.usuario.nome,
+                "turma": aluno.turma.nome if aluno.turma else "Sem turma",
+                "frequencia": frequencia,
+                "media": media,
+                "motivos": motivos,
+            })
+
+        if not tem_responsavel:
+            responsaveis_nao_vinculados.append({
+                "id": aluno.id,
+                "nome": aluno.usuario.nome,
+                "matricula": aluno.matricula,
+                "turma": aluno.turma.nome if aluno.turma else "Sem turma",
+            })
+
+    professores = professores_q.order_by(Usuario.nome).all()
+    professores_pendentes = []
+    for professor in professores:
+        disciplinas = [d for d in professor.disciplinas if d.ativo]
+        if not disciplinas:
+            continue
+
+        pendencias = []
+        disciplina_ids = [d.id for d in disciplinas]
+        turma_ids = list({d.turma_id for d in disciplinas if d.turma_id})
+
+        notas_count = db.query(func.count(Nota.id)).filter(Nota.disciplina_id.in_(disciplina_ids), Nota.ano_letivo == ano_atual).scalar() or 0
+        freq_count = db.query(func.count(Frequencia.id)).filter(Frequencia.disciplina_id.in_(disciplina_ids)).scalar() or 0
+        cron_count = 0
+        if turma_ids:
+            cron_count = db.query(func.count(CronogramaAula.id)).filter(
+                CronogramaAula.professor_id == professor.id,
+                CronogramaAula.turma_id.in_(turma_ids),
+                CronogramaAula.ano_letivo == ano_atual,
+            ).scalar() or 0
+
+        if notas_count == 0:
+            pendencias.append("notas nao lancadas")
+        if freq_count == 0:
+            pendencias.append("frequencia nao lancada")
+        if cron_count == 0:
+            pendencias.append("cronograma incompleto")
+
+        if pendencias:
+            professores_pendentes.append({
+                "id": professor.id,
+                "nome": professor.usuario.nome,
+                "disciplinas": [d.nome for d in disciplinas],
+                "pendencias": pendencias,
+            })
+
+    justificativas_pendentes = [
+        {
+            "id": item.id,
+            "aluno": item.aluno.usuario.nome if item.aluno and item.aluno.usuario else f"Aluno {item.aluno_id}",
+            "status": item.status,
+            "created_at": item.created_at,
+        }
+        for item in justificativas_q.filter(Justificativa.status == "pendente").order_by(Justificativa.created_at.desc()).limit(10).all()
+    ]
+
+    reservas_pendentes = [
+        {
+            "id": item.id,
+            "professor": item.professor.usuario.nome if item.professor and item.professor.usuario else f"Professor {item.professor_id}",
+            "data": item.data,
+            "horario_inicio": item.horario_inicio,
+            "horario_fim": item.horario_fim,
+            "status": item.status,
+        }
+        for item in reservas_q.filter(Reserva.status == "pendente").order_by(Reserva.created_at.desc()).limit(10).all()
+    ]
+
+    cards = [
+        {
+            "chave": "alunos_risco",
+            "titulo": "Alunos em risco",
+            "valor": len(alunos_em_risco),
+            "descricao": "Frequencia, media ou vinculo familiar exigem acao.",
+        },
+        {
+            "chave": "professores_pendentes",
+            "titulo": "Professores com pendencias",
+            "valor": len(professores_pendentes),
+            "descricao": "Lancamentos ou cronogramas ainda nao concluidos.",
+        },
+        {
+            "chave": "justificativas_pendentes",
+            "titulo": "Justificativas aguardando analise",
+            "valor": len(justificativas_pendentes),
+            "descricao": "Demandas academicas pendentes de decisao.",
+        },
+        {
+            "chave": "reservas_pendentes",
+            "titulo": "Reservas aguardando aprovacao",
+            "valor": len(reservas_pendentes),
+            "descricao": "Solicitacoes de laboratorio aguardando resposta.",
+        },
+        {
+            "chave": "responsaveis_nao_vinculados",
+            "titulo": "Responsaveis nao vinculados",
+            "valor": len(responsaveis_nao_vinculados),
+            "descricao": "Alunos sem vinculo familiar registrado.",
+        },
+    ]
+
+    return {
+        "cards": cards,
+        "alunos_em_risco": alunos_em_risco[:10],
+        "professores_pendentes": professores_pendentes[:10],
+        "justificativas_pendentes": justificativas_pendentes,
+        "reservas_pendentes": reservas_pendentes,
+        "responsaveis_nao_vinculados": responsaveis_nao_vinculados[:10],
+    }

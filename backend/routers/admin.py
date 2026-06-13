@@ -8,7 +8,14 @@ from schemas.schemas import (
     TurmaCreate, TurmaOut, DisciplinaCreate, DisciplinaOut,
     UsuarioOut, UsuarioUpdate
 )
-from utils.security import get_current_user, require_perfil, hash_password, validate_email_domain
+from utils.security import (
+    get_current_user,
+    require_perfil,
+    require_coord_features,
+    require_director_features,
+    hash_password,
+    validate_email_domain,
+)
 
 router = APIRouter(tags=["Admin"])
 
@@ -17,8 +24,8 @@ router = APIRouter(tags=["Admin"])
 dev_admin   = require_perfil("admin")
 escola_admin = require_perfil("admin", "diretor")
 academic_view = require_perfil("professor", "coordenador", "diretor", "admin")
-school_manager = require_perfil("coordenador", "diretor", "admin")
-director_manager = require_perfil("diretor", "admin")
+school_manager = require_coord_features
+director_manager = require_director_features
 
 
 def _eid(u) -> Optional[int]:
@@ -293,7 +300,7 @@ def list_turmas(db: Session = Depends(get_db), current_user=Depends(academic_vie
 
 
 @router.post("/turmas", response_model=TurmaOut)
-def create_turma(body: TurmaCreate, db: Session = Depends(get_db), current_user=Depends(school_manager)):
+def create_turma(body: TurmaCreate, db: Session = Depends(get_db), current_user=Depends(director_manager)):
     turma = Turma(**body.model_dump(), escola_id=current_user.escola_id)
     db.add(turma)
     db.commit()
@@ -302,7 +309,7 @@ def create_turma(body: TurmaCreate, db: Session = Depends(get_db), current_user=
 
 
 @router.put("/turmas/{turma_id}", response_model=TurmaOut)
-def update_turma(turma_id: int, body: TurmaCreate, db: Session = Depends(get_db), current_user=Depends(school_manager)):
+def update_turma(turma_id: int, body: TurmaCreate, db: Session = Depends(get_db), current_user=Depends(director_manager)):
     eid = _eid(current_user)
     q = db.query(Turma).filter(Turma.id == turma_id)
     if eid is not None:
@@ -320,7 +327,7 @@ def update_turma(turma_id: int, body: TurmaCreate, db: Session = Depends(get_db)
 
 
 @router.delete("/turmas/{turma_id}")
-def delete_turma(turma_id: int, db: Session = Depends(get_db), current_user=Depends(school_manager)):
+def delete_turma(turma_id: int, db: Session = Depends(get_db), current_user=Depends(director_manager)):
     eid = _eid(current_user)
     q = db.query(Turma).filter(Turma.id == turma_id)
     if eid is not None:

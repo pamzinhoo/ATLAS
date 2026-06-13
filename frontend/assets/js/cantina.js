@@ -236,16 +236,16 @@ window.addEventListener('atlas:page-loaded', (event) => {
     const metodo = document.getElementById('cantina-metodo')?.value;
     const comprovante = document.getElementById('cantina-comprovante')?.files?.[0];
     if (valor <= 0 || valor > 100) {
-      showToast('O pagamento deve ser entre R$ 1,00 e R$ 100,00.');
+      alert('O pagamento deve ser entre R$ 1,00 e R$ 100,00.');
       return;
     }
     if (!metodo || !comprovante) {
-      showToast('Informe a forma de pagamento e envie o comprovante em PDF.', 'warning');
+      alert('Informe a forma de pagamento e envie o comprovante em PDF.');
       return;
     }
     const isPdf = comprovante.type === 'application/pdf' || comprovante.name.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
-      showToast('O comprovante precisa ser um arquivo PDF.');
+      alert('O comprovante precisa ser um arquivo PDF.');
       return;
     }
     const metodoLabel = metodo === 'pix' ? 'Pix' : 'Cartao de debito';

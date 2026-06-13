@@ -94,6 +94,55 @@ def require_perfil(*perfis):
     return dependency
 
 
+def _perfil_value(user) -> str:
+    perfil = getattr(user, "perfil", None)
+    return perfil.value if hasattr(perfil, "value") else str(perfil or "")
+
+
+def is_admin(user) -> bool:
+    return _perfil_value(user) == "admin"
+
+
+def is_diretor(user) -> bool:
+    return _perfil_value(user) == "diretor"
+
+
+def is_coordenador(user) -> bool:
+    return _perfil_value(user) == "coordenador"
+
+
+def is_professor(user) -> bool:
+    return _perfil_value(user) == "professor"
+
+
+def is_aluno(user) -> bool:
+    return _perfil_value(user) == "aluno"
+
+
+def is_responsavel(user) -> bool:
+    return _perfil_value(user) == "responsavel"
+
+
+def can_access_coord_features(user) -> bool:
+    return is_coordenador(user) or is_diretor(user) or is_admin(user)
+
+
+def can_access_director_features(user) -> bool:
+    return is_diretor(user) or is_admin(user)
+
+
+def require_coord_features(current_user=Depends(get_current_user)):
+    if not can_access_coord_features(current_user):
+        raise HTTPException(status_code=403, detail="Acesso negado para este perfil")
+    return current_user
+
+
+def require_director_features(current_user=Depends(get_current_user)):
+    if not can_access_director_features(current_user):
+        raise HTTPException(status_code=403, detail="Acesso negado para este perfil")
+    return current_user
+
+
 def block_support_mode(current_user=Depends(get_current_user)):
     if getattr(current_user, "modo_suporte", False):
         raise HTTPException(status_code=403, detail="Esta acao esta bloqueada durante o modo suporte")

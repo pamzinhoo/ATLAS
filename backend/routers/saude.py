@@ -1,69 +1,116 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.models import Auditoria, Usuario
+from models.models import Auditoria, ChamadoSaude, Usuario
 from utils.security import get_current_user, require_perfil
 
 router = APIRouter(tags=["Saude"])
 
 
-@router.post("/psicologo")
-def criar_chamado_psicologo(
+def _normalize_school_id(current_user: Usuario):
+    if current_user.escola_id:
+        return current_user.escola_id
+    if current_user.aluno and current_user.aluno.usuario:
+        return current_user.aluno.usuario.escola_id
+    if current_user.responsavel and current_user.responsavel.aluno and current_user.responsavel.aluno.usuario:
+        return current_user.responsavel.aluno.usuario.escola_id
+    return None
+
+
+def _protocol(identifier: int) -> str:
+    return f"SAU-{datetime.utcnow().strftime('%Y%m%d')}-{identifier:05d}"
+
+
+@router.post("/chamados")
+def criar_chamado_saude(
     body: dict,
-    request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("aluno")),
+    current_user: Usuario = Depends(require_perfil("aluno", "responsavel")),
 ):
-    mensagem = (body.get("mensagem") or "").strip()
-    if len(mensagem) < 10:
+    categoria = (body.get("categoria") or "").strip() or "acolhimento"
+    descricao = (body.get("descricao") or "").strip()
+    if len(descricao) < 10:
         raise HTTPException(400, "Descreva brevemente o motivo do atendimento.")
 
-    aluno = current_user.aluno
-    log = Auditoria(
-        escola_id=current_user.escola_id,
+    chamado = ChamadoSaude(
+        protocolo="tmp",
+        escola_id=_normalize_school_id(current_user),
+        solicitante_id=current_user.id,
+        categoria=categoria,
+        descricao=descricao,
+        status="pendente",
+    )
+    db.add(chamado)
+    db.flush()
+    chamado.protocolo = _protocol(chamado.id)
+    db.add(Auditoria(
+        escola_id=chamado.escola_id,
         usuario_id=current_user.id,
-        acao="chamado_psicologo",
-        tabela_afetada="saude_psicologo",
-        ip=request.client.host if request.client else None,
-        dados_novos={
-            "aluno_id": aluno.id if aluno else None,
-            "aluno_nome": current_user.nome,
-            "turma": aluno.turma.nome if aluno and aluno.turma else None,
-            "mensagem": mensagem,
-            "status": "pendente",
-        },
-    )
-    db.add(log)
+        acao="chamado_saude_criado",
+        tabela_afetada="chamados_saude",
+        registro_id=chamado.id,
+        dados_novos={"protocolo": chamado.protocolo, "categoria": categoria},
+    ))
     db.commit()
-    db.refresh(log)
-    return {"message": "Chamado enviado para a equipe escolar.", "id": log.id}
+    return {"message": "Chamado enviado para a equipe escolar.", "protocolo": chamado.protocolo}
 
 
-@router.get("/psicologo")
-def listar_chamados_psicologo(
-    limit: int = 100,
+@router.get("/chamados")
+def listar_chamados_saude(
+    limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(get_current_user),
 ):
-    q = (
-        db.query(Auditoria)
-        .filter(Auditoria.acao == "chamado_psicologo")
-        .order_by(Auditoria.created_at.desc())
-    )
-    if current_user.perfil.value != "admin" and current_user.escola_id:
-        q = q.filter(Auditoria.escola_id == current_user.escola_id)
+    q = db.query(ChamadoSaude).order_by(ChamadoSaude.created_at.desc())
+    perfil = current_user.perfil.value
+    escola_id = _normalize_school_id(current_user)
 
-    logs = q.limit(max(1, min(limit, 500))).all()
+    if perfil in {"aluno", "responsavel"}:
+        q = q.filter(ChamadoSaude.solicitante_id == current_user.id)
+    elif perfil in {"coordenador", "diretor"}:
+        q = q.filter(ChamadoSaude.escola_id == escola_id)
+    elif perfil != "admin":
+        raise HTTPException(403, "Acesso negado")
+
+    chamados = q.limit(max(1, min(limit, 200))).all()
+
+    if perfil in {"coordenador", "diretor"}:
+        return [
+            {
+                "protocolo": item.protocolo,
+                "categoria": item.categoria,
+                "descricao": item.descricao,
+                "data": item.created_at,
+                "status": item.status,
+            }
+            for item in chamados
+        ]
+
+    if perfil == "admin":
+        return [
+            {
+                "protocolo": item.protocolo,
+                "categoria": item.categoria,
+                "descricao": item.descricao,
+                "data": item.created_at,
+                "status": item.status,
+                "solicitante_nome": item.solicitante.nome if item.solicitante else "-",
+                "solicitante_email": item.solicitante.email if item.solicitante else "-",
+                "perfil_solicitante": item.solicitante.perfil.value if item.solicitante and item.solicitante.perfil else "-",
+            }
+            for item in chamados
+        ]
+
     return [
         {
-            "id": log.id,
-            "created_at": log.created_at,
-            "usuario_id": log.usuario_id,
-            "aluno_nome": (log.dados_novos or {}).get("aluno_nome") or (log.usuario.nome if log.usuario else "-"),
-            "turma": (log.dados_novos or {}).get("turma"),
-            "mensagem": (log.dados_novos or {}).get("mensagem"),
-            "status": (log.dados_novos or {}).get("status", "pendente"),
+            "protocolo": item.protocolo,
+            "categoria": item.categoria,
+            "descricao": item.descricao,
+            "data": item.created_at,
+            "status": item.status,
         }
-        for log in logs
+        for item in chamados
     ]

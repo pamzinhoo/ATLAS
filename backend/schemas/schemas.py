@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, List
 from datetime import datetime
 from models.models import PerfilEnum
@@ -167,6 +167,50 @@ class AlunoOut(BaseModel):
         from_attributes = True
 
 
+class TurmaEstruturaOut(BaseModel):
+    id: int
+    nome: str
+    serie: str
+    turno: str
+    ano_letivo: int
+    sala: Optional[str] = None
+    quantidade_alunos: int = 0
+    professores: List[str] = []
+    disciplinas: List[str] = []
+    horarios: List[str] = []
+
+
+class AlunoConsultaOut(BaseModel):
+    id: int
+    nome: str
+    email: Optional[str] = None
+    matricula: str
+    turma_id: Optional[int] = None
+    turma_nome: Optional[str] = None
+    responsavel_nome: Optional[str] = None
+    responsavel_email: Optional[str] = None
+    vinculo_responsavel: str
+    frequencia_geral: Optional[float] = None
+    media_geral: Optional[float] = None
+    status: str = "ativo"
+
+
+class CentralCardOut(BaseModel):
+    chave: str
+    titulo: str
+    valor: int
+    descricao: str
+
+
+class CentralPedagogicaOut(BaseModel):
+    cards: List[CentralCardOut]
+    alunos_em_risco: List[dict]
+    professores_pendentes: List[dict]
+    justificativas_pendentes: List[dict]
+    reservas_pendentes: List[dict]
+    responsaveis_nao_vinculados: List[dict]
+
+
 # ── Professor ─────────────────────────────────────────────────────────────────
 class ProfessorCreate(BaseModel):
     nome: str
@@ -321,6 +365,8 @@ class EventoCreate(BaseModel):
     data_fim: Optional[str] = None
     turma_id: Optional[int] = None
     disciplina_id: Optional[int] = None
+    turma_ids: List[int] = Field(default_factory=list)
+    target_all: bool = False
 
 
 class EventoOut(EventoCreate):

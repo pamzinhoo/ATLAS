@@ -68,16 +68,12 @@ export const api = {
     login: (email, senha, lembrar) => request('POST', '/auth/login', { email, senha, lembrar }),
     cadastro: (nome, email, senha, lembrar, perfil = 'aluno', codigo_responsavel = null) =>
       request('POST', '/auth/cadastro', { nome, email, senha, lembrar, perfil, codigo_responsavel }),
-    googleStartUrl: (perfil, token) => {
-      const p = new URLSearchParams({ perfil: perfil || 'login' });
-      if (token) p.set('token', token);
-      return `${API_BASE}/auth/google/start?${p}`;
-    },
+    googleStartUrl: () => `${API_BASE}/auth/google/start`,
     logout: () => request('POST', '/auth/logout'),
     me: () => request('GET', '/auth/me'),
     consentimento: (v) => request('PUT', '/auth/consentimento', { consentimento: v }),
     vincularResponsavel: (codigo) => request('POST', '/auth/responsavel/vincular', { codigo }),
-    alterarVinculoResponsavel: (codigo) => request('PUT', '/auth/responsavel/alterar-vinculo', { codigo }),
+    vincularAlunoEscola: (codigo_escolar) => request('POST', '/auth/aluno/vincular-escola', { codigo_escolar }),
     vincularEscola: (codigo_escolar) => request('POST', '/auth/aluno/vincular-escola', { codigo_escolar }),
     escolaCodigo: () => request('GET', '/auth/escola/codigo'),
   },
@@ -101,6 +97,7 @@ export const api = {
     delete: (id) => request('DELETE', `/comunicados/${id}`),
     notificacoes: () => request('GET', '/comunicados/notificacoes'),
     marcarLida: (id) => request('PUT', `/comunicados/notificacoes/${id}/lida`),
+    marcarTodasLidas: (tipo = '') => request('PUT', '/comunicados/notificacoes/lidas' + (tipo ? `?tipo=${encodeURIComponent(tipo)}` : '')),
   },
   chat: {
     historico: (turmaId) => request('GET', `/chat/historico/${turmaId}`),
@@ -117,6 +114,7 @@ export const api = {
     create: (body) => request('POST', '/calendario/', body),
     delete: (id) => request('DELETE', `/calendario/${id}`),
     syncSeed: () => request('POST', '/calendario/sync-seed'),
+    turmasDisponiveis: () => request('GET', '/calendario/turmas-disponiveis'),
   },
   cronograma: {
     list: (params = {}) => request('GET', '/cronograma/?' + new URLSearchParams(params)),
@@ -176,6 +174,8 @@ export const api = {
     togglePlano:    (id)         => request('PUT',  `/admin-global/planos/${id}/toggle`),
     excluirPlano:   (id)         => request('DELETE', `/admin-global/planos/${id}`),
     enviarComunicado: (body)     => request('POST', '/admin-global/comunicacao', body),
+    salvarAiEscola: (body)       => request('POST', '/admin-global/atlas-ai/escola', body),
+    aiStatus:       ()           => request('GET', '/admin-global/atlas-ai/status'),
     listarAtualizacoes: ()       => request('GET', '/admin-global/atualizacoes'),
     publicarAtualizacao: (body)  => request('POST', '/admin-global/atualizacoes', body),
     excluirAtualizacao: (id)      => request('DELETE', `/admin-global/atualizacoes/${id}`),
@@ -191,12 +191,16 @@ export const api = {
     criarTurma:        (body)       => request('POST', '/coordenador/turmas', body),
     deletarTurma:      (id)         => request('DELETE', `/coordenador/turmas/${id}`),
     alunos:            ()           => request('GET',  '/coordenador/alunos'),
+    centralPedagogica: ()           => request('GET',  '/coordenador/central-pedagogica'),
     designarAluno:     (alunoId, turmaId) => request('PUT', `/coordenador/alunos/${alunoId}/turma`, { turma_id: turmaId }),
     professores:       ()           => request('GET',  '/coordenador/professores'),
     disciplinas:       (turmaId)    => request('GET',  `/coordenador/disciplinas?turma_id=${turmaId || ''}`),
     criarDisciplina:   (body)       => request('POST', '/coordenador/disciplinas', body),
     atribuirProfessor: (discId, professorId) => request('PUT', `/coordenador/disciplinas/${discId}/professor`, { professor_id: professorId }),
     removerDisciplina: (id)         => request('DELETE', `/coordenador/disciplinas/${id}`),
+  },
+  atlasAi: {
+    chat: (mensagem, historico) => request('POST', '/atlas-ai/chat', { mensagem, historico }),
   },
   conquistas: {
     list: (alunoId) => request('GET', `/conquistas/${alunoId ? '?aluno_id=' + alunoId : ''}`),
@@ -227,8 +231,13 @@ export const api = {
     desempenho: (turmaId) => request('GET', `/analytics/desempenho-turma/${turmaId}`),
   },
   saude: {
-    chamadosPsicologo: () => request('GET', '/saude/psicologo'),
-    criarChamadoPsicologo: (mensagem) => request('POST', '/saude/psicologo', { mensagem }),
+    list: (params = {}) => request('GET', '/saude/chamados?' + new URLSearchParams(params)),
+    create: (body) => request('POST', '/saude/chamados', body),
+  },
+  suporte: {
+    list: (params = {}) => request('GET', '/suporte/tickets?' + new URLSearchParams(params)),
+    create: (body) => request('POST', '/suporte/tickets', body),
+    update: (id, body) => request('PUT', `/suporte/tickets/${id}`, body),
   },
 };
 

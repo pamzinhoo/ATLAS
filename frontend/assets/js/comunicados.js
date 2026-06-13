@@ -21,26 +21,7 @@ export async function renderComunicados(options = {}) {
     document.getElementById('modal-close-com')?.addEventListener('click', () => {
       document.getElementById('modal-comunicado').classList.remove('open');
     });
-/**🕯️
 
-               ╭─────────────╮
-        ╭────╯  ✦            ✦ ╰────╮
-       ╭──╯                                 ╰──╮
-
-          🕯️ │      ╲      ▲      ╱       │ 🕯️
-              │       ╲    ╱ ╲    ╱        │
-              │        ╲ ╱     ╲ ╱         │
-             │         ╳ Satosh ╳          │
-              │        ╱ ╲     ╱ ╲         │
-              │       ╱    ╲ ╱    ╲        │
-
-         🕯️ │      ╱      ▼      ╲       │ 🕯️
-
-       ╰──╮                                 ╭──╯
-          ╰────╮   ✦      ✦   ╭────╯
-                   ╰───────────╯
-
-                   */ 
     // Mostrar/ocultar seletor de turma conforme segmento
     document.getElementById('com-segmento')?.addEventListener('change', async (e) => {
       const turmaWrap = document.getElementById('com-turma-wrap');
@@ -66,14 +47,14 @@ export async function renderComunicados(options = {}) {
       const segmento  = document.getElementById('com-segmento')?.value;
       const turma_id  = segmento === 'turma' ? parseInt(document.getElementById('com-turma')?.value) || null : null;
 
-      if (!titulo || !conteudo) { showToast('Preencha título e conteúdo.', 'warning'); return; }
-      if (segmento === 'turma' && !turma_id) { showToast('Selecione a turma/sala.', 'warning'); return; }
+      if (!titulo || !conteudo) { alert('Preencha título e conteúdo.'); return; }
+      if (segmento === 'turma' && !turma_id) { alert('Selecione a turma/sala.'); return; }
 
       try {
         await api.comunicados.create({ titulo, conteudo, segmento, turma_id });
         document.getElementById('modal-comunicado').classList.remove('open');
         window.dispatchEvent(new CustomEvent('atlas:reload-page'));
-      } catch (e) { showToast(e.message, 'error'); }
+      } catch (e) { alert(e.message); }
     });
 
     document.querySelectorAll('.btn-del-comunicado').forEach(btn => {
@@ -85,7 +66,7 @@ export async function renderComunicados(options = {}) {
           await api.comunicados.delete(id);
           window.dispatchEvent(new CustomEvent('atlas:reload-page'));
         } catch (err) {
-          showToast(err.message, 'error');
+          alert(err.message);
         }
       });
     });
@@ -105,13 +86,13 @@ export async function renderComunicados(options = {}) {
       coms.map(c => `
         <div class="aviso-card ${isCoord && !somenteLeitura ? 'can-delete' : ''} ${c.fixado ? 'fixado' : ''}">
           ${isCoord && !somenteLeitura ? `<button class="btn-del-comunicado" data-id="${c.id}" title="Excluir comunicado" aria-label="Excluir comunicado"><i class="ph ph-trash"></i></button>` : ''}
-          ${c.fixado ? '<span class="badge badge-yellow" style="margin-bottom:6px"><i class="fa-solid fa-thumbtack"></i> Fixado</span>' : ''}
+          ${c.fixado ? '<span class="badge badge-yellow" style="margin-bottom:6px">📌 Fixado</span>' : ''}
           <div class="aviso-title">${c.titulo}</div>
           <div class="aviso-meta">
             ${segmentoLabel(c.segmento)} • ${formatDate(c.created_at)}
           </div>
           <div class="aviso-body">${c.conteudo}</div>
-          ${c.arquivo_url ? `<a href="${c.arquivo_url}" target="_blank" class="btn btn-secondary btn-sm" style="margin-top:8px"><i class="fa-solid fa-paperclip"></i> Anexo</a>` : ''}
+          ${c.arquivo_url ? `<a href="${c.arquivo_url}" target="_blank" class="btn btn-secondary btn-sm" style="margin-top:8px">📎 Anexo</a>` : ''}
         </div>`).join('')}
 
     <!-- Modal novo comunicado -->
@@ -119,7 +100,7 @@ export async function renderComunicados(options = {}) {
       <div class="modal" style="max-width:520px">
         <div class="modal-header">
           <h3>Novo Comunicado</h3>
-          <button class="modal-close" id="modal-close-com"><i class="fa-solid fa-xmark"></i></button>
+          <button class="modal-close" id="modal-close-com">✕</button>
         </div>
         <div class="form-row">
           <div class="field" style="grid-column:1/-1">
@@ -129,11 +110,11 @@ export async function renderComunicados(options = {}) {
           <div class="field">
             <label>Destinatários</label>
             <select id="com-segmento">
-              <option value="geral">Geral — para todos</option>
-              ${isCoord ? `<option value="turma">Sala específica</option>` : ''}
-              <option value="aluno">Alunos</option>
-              <option value="professor">Professores</option>
-              <option value="responsavel">Responsáveis</option>
+              <option value="geral">🌐 Geral — para todos</option>
+              ${isCoord ? `<option value="turma">🏫 Sala específica</option>` : ''}
+              <option value="aluno">🎓 Alunos</option>
+              <option value="professor">👨‍🏫 Professores</option>
+              <option value="responsavel">👪 Responsáveis</option>
             </select>
           </div>
         </div>
@@ -159,7 +140,7 @@ export async function renderComunicados(options = {}) {
 }
 
 function segmentoLabel(s) {
-  const map = { geral: 'Geral', aluno: 'Alunos', professor: 'Professores', responsavel: 'Responsáveis', turma: 'Turma' };
+  const map = { geral: '🌐 Geral', aluno: '🎓 Alunos', professor: '👨‍🏫 Professores', responsavel: '👪 Responsáveis', turma: '🏫 Turma' };
   return map[s] || s;
 }
 

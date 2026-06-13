@@ -12,9 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/main.css?v=adminfix20260610v8">
+  <link rel="stylesheet" href="assets/css/main.css?v=dashboardpolish20260613">
   <script src="https://unpkg.com/@phosphor-icons/web@2.1.1" defer></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 </head>
 <body>
 
@@ -96,7 +95,7 @@
               <label for="login-senha">Senha</label>
               <div class="input-password-wrap">
                 <input type="password" id="login-senha" placeholder="Digite sua senha" autocomplete="current-password">
-                <button type="button" class="btn-toggle-pass" id="btn-toggle-pass" tabindex="-1"><i class="fa-solid fa-eye"></i></button>
+                <button type="button" class="btn-toggle-pass" id="btn-toggle-pass" tabindex="-1">&#128065;</button>
               </div>
             </div>
 
@@ -116,7 +115,7 @@
 
             <button class="btn-login" id="btn-login-submit">Entrar</button>
 
-            <p class="login-domains">Institucional @escola.pr.gov.br ou Gmail (responsáveis)</p>
+            <p class="login-domains">Acesso exclusivo: @escola.pr.gov.br</p>
             <p class="login-lgpd">Ao entrar voce concorda com nossa <a href="politica-privacidade.html">Politica de Privacidade</a></p>
           </div>
 
@@ -153,7 +152,7 @@
               <label for="cadastro-senha">Senha do ATLAS</label>
               <div class="input-password-wrap">
                 <input type="password" id="cadastro-senha" placeholder="Crie uma senha" autocomplete="new-password">
-                <button type="button" class="btn-toggle-pass" id="btn-toggle-cadastro-pass" tabindex="-1"><i class="fa-solid fa-eye"></i></button>
+                <button type="button" class="btn-toggle-pass" id="btn-toggle-cadastro-pass" tabindex="-1">&#128065;</button>
               </div>
             </div>
 
@@ -387,7 +386,7 @@
     if (btn && inp) {
       btn.addEventListener('click', () => {
         inp.type = inp.type === 'password' ? 'text' : 'password';
-        btn.innerHTML = inp.type === 'password' ? '<i class="fa-solid fa-eye"></i>' : '<i class="fa-solid fa-eye-slash"></i>';
+        btn.textContent = inp.type === 'password' ? '👁' : '🙈';
       });
     }
   });
@@ -401,6 +400,6 @@
   }, 8000);
 </script>
 <script src="config.js?v=loginfix20260608"></script>
-<script src="assets/js/app.js?v=adminfix20260610v8" type="module"></script>
+<script src="assets/js/app.js?v=dashboardfix20260613" type="module"></script>
 </body>
 </html>
