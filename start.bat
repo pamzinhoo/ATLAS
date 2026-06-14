@@ -89,14 +89,6 @@ echo   Frontend:  http://localhost:3000
 echo   API Docs:  http://localhost:8000/docs
 echo  ================================================================
 echo.
-echo  Credenciais:
-echo   admin@escola.pr.gov.br       / admin123
-echo   coordenacao@escola.pr.gov.br / coord123
-echo   joao.silva@escola.pr.gov.br  / prof123
-echo   carlos.alves@escola.pr.gov.br / aluno123
-echo   responsavel1@escola.pr.gov.br / resp123
-echo.
-
 :: Iniciar frontend em janela separada
 start "ATLAS Frontend" cmd /k cd /d "%FRONTEND_DIR%" ^& "%VENV_PYTHON%" -m http.server 3000
 

@@ -91,3 +91,11 @@ htmlcov/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Deploy hygiene
+.git/
+*.db
+backups/
+backend/*.log
+backend/uploads/
+frontend/env.js

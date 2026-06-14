@@ -37,7 +37,11 @@ SUPPORT_RETURN_COOKIE = "atlas_support_return"
 
 
 def _cookie_secure() -> bool:
-    return not settings.DEV_MODE
+    return settings.cookie_secure()
+
+
+def _cookie_samesite() -> str:
+    return settings.cookie_samesite()
 
 
 def _is_admin_user(user: Optional[Usuario]) -> bool:
@@ -59,7 +63,7 @@ def _set_auth_cookies(response: Response, tokens: TokenResponse, user: Optional[
     cookie_base = {
         "httponly": True,
         "secure": _cookie_secure(),
-        "samesite": "lax",
+        "samesite": _cookie_samesite(),
         "path": "/",
     }
     response.set_cookie(
@@ -83,7 +87,7 @@ def _set_access_cookie(response: Response, access_token: str, max_age_seconds: i
         max_age=max_age_seconds,
         httponly=True,
         secure=_cookie_secure(),
-        samesite="lax",
+        samesite=_cookie_samesite(),
         path="/",
     )
 
@@ -95,7 +99,7 @@ def _set_support_return_cookie(response: Response, token: str, max_age_seconds: 
         max_age=max_age_seconds,
         httponly=True,
         secure=_cookie_secure(),
-        samesite="lax",
+        samesite=_cookie_samesite(),
         path="/",
     )
 
@@ -104,7 +108,7 @@ def _clear_auth_cookies(response: Response) -> None:
     cookie_base = {
         "httponly": True,
         "secure": _cookie_secure(),
-        "samesite": "lax",
+        "samesite": _cookie_samesite(),
         "path": "/",
     }
     response.delete_cookie(ACCESS_COOKIE, **cookie_base)
@@ -410,10 +414,10 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     email = (body.email or "").strip().lower()
     key = _login_key(email, request)
     _raise_if_login_locked(key)
-    if not validate_email_domain(email):
-        raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
 
     user = db.query(Usuario).filter(Usuario.email == email).first()
+    if user and user.perfil != PerfilEnum.responsavel and not validate_email_domain(email):
+        raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
     if not user or not verify_password(body.senha, user.senha_hash):
         _register_failed_login(key)
         raise HTTPException(status_code=400, detail="E-mail ou senha incorretos")
@@ -462,19 +466,18 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
     nome = (body.nome or "").strip()
     email = (body.email or "").strip().lower()
     senha = body.senha or ""
+    perfil = (body.perfil or "aluno").strip().lower()
 
     if len(nome) < 3:
         raise HTTPException(status_code=400, detail="Informe seu nome completo.")
-    if not validate_email_domain(email):
+    if perfil not in ("aluno", "responsavel"):
+        raise HTTPException(status_code=400, detail="Perfil de cadastro invalido.")
+    if perfil != "responsavel" and not validate_email_domain(email):
         raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
     if len(senha) < 8:
         raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 8 caracteres.")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(status_code=400, detail="Nao foi possivel concluir o cadastro com os dados informados.")
-
-    perfil = (body.perfil or "aluno").strip().lower()
-    if perfil not in ("aluno", "responsavel"):
-        raise HTTPException(status_code=400, detail="Perfil de cadastro invalido.")
 
     user = _create_default_user(
         db,

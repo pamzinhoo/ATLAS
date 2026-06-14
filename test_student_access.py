@@ -1,8 +1,16 @@
 import requests
 import json
+import os
 
-response = requests.post('http://localhost:8000/api/auth/login', 
-    json={'email': 'carlos.alves@escola.pr.gov.br', 'senha': 'aluno123'})
+api_url = os.environ.get('ATLAS_E2E_API_URL')
+email = os.environ.get('ATLAS_E2E_EMAIL')
+senha = os.environ.get('ATLAS_E2E_PASSWORD')
+
+if not api_url or not email or not senha:
+    raise SystemExit('Credenciais E2E não configuradas.')
+
+response = requests.post(f'{api_url.rstrip("/")}/auth/login', 
+    json={'email': email, 'senha': senha})
 
 data = response.json()
 print(json.dumps(data, indent=2))

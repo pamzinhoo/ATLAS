@@ -24,6 +24,8 @@
 </script>
 
 <!-- ── Login Page ──────────────────────────────────────────────────────────── -->
+<div id="atlas-react-root"></div>
+<template id="atlas-shell-template">
 <div id="login-page" class="visible">
   <button class="login-theme-toggle" id="login-theme-toggle" type="button" aria-label="Alternar modo escuro">
     <i class="ph ph-moon-stars" aria-hidden="true"></i>
@@ -105,7 +107,7 @@
               <label for="login-senha">Senha</label>
               <div class="input-password-wrap">
                 <input type="password" id="login-senha" placeholder="Digite sua senha" autocomplete="current-password">
-                <button type="button" class="btn-toggle-pass" id="btn-toggle-pass" tabindex="-1">&#128065;</button>
+                <button type="button" class="btn-toggle-pass" id="btn-toggle-pass" tabindex="-1" aria-label="Mostrar senha"><i class="ph ph-eye" aria-hidden="true"></i></button>
               </div>
             </div>
 
@@ -162,7 +164,7 @@
               <label for="cadastro-senha">Senha do ATLAS</label>
               <div class="input-password-wrap">
                 <input type="password" id="cadastro-senha" placeholder="Crie uma senha" autocomplete="new-password">
-                <button type="button" class="btn-toggle-pass" id="btn-toggle-cadastro-pass" tabindex="-1">&#128065;</button>
+                <button type="button" class="btn-toggle-pass" id="btn-toggle-cadastro-pass" tabindex="-1" aria-label="Mostrar senha"><i class="ph ph-eye" aria-hidden="true"></i></button>
               </div>
             </div>
 
@@ -378,6 +380,8 @@
   <button class="notif-x" id="notif-popup-close">✕</button>
 </div>
 
+</template>
+
 <!-- VLibras -->
 <div vw class="enabled" id="vlibras">
   <div vw-access-button class="active"></div>
@@ -416,6 +420,7 @@
     if (btn && inp) {
       btn.addEventListener('click', () => {
         inp.type = inp.type === 'password' ? 'text' : 'password';
+        btn.setAttribute('aria-label', inp.type === 'password' ? 'Mostrar senha' : 'Ocultar senha');
         btn.innerHTML = inp.type === 'password'
           ? '<i class="ph ph-eye" aria-hidden="true"></i>'
           : '<i class="ph ph-eye-slash" aria-hidden="true"></i>';
@@ -432,6 +437,7 @@
   }, 8000);
 </script>
 <script src="config.js?v=loginfix20260608"></script>
-<script src="assets/js/app.js?v=dashboardfix20260613" type="module"></script>
+<script src="assets/js/react-shell.js?v=react20260614" type="module"></script>
+<script src="assets/js/app.js?v=react20260614" type="module"></script>
 </body>
 </html>

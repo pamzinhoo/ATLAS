@@ -259,8 +259,7 @@ export function renderSobre() {
       <p style="margin-top:8px">Versão <strong>2.0</strong> — ${new Date().getFullYear()}</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
         <span class="badge badge-blue">PWA</span>
-        <span class="badge badge-blue">FastAPI</span>
-        <span class="badge badge-blue">SQLite</span>
+        <span class="badge badge-blue">Multi-escola</span>
         <span class="badge badge-green">WCAG 2.1 AA</span>
         <span class="badge badge-green">VLibras</span>
       </div>

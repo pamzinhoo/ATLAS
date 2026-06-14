@@ -125,6 +125,7 @@ app = FastAPI(
 
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RateLimitMiddleware)
+<<<<<<< HEAD
 _origins = [settings.FRONTEND_URL]
 _origins.extend(origin.strip() for origin in settings.ALLOWED_ORIGINS.split(",") if origin.strip())
 if settings.DEV_MODE:
@@ -136,9 +137,12 @@ if settings.DEV_MODE:
         "http://localhost:5500",
         "http://127.0.0.1:5500",
     ])
+=======
+_origins = settings.cors_origins()
+>>>>>>> 58d3481373e95cef093fdb9c7dd6d73eec31b140
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(dict.fromkeys(_origins)),
+    allow_origins=_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 
 export async function renderDocumentos() {
@@ -133,7 +133,7 @@ function docCard(d, pendente) {
 }
 
 async function baixarDocumento(docId, tipo) {
-  const base = (window.ATLAS_CONFIG?.apiUrl) || 'http://localhost:8000/api';
+  const base = getApiBase();
   try {
     let res = await fetch(`${base}/documentos/${docId}/pdf`, {
       credentials: 'include',

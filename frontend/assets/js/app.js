@@ -24,6 +24,10 @@ import { renderRisco } from './risco.js';
 import { renderTurmas, renderAlunos, renderCentralPedagogica } from './academic.js';
 import { renderPrompt3AdminAtualizacoes, renderPrompt3AdminSuporte, renderPrompt3Atualizacoes, renderPrompt3CaixaEntrada, renderPrompt3Saude, renderPrompt3Suporte } from './prompt3.js';
 
+if (window.atlasReactShellReady) {
+  await window.atlasReactShellReady;
+}
+
 // â”€â”€ Icon helper (Phosphor Icons) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const ic = (name) => `<i class="ph ph-${name}"></i>`;
 let deferredPwaPrompt = null;
@@ -423,6 +427,7 @@ async function init() {
   const googleCadastroBtn = document.getElementById('btn-google-cadastro');
   const emailIn = document.getElementById('login-email');
   const senhaIn = document.getElementById('login-senha');
+  const loginPassToggle = document.getElementById('btn-toggle-pass');
   const lembrarIn = document.getElementById('login-lembrar');
   const errorDiv = document.getElementById('login-error');
   const cadastroBtn = document.getElementById('btn-cadastro-submit');
@@ -448,9 +453,23 @@ async function init() {
   initCookieConsent();
   ensureConfigExtraSections();
   bindConfigExtraSections();
+  loginPassToggle?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!senhaIn) return;
+    senhaIn.type = senhaIn.type === 'password' ? 'text' : 'password';
+    loginPassToggle.setAttribute('aria-label', senhaIn.type === 'password' ? 'Mostrar senha' : 'Ocultar senha');
+    loginPassToggle.innerHTML = senhaIn.type === 'password'
+      ? '<i class="ph ph-eye" aria-hidden="true"></i>'
+      : '<i class="ph ph-eye-slash" aria-hidden="true"></i>';
+  }, true);
   cadastroPassToggle?.addEventListener('click', () => {
+    if (!cadastroSenhaIn) return;
     cadastroSenhaIn.type = cadastroSenhaIn.type === 'password' ? 'text' : 'password';
-    cadastroPassToggle.innerHTML = cadastroSenhaIn.type === 'password' ? '&#128065;' : '&#128584;';
+    cadastroPassToggle.setAttribute('aria-label', cadastroSenhaIn.type === 'password' ? 'Mostrar senha' : 'Ocultar senha');
+    cadastroPassToggle.innerHTML = cadastroSenhaIn.type === 'password'
+      ? '<i class="ph ph-eye" aria-hidden="true"></i>'
+      : '<i class="ph ph-eye-slash" aria-hidden="true"></i>';
   });
   cadastroPerfilIn?.addEventListener('change', () => {
     const isResponsavel = cadastroPerfilIn.value === 'responsavel';

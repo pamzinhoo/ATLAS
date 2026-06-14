@@ -447,8 +447,8 @@ def _finalizar_suporte_e_restaurar_admin(
     response.delete_cookie(
         SUPPORT_RETURN_COOKIE,
         httponly=True,
-        secure=not settings.DEV_MODE,
-        samesite="lax",
+        secure=settings.cookie_secure(),
+        samesite=settings.cookie_samesite(),
         path="/",
     )
     return {"message": "Sessao de suporte finalizada"}
@@ -674,7 +674,7 @@ def entrar_como_usuario(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(admin_only),
 ):
-    from routers.auth import REFRESH_COOKIE, _cookie_secure, _set_access_cookie, _set_support_return_cookie
+    from routers.auth import REFRESH_COOKIE, _cookie_secure, _cookie_samesite, _set_access_cookie, _set_support_return_cookie
 
     target = db.query(Usuario).filter(Usuario.id == user_id, Usuario.ativo == True).first()
     if not target:
@@ -723,7 +723,7 @@ def entrar_como_usuario(
         REFRESH_COOKIE,
         httponly=True,
         secure=_cookie_secure(),
-        samesite="lax",
+        samesite=_cookie_samesite(),
         path="/",
     )
     _set_support_return_cookie(response, return_token, (support_minutes + 15) * 60)
@@ -1247,11 +1247,23 @@ def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
     from pathlib import Path
     import shutil
     if not DATABASE_URL.startswith("sqlite:///"):
+<<<<<<< HEAD
         raise HTTPException(400, "Backup local SQLite indisponivel para PostgreSQL/Supabase. Use os backups do provedor.")
     db_path = Path(DATABASE_URL.replace("sqlite:///", "")) if DATABASE_URL.startswith("sqlite:///") else Path(__file__).resolve().parents[2] / "atlas.db"
     if not db_path.exists():
         alt = Path(__file__).resolve().parents[2] / "atlas.db"
         db_path = alt if alt.exists() else db_path
+=======
+        raise HTTPException(
+            status_code=501,
+            detail=(
+                "Backup manual por arquivo local so funciona com SQLite. "
+                "Em producao com Supabase/PostgreSQL, use os backups nativos do Supabase "
+                "ou um pg_dump agendado no servidor."
+            ),
+        )
+    db_path = Path(DATABASE_URL.replace("sqlite:///", ""))
+>>>>>>> 58d3481373e95cef093fdb9c7dd6d73eec31b140
     if not db_path.exists():
         raise HTTPException(404, "Arquivo do banco SQLite nao encontrado para backup")
     backups_dir = Path(__file__).resolve().parents[2] / "backups"
@@ -1294,7 +1306,7 @@ def reset_test_data(_=Depends(admin_only)):
     from seed import seed
 
     seed(reset=True)
-    return {"message": "Banco limpo. Apenas logins de teste foram recriados."}
+    return {"message": "Banco limpo."}
 
 
 @router.post("/sistema/reset-all-data")
@@ -1303,4 +1315,4 @@ def reset_all_data(_=Depends(admin_only)):
         raise HTTPException(403, "Reset total esta desabilitado em producao.")
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
-    return {"message": "Banco totalmente limpo. Nenhum login de teste foi recriado."}
+    return {"message": "Banco totalmente limpo."}
