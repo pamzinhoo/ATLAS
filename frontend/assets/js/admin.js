@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 import { renderPrompt3AdminAtualizacoes, renderPrompt3AdminSuporte } from './prompt3.js';
 
@@ -74,8 +74,6 @@ function esc(value) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[ch]));
 }
-
-function apiBaseUrl(path) { return (window.ATLAS_API_BASE || 'http://localhost:8000/api') + path; }
 
 function fmtDate(d) {
   if (!d) return '-';
@@ -383,7 +381,7 @@ async function renderSaBackups() {
       catch(e){ alert(e.message); }
     });
   },100);
-  return `<div class="page-header"><h2>Backups</h2></div><div class="card" style="margin-bottom:16px"><button class="btn btn-primary" id="btn-backup-manual">Salvar manualmente o banco</button><p style="color:var(--text-light);margin-top:10px">SQLite: copia o arquivo .db real. Para backup automático a cada 24h, agende no servidor uma chamada para /admin-global/backups/manual.</p></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Tamanho real</th><th>Criado em</th><th>Download</th></tr></thead><tbody>${(data.items||[]).map(b=>`<tr><td>${esc(b.filename)}</td><td>${storageLabel((b.size_bytes || 0) / 1024 / 1024)}</td><td>${fmtDate(b.created_at)}</td><td><a class="btn btn-secondary btn-sm" href="${apiBaseUrl('/admin-global/backups/download/'+encodeURIComponent(b.filename))}" target="_blank">Baixar</a></td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:24px">Nenhum backup gerado.</td></tr>'}</tbody></table></div></div>`;
+  return `<div class="page-header"><h2>Backups</h2></div><div class="card" style="margin-bottom:16px"><button class="btn btn-primary" id="btn-backup-manual">Salvar backup manual</button></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Tamanho</th><th>Criado em</th><th>Download</th></tr></thead><tbody>${(data.items||[]).map(b=>`<tr><td>${esc(b.filename)}</td><td>${storageLabel((b.size_bytes || 0) / 1024 / 1024)}</td><td>${fmtDate(b.created_at)}</td><td><a class="btn btn-secondary btn-sm" href="${getApiBase()}/admin-global/backups/download/${encodeURIComponent(b.filename)}" target="_blank" rel="noopener noreferrer">Baixar</a></td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:24px">Nenhum backup gerado.</td></tr>'}</tbody></table></div></div>`;
 }
 
 async function renderSaAtualizacoes() {
@@ -1216,14 +1214,9 @@ async function renderSaSistema() {
   const resumo = s.resumo || {};
   setTimeout(() => {
     document.getElementById('btn-reset-all-data')?.addEventListener('click', async () => {
-      if (!confirm('ATENÇÃO: isto apaga absolutamente tudo, inclusive logins de teste. Continuar?')) return;
+      if (!confirm('ATENÇÃO: isto apaga absolutamente tudo. Continuar?')) return;
       if (!confirm('Confirma novamente? Esta ação não recria nenhum usuário.')) return;
       try { await api.adminPlatform.resetAllData(); alert('Banco totalmente limpo. Será necessário criar novos usuários manualmente.'); }
-      catch (e) { alert(e.message); }
-    });
-    document.getElementById('btn-reset-test-data')?.addEventListener('click', async () => {
-      if (!confirm('Isto apaga o banco inteiro e deixa apenas os logins de teste. Continuar?')) return;
-      try { await api.adminPlatform.resetTestData(); alert('Banco limpo. Faca login novamente se necessario.'); }
       catch (e) { alert(e.message); }
     });
   }, 100);
@@ -1250,15 +1243,13 @@ async function renderSaSistema() {
         <div class="section-title" style="margin-bottom:14px">Gerenciamento DEV</div>
         <div style="font-size:0.93em;line-height:2;color:var(--text)">
           <div>Timestamp UTC: <strong>${s.timestamp ? esc(s.timestamp.replace('T', ' ').slice(0, 19)) : '-'}</strong></div>
-          <div>Engine: <strong>${esc((s.db_engine || 'mysql').toUpperCase())}</strong></div>
-          <div>Banco: <strong>${esc(s.db_name || 'atlas_database')}</strong></div>
           <div>Versao: <strong>ATLAS ${esc(s.versao || '-')}</strong></div>
         </div>
         <div style="margin-top:16px;padding:14px;background:var(--bg);border-radius:10px;border:1px solid var(--border)">
           <div style="font-size:0.86em;font-weight:700;color:var(--text-light);margin-bottom:8px">Acesso Restrito</div>
           <div style="font-size:0.86em;color:var(--text-light);line-height:1.7">Painel exclusivo para desenvolvedores. O perfil admin nao aparece nas listagens de usuarios.</div>
         </div>
-        <button class="btn btn-danger" id="btn-reset-all-data" style="width:100%;margin-top:16px">Limpar banco geral</button><button class="btn btn-secondary" id="btn-reset-test-data" style="width:100%;margin-top:10px">Limpar banco e recriar logins de teste</button>
+        <button class="btn btn-danger" id="btn-reset-all-data" style="width:100%;margin-top:16px">Limpar banco geral</button>
       </div>
     </div>`;
 }

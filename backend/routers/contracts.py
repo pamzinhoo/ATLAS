@@ -47,8 +47,7 @@ def _clean_status(value: str) -> str:
     return status
 
 
-@router.post("/public")
-def create_contract_lead(body: ContractLeadPublicCreate, db: Session = Depends(get_db)):
+def _create_contract_lead(body: ContractLeadPublicCreate, db: Session):
     quantidade_alunos = body.quantidade_alunos
     if quantidade_alunos is not None and quantidade_alunos < 0:
         raise HTTPException(400, "Quantidade de alunos invalida")
@@ -71,6 +70,16 @@ def create_contract_lead(body: ContractLeadPublicCreate, db: Session = Depends(g
         "success": True,
         "message": "Solicitacao recebida com sucesso.",
     }
+
+
+@router.post("/")
+def create_contract_lead(body: ContractLeadPublicCreate, db: Session = Depends(get_db)):
+    return _create_contract_lead(body, db)
+
+
+@router.post("/public")
+def create_contract_lead_public(body: ContractLeadPublicCreate, db: Session = Depends(get_db)):
+    return _create_contract_lead(body, db)
 
 
 @router.get("/admin")

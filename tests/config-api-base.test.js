@@ -11,6 +11,7 @@ function loadConfig(locationOrigin, apiUrl) {
       location: {
         origin: locationOrigin,
         hostname: new URL(locationOrigin).hostname,
+        protocol: new URL(locationOrigin).protocol,
       },
       ATLAS_API_URL: apiUrl,
     },
@@ -23,7 +24,7 @@ test('usa a mesma origem fora de localhost', () => {
   assert.equal(loadConfig('https://atlas.escola.pr.gov.br'), 'https://atlas.escola.pr.gov.br/api');
 });
 
-test('mantem localhost no ambiente local', () => {
+test('usa backend local no ambiente local', () => {
   assert.equal(loadConfig('http://localhost:3000'), 'http://localhost:8000/api');
 });
 

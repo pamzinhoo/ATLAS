@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 
 export async function renderDiario() {
@@ -151,12 +151,8 @@ async function baixarDiarioPdf() {
   const data = document.getElementById('diario-data')?.value;
   if (!turmaId) return alert('Selecione uma turma.');
 
-  const token = localStorage.getItem('atlas_token') || sessionStorage.getItem('atlas_token');
-  const base = (window.ATLAS_CONFIG?.apiUrl) || 'http://localhost:8000/api';
-  if (!token) return alert('Sessao expirada. Faca login novamente.');
-
   try {
-    const href = `${base}/diario/pdf?turma_id=${turmaId}${discId ? `&disciplina_id=${discId}` : ''}${data ? `&data_inicio=${data}&data_fim=${data}` : ''}&token=${encodeURIComponent(token)}`;
+    const href = `${getApiBase()}/diario/pdf?turma_id=${encodeURIComponent(turmaId)}${discId ? `&disciplina_id=${encodeURIComponent(discId)}` : ''}${data ? `&data_inicio=${encodeURIComponent(data)}&data_fim=${encodeURIComponent(data)}` : ''}`;
     const a = document.createElement('a');
     a.href = href;
     a.download = `diario_turma_${turmaId}.pdf`;

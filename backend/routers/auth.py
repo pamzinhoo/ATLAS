@@ -37,14 +37,18 @@ SUPPORT_RETURN_COOKIE = "atlas_support_return"
 
 
 def _cookie_secure() -> bool:
-    return not settings.DEV_MODE
+    return settings.cookie_secure()
+
+
+def _cookie_samesite() -> str:
+    return settings.cookie_samesite()
 
 
 def _set_auth_cookies(response: Response, tokens: TokenResponse) -> None:
     cookie_base = {
         "httponly": True,
         "secure": _cookie_secure(),
-        "samesite": "lax",
+        "samesite": _cookie_samesite(),
         "path": "/",
     }
     response.set_cookie(
@@ -68,7 +72,7 @@ def _set_access_cookie(response: Response, access_token: str, max_age_seconds: i
         max_age=max_age_seconds,
         httponly=True,
         secure=_cookie_secure(),
-        samesite="lax",
+        samesite=_cookie_samesite(),
         path="/",
     )
 
@@ -80,7 +84,7 @@ def _set_support_return_cookie(response: Response, token: str, max_age_seconds: 
         max_age=max_age_seconds,
         httponly=True,
         secure=_cookie_secure(),
-        samesite="lax",
+        samesite=_cookie_samesite(),
         path="/",
     )
 
@@ -89,7 +93,7 @@ def _clear_auth_cookies(response: Response) -> None:
     cookie_base = {
         "httponly": True,
         "secure": _cookie_secure(),
-        "samesite": "lax",
+        "samesite": _cookie_samesite(),
         "path": "/",
     }
     response.delete_cookie(ACCESS_COOKIE, **cookie_base)

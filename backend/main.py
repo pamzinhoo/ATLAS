@@ -44,7 +44,7 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "laboratorios",     "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "cronograma_aulas", "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "auditoria",        "escola_id", "INTEGER REFERENCES escolas(id)")
-        _add_col_if_missing(conn, insp, "eventos",          "target_all", "BOOLEAN DEFAULT 0")
+        _add_col_if_missing(conn, insp, "eventos",          "target_all", "BOOLEAN DEFAULT FALSE")
         _add_col_if_missing(conn, insp, "escolas",          "pacotes", "JSON")
         _add_col_if_missing(conn, insp, "escolas",          "pacote_redes_sociais_links", "JSON")
         _add_col_if_missing(conn, insp, "escolas",          "codigo", "VARCHAR(20)")
@@ -125,18 +125,10 @@ app = FastAPI(
 
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RateLimitMiddleware)
-_origins = [
-    settings.FRONTEND_URL,
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://localhost:8766",
-    "http://127.0.0.1:8766",
-    "http://localhost:5500",
-    "http://127.0.0.1:5500",
-] if settings.DEV_MODE else [settings.FRONTEND_URL]
+_origins = settings.cors_origins()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(dict.fromkeys(_origins)),
+    allow_origins=_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

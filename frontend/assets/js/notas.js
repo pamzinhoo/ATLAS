@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 
 const notasState = {
@@ -253,7 +253,7 @@ window.downloadBoletim = async function() {
     if (!alunoId) throw new Error('Aluno não encontrado para este perfil.');
 
     const ano = new Date().getFullYear();
-    const base = (window.ATLAS_CONFIG?.apiUrl) || 'http://localhost:8000/api';
+    const base = getApiBase();
     let res = await fetch(`${base}/notas/boletim/${alunoId}/pdf?ano_letivo=${ano}`, {
       credentials: 'include',
     });

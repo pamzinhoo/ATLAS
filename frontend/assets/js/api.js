@@ -1,12 +1,12 @@
 const DEFAULT_API_BASE = (() => {
-  if (typeof window === 'undefined') return 'http://localhost:8000/api';
+  if (typeof window === 'undefined') return '/api';
   const host = window.location.hostname || 'localhost';
 
   if (host === 'localhost' || host === '127.0.0.1') {
     return `${window.location.protocol}//${host}:8000/api`;
   }
 
-  return 'http://localhost:8000/api';
+  return `${window.location.origin}/api`;
 })();
 
 const API_BASE =
@@ -165,7 +165,6 @@ export const api = {
     sistema:        ()           => request('GET',  '/admin-global/sistema'),
     contratos:      ()           => request('GET',  '/contracts/admin'),
     atualizarContratoStatus: (id, status) => request('PATCH', `/contracts/admin/${id}/status`, { status }),
-    resetTestData:  ()           => request('POST', '/admin-global/sistema/reset-test-data'),
     resetAllData:   ()           => request('POST', '/admin-global/sistema/reset-all-data'),
     planos:         ()           => request('GET',  '/admin-global/planos'),
     criarPlano:     (body)       => request('POST', '/admin-global/planos', body),

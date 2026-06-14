@@ -24,6 +24,10 @@ import { renderRisco } from './risco.js';
 import { renderTurmas, renderAlunos, renderCentralPedagogica } from './academic.js';
 import { renderPrompt3AdminAtualizacoes, renderPrompt3AdminSuporte, renderPrompt3Atualizacoes, renderPrompt3CaixaEntrada, renderPrompt3Saude, renderPrompt3Suporte } from './prompt3.js';
 
+if (window.atlasReactShellReady) {
+  await window.atlasReactShellReady;
+}
+
 // â”€â”€ Icon helper (Phosphor Icons) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const ic = (name) => `<i class="ph ph-${name}"></i>`;
 let deferredPwaPrompt = null;

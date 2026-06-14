@@ -4,6 +4,10 @@ from typing import List
 import sys
 
 
+def _split_csv(value: str) -> list[str]:
+    return [item.strip() for item in (value or "").split(",") if item.strip()]
+
+
 class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./atlas.db"
     SECRET_KEY: str = ""
@@ -16,6 +20,11 @@ class Settings(BaseSettings):
     RATE_LIMIT_WINDOW_SECONDS: int = 900
     FRONTEND_URL: str = "http://localhost:3000"
     BACKEND_URL: str = "http://localhost:8000"
+    # Separado por virgula. Ex.: https://atlas.vercel.app,https://landing.vercel.app
+    ALLOWED_ORIGINS: str = ""
+    # Para frontend e backend em dominios diferentes, use none + secure em producao.
+    COOKIE_SAMESITE: str = "lax"
+    COOKIE_SECURE: bool | None = None
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/google/callback"
@@ -25,6 +34,36 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASS: str = ""
+
+    def cors_origins(self) -> list[str]:
+        origins = []
+        origins.extend(_split_csv(self.ALLOWED_ORIGINS))
+        if self.FRONTEND_URL:
+            origins.append(self.FRONTEND_URL.strip())
+        if self.DEV_MODE:
+            origins.extend([
+                "http://localhost:3000",
+                "http://127.0.0.1:3000",
+                "http://localhost:8766",
+                "http://127.0.0.1:8766",
+                "http://localhost:5500",
+                "http://127.0.0.1:5500",
+                "null",
+            ])
+        return list(dict.fromkeys([origin for origin in origins if origin]))
+
+    def cookie_secure(self) -> bool:
+        if self.COOKIE_SECURE is not None:
+            return bool(self.COOKIE_SECURE)
+        return not self.DEV_MODE
+
+    def cookie_samesite(self) -> str:
+        value = (self.COOKIE_SAMESITE or "lax").lower().strip()
+        if value not in {"lax", "strict", "none"}:
+            value = "lax"
+        if value == "none" and not self.cookie_secure():
+            return "lax"
+        return value
 
     class Config:
         env_file = ("env", ".env")

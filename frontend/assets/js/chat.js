@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 
 let ws = null;
@@ -70,7 +70,7 @@ async function initChat(turmaId) {
   } catch {}
 
   // WebSocket
-  const wsUrl = `ws://localhost:8000/api/chat/ws/${turmaId}`;
+  const wsUrl = `${getApiBase().replace(/^http/i, 'ws')}/chat/ws/${encodeURIComponent(turmaId)}`;
 
   try {
     ws = new WebSocket(wsUrl);

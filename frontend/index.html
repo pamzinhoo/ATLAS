@@ -24,6 +24,8 @@
 </script>
 
 <!-- ── Login Page ──────────────────────────────────────────────────────────── -->
+<div id="atlas-react-root"></div>
+<template id="atlas-shell-template">
 <div id="login-page" class="visible">
   <button class="login-theme-toggle" id="login-theme-toggle" type="button" aria-label="Alternar modo escuro">
     <i class="ph ph-moon-stars" aria-hidden="true"></i>
@@ -378,6 +380,8 @@
   <button class="notif-x" id="notif-popup-close">✕</button>
 </div>
 
+</template>
+
 <!-- VLibras -->
 <div vw class="enabled" id="vlibras">
   <div vw-access-button class="active"></div>
@@ -432,6 +436,7 @@
   }, 8000);
 </script>
 <script src="config.js?v=loginfix20260608"></script>
-<script src="assets/js/app.js?v=dashboardfix20260613" type="module"></script>
+<script src="assets/js/react-shell.js?v=react20260614" type="module"></script>
+<script src="assets/js/app.js?v=react20260614" type="module"></script>
 </body>
 </html>

@@ -9,6 +9,10 @@ test.describe('Login Flow', () => {
   });
 
   test('should login with admin credentials and navigate to dashboard', async ({ page }) => {
+    const email = process.env.ATLAS_E2E_EMAIL || '';
+    const senha = process.env.ATLAS_E2E_PASSWORD || '';
+    test.skip(!email || !senha, 'Credenciais E2E não configuradas.');
+
     // Navegar para a página de login
     await page.goto('http://localhost:3000');
     
@@ -16,10 +20,10 @@ test.describe('Login Flow', () => {
     await expect(page.locator('text=Bem-vindo de volta')).toBeVisible({ timeout: 5000 });
     
     // Preencher email
-    await page.fill('#login-email', 'admin@escola.pr.gov.br');
+    await page.fill('#login-email', email);
     
     // Preencher senha
-    await page.fill('#login-senha', 'admin123');
+    await page.fill('#login-senha', senha);
     
     // Desmarcar "lembrar dispositivo"
     const lembrarCheckbox = await page.$('#login-lembrar');
