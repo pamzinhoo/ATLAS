@@ -22,9 +22,7 @@
 
     .policy-shell {
       min-height: 100vh;
-      background:
-        linear-gradient(90deg, #1a3557 0, #1a3557 34%, transparent 34%),
-        #f4f7fb;
+      background: #f4f7fb;
     }
 
     .policy-header {
@@ -35,6 +33,7 @@
       align-items: flex-start;
       justify-content: space-between;
       gap: 24px;
+      background: #1a3557;
     }
 
     .policy-brand {
@@ -79,6 +78,7 @@
       text-decoration: none;
       background: rgba(255, 255, 255, .08);
       transition: background .2s, border-color .2s, transform .2s;
+      white-space: nowrap;
     }
 
     .policy-back:hover {
@@ -251,12 +251,15 @@
 
     body.dark-mode {
       background: #0f172a;
+      color-scheme: dark;
     }
 
     body.dark-mode .policy-shell {
-      background:
-        linear-gradient(90deg, #0b1220 0, #0b1220 34%, transparent 34%),
-        #0f172a;
+      background: #0f172a;
+    }
+
+    body.dark-mode .policy-header {
+      background: #0b1220;
     }
 
     body.dark-mode .policy-toc,
@@ -313,6 +316,12 @@
   </style>
 </head>
 <body>
+  <script>
+    try {
+      const a11y = JSON.parse(localStorage.getItem('atlas_a11y') || '{}');
+      document.body.classList.toggle('dark-mode', !!a11y.darkMode);
+    } catch {}
+  </script>
   <div class="policy-shell">
     <header class="policy-header">
       <div class="policy-brand">

@@ -51,7 +51,6 @@ export async function renderAdmin(section = 'sa-dashboard') {
     case 'sa-analytics': return renderSaAnalytics();
     case 'sa-modulos': return renderSaModulos();
     case 'sa-flags': return renderSaFlags();
-    case 'sa-ai': return renderSaAI();
     case 'sa-backups': return renderSaBackups();
     case 'sa-atualizacoes': return renderPrompt3AdminAtualizacoes();
     case 'sa-modo-suporte': return renderSaModoSuporte();
@@ -354,7 +353,7 @@ async function renderSaAnalytics() {
 async function renderSaModulos() {
   let escolas = [];
   try { escolas = await api.adminPlatform.escolas(); } catch {}
-  const mods = ['Atlas AI','Biblioteca','Cantina','Patrimônio','Saúde','Reservas','Laboratórios','Documentos','Ranking'];
+  const mods = ['Biblioteca','Cantina','Patrimônio','Saúde','Reservas','Laboratórios','Documentos','Ranking'];
   let cfg = adminStore('modulos', {});
   setTimeout(() => {
     document.querySelectorAll('[data-modulo]').forEach(ch => ch.addEventListener('change', () => {
@@ -373,33 +372,6 @@ async function renderSaFlags() {
   let flags = adminStore('flags', [{ id:1, nome:'novo-dashboard', alvo:'Escola piloto', status:'beta' }]);
   setTimeout(()=>{ document.getElementById('btn-flag-add')?.addEventListener('click',()=>{ const nome=prompt('Nome da feature flag:'); if(!nome)return; flags.push({id:nextAdminId(flags), nome, alvo:'Manual', status:'ativo'}); saveAdminStore('flags',flags); renderSaFlags().then(reRender); }); document.querySelectorAll('[data-flag-toggle]').forEach(b=>b.addEventListener('click',()=>{ const f=flags.find(x=>String(x.id)===b.dataset.flagToggle); if(f){f.status=f.status==='ativo'?'inativo':'ativo'; saveAdminStore('flags',flags); renderSaFlags().then(reRender);}})); },100);
   return `<div class="page-header"><h2>Feature Flags</h2></div><div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="btn btn-primary" id="btn-flag-add">+ Nova Flag</button></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Flag</th><th>Alvo</th><th>Status</th><th>Ação</th></tr></thead><tbody>${flags.map(f=>`<tr><td><strong>${esc(f.nome)}</strong></td><td>${esc(f.alvo)}</td><td>${statusBadge(f.status)}</td><td><button class="btn btn-secondary btn-sm" data-flag-toggle="${f.id}">Ativar/Desativar</button></td></tr>`).join('')}</tbody></table></div></div>`;
-}
-
-async function renderSaAI() {
-  let escolas = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
-  let limites = adminStore('ai_limites', { global: 1000, usado: 127, escolas: {} });
-  if (!limites || typeof limites !== 'object' || Array.isArray(limites)) limites = { global: 1000, usado: 127, escolas: {} };
-  if (!limites.escolas || typeof limites.escolas !== 'object' || Array.isArray(limites.escolas)) limites.escolas = {};
-  if (!Number.isFinite(Number(limites.global))) limites.global = 1000;
-  if (!Number.isFinite(Number(limites.usado))) limites.usado = 127;
-  const escolaAtual = escolas[0]?.id || 'global';
-  setTimeout(()=>{
-    document.getElementById('ai-escola')?.addEventListener('change', async () => reRender(await renderSaAI()));
-    document.getElementById('btn-ai-save')?.addEventListener('click', async ()=>{
-      const escola_id = document.getElementById('ai-escola')?.value || 'global';
-      const bloqueado = !!document.getElementById('ai-bloq')?.checked;
-      const limite = Number(document.getElementById('ai-limite')?.value || 0);
-      limites.global = limite;
-      limites.escolas[escola_id] = { bloqueado, limite, updated_at: new Date().toISOString() };
-      saveAdminStore('ai_limites',limites);
-      try { await api.adminPlatform.salvarAiEscola({ escola_id, bloqueado, limite }); } catch {}
-      alert('Configuração da Atlas AI salva para a escola.');
-      reRender(await renderSaAI());
-    });
-  },100);
-  const cfg = limites.escolas[escolaAtual] || { bloqueado:false, limite:limites.global };
-  return `<div class="page-header"><h2>Atlas AI</h2></div><div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">${card('IA', limites.usado, 'Perguntas usadas')} ${card('LIM', cfg.limite || limites.global, 'Limite da escola')} ${card('STS', cfg.bloqueado ? 'Bloqueado' : 'Liberado', 'Status')}</div><div class="card" style="max-width:680px"><div class="field"><label>Escola</label><select id="ai-escola">${escolas.map(e=>`<option value="${esc(e.id)}" ${String(e.id)===String(escolaAtual)?'selected':''}>${esc(e.nome)}</option>`).join('') || '<option value="global">Global</option>'}</select></div><div class="field"><label>Limite de perguntas para a escola</label><input type="number" id="ai-limite" value="${esc(cfg.limite || limites.global)}"></div><label style="display:flex;gap:10px;align-items:center;margin:12px 0"><input type="checkbox" id="ai-bloq" ${cfg.bloqueado?'checked':''}> Bloquear Atlas AI para esta escola</label><button class="btn btn-primary" id="btn-ai-save">Salvar configuração</button></div>`;
 }
 
 async function renderSaBackups() {
@@ -691,7 +663,7 @@ function readPlanoPayload(prefix) {
 }
 
 function planoForm(prefix, values = {}) {
-  const recursosBase = ['Comunicados', 'Notas', 'Frequência', 'Documentos', 'Cantina', 'Reservas', 'Biblioteca', 'Laboratórios', 'Saúde', 'Ranking', 'Atlas AI', 'Patrimônio'];
+  const recursosBase = ['Comunicados', 'Notas', 'Frequência', 'Documentos', 'Cantina', 'Reservas', 'Biblioteca', 'Laboratórios', 'Saúde', 'Ranking', 'Patrimônio'];
   const selected = new Set(values.recursos || []);
   return `
     <div class="form-row">
@@ -1290,27 +1262,6 @@ async function renderSaSistema() {
       </div>
     </div>`;
 }
-/**🕯️
-
-               ╭─────────────╮
-        ╭────╯  ✦            ✦ ╰────╮
-       ╭──╯                                 ╰──╮
-
-          🕯️ │      ╲      ▲      ╱       │ 🕯️
-              │       ╲    ╱ ╲    ╱        │
-              │        ╲ ╱     ╲ ╱         │
-             │         ╳ Satosh ╳          │
-              │        ╱ ╲     ╱ ╲         │
-              │       ╱    ╲ ╱    ╲        │
-
-         🕯️ │      ╱      ▼      ╲       │ 🕯️
-
-       ╰──╮                                 ╭──╯
-          ╰────╮   ✦      ✦   ╭────╯
-                   ╰───────────╯
-
-                   */      
-
 export async function renderDiretorAtualizacoes() {
   let updates = [];
   try { updates = (await api.adminPlatform.listarAtualizacoes()).items || []; } catch { updates = adminStore('updates', []); }

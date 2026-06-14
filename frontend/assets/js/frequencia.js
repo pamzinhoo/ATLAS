@@ -23,17 +23,17 @@ async function renderVerFrequência() {
     <div class="section-title">MINHA FREQUÊNCIA</div>
     <div class="dash-grid" style="margin-bottom:20px">
       <div class="dash-card">
-        <div class="dc-icon">📊</div>
+        <div class="dc-icon"><i class="ph ph-chart-bar"></i></div>
         <div class="dc-value" style="color:${freq.percentual>=75?'#16a34a':'#dc2626'}">${freq.percentual}%</div>
         <div class="dc-label">Percentual</div>
       </div>
       <div class="dash-card">
-        <div class="dc-icon">✅</div>
+        <div class="dc-icon"><i class="ph ph-check-circle"></i></div>
         <div class="dc-value">${freq.presentes}</div>
         <div class="dc-label">Presenças</div>
       </div>
       <div class="dash-card">
-        <div class="dc-icon">❌</div>
+        <div class="dc-icon"><i class="ph ph-x-circle"></i></div>
         <div class="dc-value" style="color:#dc2626">${freq.faltas}</div>
         <div class="dc-label">Faltas</div>
       </div>
@@ -43,7 +43,7 @@ async function renderVerFrequência() {
       <div class="freq-bar-wrap" style="flex:1">
         <div class="freq-bar ${cor}" style="width:${freq.percentual}%"></div>
       </div>
-      <span style="font-size:12px;color:var(--text-light)">${freq.percentual >= 75 ? '✓ Regular' : '⚠ Abaixo do mínimo'}</span>
+      <span style="font-size:12px;color:var(--text-light)">${freq.percentual >= 75 ? '<i class="ph ph-check-circle"></i> Regular' : '<i class="ph ph-warning-circle"></i> Abaixo do mínimo'}</span>
     </div>
     ${registros.length ? `
     <div class="section-title">HISTÓRICO</div>
@@ -114,8 +114,8 @@ async function carregarAlunosFreq() {
         </select>
       </div>
       <div style="display:flex;gap:10px;margin-bottom:12px">
-        <button class="btn btn-success btn-sm" id="btn-todos-presentes">✓ Todos Presentes</button>
-        <button class="btn btn-danger btn-sm" id="btn-todos-falta">✗ Todos Falta</button>
+        <button class="btn btn-success btn-sm" id="btn-todos-presentes"><i class="ph ph-check-circle"></i> Todos Presentes</button>
+        <button class="btn btn-danger btn-sm" id="btn-todos-falta"><i class="ph ph-x-circle"></i> Todos Falta</button>
       </div>
       <div class="table-wrap">
         <table>
@@ -136,7 +136,7 @@ async function carregarAlunosFreq() {
         </table>
       </div>
       <div style="margin-top:14px">
-        <button class="btn btn-primary" id="btn-salvar-freq">💾 Salvar Frequência</button>
+        <button class="btn btn-primary" id="btn-salvar-freq"><i class="ph ph-floppy-disk"></i> Salvar Frequência</button>
       </div>`;
 
     area.querySelectorAll('.freq-check').forEach(cb => {
@@ -168,16 +168,18 @@ async function salvarFrequência(alunos, data) {
     });
   });
   const btn = document.getElementById('btn-salvar-freq');
-  if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
   try {
     const res = await api.frequencia.batch({ disciplina_id: parseInt(discId), data, registros });
     const offline = res?.offline;
     if (btn) {
-      btn.textContent = offline ? '📴 Salvo offline — sincronizará quando online' : '✓ Salvo!';
+      btn.innerHTML = offline
+        ? '<i class="ph ph-cloud-arrow-up"></i> Salvo offline — sincronizará quando online'
+        : '<i class="ph ph-check-circle"></i> Salvo!';
       btn.classList.replace('btn-primary', 'btn-success');
       setTimeout(() => {
         if (btn) {
-          btn.textContent = '💾 Salvar Frequência';
+          btn.innerHTML = '<i class="ph ph-floppy-disk"></i> Salvar Frequência';
           btn.classList.replace('btn-success', 'btn-primary');
           btn.disabled = false;
         }
@@ -188,7 +190,7 @@ async function salvarFrequência(alunos, data) {
       await reg.sync.register('sync-frequencia');
     }
   } catch (e) {
-    if (btn) { btn.disabled = false; btn.textContent = '💾 Salvar Frequência'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="ph ph-floppy-disk"></i> Salvar Frequência'; }
     alert('Erro ao salvar: ' + e.message);
   }
 }

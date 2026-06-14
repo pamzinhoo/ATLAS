@@ -68,7 +68,7 @@ function slotCard(s, agendado) {
           ${ag.motivo ? `<p style="font-size:12px;color:var(--text-light);margin:4px 0 0">Motivo: ${ag.motivo}</p>` : ''}
           ` : '<span class="badge" style="background:#dcfce7;color:#16a34a">Disponível</span>'}
         </div>
-        ${!agendado ? `<button class="btn btn-sm btn-del-slot" data-id="${s.id}" style="background:#fee2e2;color:#dc2626">🗑</button>` : ''}
+        ${!agendado ? `<button class="btn btn-sm btn-del-slot" data-id="${s.id}" style="background:#fee2e2;color:#dc2626" title="Excluir horário" aria-label="Excluir horário"><i class="ph ph-trash"></i></button>` : ''}
       </div>
     </div>`;
 }

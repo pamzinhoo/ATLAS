@@ -76,7 +76,7 @@ async function initChat(turmaId) {
     ws = new WebSocket(wsUrl);
 
     ws.onopen = () => {
-      if (statusEl) statusEl.textContent = '🟢 Conectado';
+      if (statusEl) statusEl.innerHTML = '<i class="ph ph-check-circle" aria-hidden="true"></i> Conectado';
       if (headerEl) headerEl.textContent = `Chat — Turma ${turmaId}`;
     };
 
@@ -87,16 +87,16 @@ async function initChat(turmaId) {
     };
 
     ws.onerror = () => {
-      if (statusEl) statusEl.textContent = '🔴 Sem conexão WebSocket (modo offline)';
+      if (statusEl) statusEl.innerHTML = '<i class="ph ph-plugs-connected" aria-hidden="true"></i> Sem conexão WebSocket (modo offline)';
     };
 
     ws.onclose = () => {
       if (statusEl && statusEl.textContent.includes('Conectado')) {
-        statusEl.textContent = '🟡 Desconectado';
+        statusEl.innerHTML = '<i class="ph ph-warning-circle" aria-hidden="true"></i> Desconectado';
       }
     };
   } catch {
-    if (statusEl) statusEl.textContent = '🔴 WebSocket indisponível';
+    if (statusEl) statusEl.innerHTML = '<i class="ph ph-plugs-connected" aria-hidden="true"></i> WebSocket indisponível';
   }
 
   // Send button

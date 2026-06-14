@@ -86,13 +86,13 @@ export async function renderComunicados(options = {}) {
       coms.map(c => `
         <div class="aviso-card ${isCoord && !somenteLeitura ? 'can-delete' : ''} ${c.fixado ? 'fixado' : ''}">
           ${isCoord && !somenteLeitura ? `<button class="btn-del-comunicado" data-id="${c.id}" title="Excluir comunicado" aria-label="Excluir comunicado"><i class="ph ph-trash"></i></button>` : ''}
-          ${c.fixado ? '<span class="badge badge-yellow" style="margin-bottom:6px">📌 Fixado</span>' : ''}
+          ${c.fixado ? '<span class="badge badge-yellow" style="margin-bottom:6px"><i class="ph ph-push-pin"></i> Fixado</span>' : ''}
           <div class="aviso-title">${c.titulo}</div>
           <div class="aviso-meta">
             ${segmentoLabel(c.segmento)} • ${formatDate(c.created_at)}
           </div>
           <div class="aviso-body">${c.conteudo}</div>
-          ${c.arquivo_url ? `<a href="${c.arquivo_url}" target="_blank" class="btn btn-secondary btn-sm" style="margin-top:8px">📎 Anexo</a>` : ''}
+          ${c.arquivo_url ? `<a href="${c.arquivo_url}" target="_blank" class="btn btn-secondary btn-sm" style="margin-top:8px"><i class="ph ph-paperclip"></i> Anexo</a>` : ''}
         </div>`).join('')}
 
     <!-- Modal novo comunicado -->
@@ -110,11 +110,11 @@ export async function renderComunicados(options = {}) {
           <div class="field">
             <label>Destinatários</label>
             <select id="com-segmento">
-              <option value="geral">🌐 Geral — para todos</option>
-              ${isCoord ? `<option value="turma">🏫 Sala específica</option>` : ''}
-              <option value="aluno">🎓 Alunos</option>
-              <option value="professor">👨‍🏫 Professores</option>
-              <option value="responsavel">👪 Responsáveis</option>
+              <option value="geral">Geral — para todos</option>
+              ${isCoord ? `<option value="turma">Sala específica</option>` : ''}
+              <option value="aluno">Alunos</option>
+              <option value="professor">Professores</option>
+              <option value="responsavel">Responsáveis</option>
             </select>
           </div>
         </div>
@@ -140,7 +140,7 @@ export async function renderComunicados(options = {}) {
 }
 
 function segmentoLabel(s) {
-  const map = { geral: '🌐 Geral', aluno: '🎓 Alunos', professor: '👨‍🏫 Professores', responsavel: '👪 Responsáveis', turma: '🏫 Turma' };
+  const map = { geral: 'Geral', aluno: 'Alunos', professor: 'Professores', responsavel: 'Responsáveis', turma: 'Turma' };
   return map[s] || s;
 }
 

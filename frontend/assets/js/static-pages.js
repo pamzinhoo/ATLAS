@@ -38,10 +38,10 @@ export function renderEmail() {
       <p>Todos os alunos e servidores das escolas estaduais do Paraná possuem acesso ao e-mail institucional fornecido pela Secretaria da Educação.</p>
       <div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px 0">
         <a href="https://mail.google.com" target="_blank" class="btn btn-primary" style="text-decoration:none;color:#fff;background:#1A3557">
-          📧 Acessar Gmail Institucional
+          <i class="ph ph-envelope-simple"></i> Acessar Gmail Institucional
         </a>
         <a href="https://outlook.office.com" target="_blank" class="btn btn-secondary" style="text-decoration:none">
-          📨 Acessar Outlook
+          <i class="ph ph-envelope-open"></i> Acessar Outlook
         </a>
       </div>
       <p><strong>Formato do e-mail:</strong></p>
@@ -63,7 +63,7 @@ export function renderContatos() {
     <div class="contact-grid" style="margin-bottom:24px">
       <div class="contact-item">
         <strong>Ouvidoria da Educação:</strong>
-        ouvidoria.seed@educação.pr.gov.br
+        ouvidoria.seed@educacao.pr.gov.br
       </div>
       <div class="contact-item">
         <strong>Secretaria da escola:</strong>
@@ -86,9 +86,9 @@ export function renderContatos() {
         nre.regional@seed.pr.gov.br
       </div>
     </div>
-    <div style="text-align:center;padding:16px 0;border-top:1px solid #e2e8f0">
+    <div style="text-align:center;padding:16px 0;border-top:1px solid var(--border)">
       <span style="font-size:15px;font-weight:700">Precisa de outro contato? </span>
-      <a href="https://www.educação.pr.gov.br" target="_blank" style="color:var(--primary-light);font-weight:700;font-size:15px">Clique aqui</a>
+      <a href="https://www.educacao.pr.gov.br" target="_blank" style="color:var(--primary-light);font-weight:700;font-size:15px">Clique aqui</a>
     </div>`;
 }
 
@@ -114,7 +114,7 @@ export function renderRedesSociais() {
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">
           ${ativas.map(rede => `
             <a href="${links[rede.key]}" target="_blank" rel="noopener noreferrer"
-              style="text-decoration:none;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:18px;display:flex;align-items:center;gap:14px;box-shadow:0 4px 18px rgba(15,23,42,.06)">
+              style="text-decoration:none;background:var(--bg-card);border:1px solid var(--border);border-radius:18px;padding:18px;display:flex;align-items:center;gap:14px;box-shadow:0 4px 18px rgba(15,23,42,.06)">
               <div style="width:52px;height:52px;border-radius:16px;background:${rede.color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px">
                 <i class="ph ph-${rede.icon}"></i>
               </div>
@@ -138,7 +138,6 @@ export function renderManual() {
     { icon: 'notebook', titulo: 'Notas e tarefas', texto: 'Veja notas, acompanhe entregas e mantenha a rotina academica organizada.' },
     { icon: 'calendar', titulo: 'Calendário', texto: 'Confira eventos, provas, reunioes, datas letivas e cronogramas.' },
     { icon: 'books', titulo: 'Biblioteca e documentos', texto: 'Acesse emprestimos, materiais institucionais e arquivos escolares.' },
-    { icon: 'robot', titulo: 'ATLAS AI e recursos', texto: 'Use o assistente do sistema e outros servicos complementares da plataforma.' },
   ];
 
   const perfis = [
@@ -192,7 +191,7 @@ export function renderManual() {
         <h3 style="margin:0 0 12px;color:var(--text)">O que voce encontra no sistema</h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">
           ${acessos.map(item => `
-            <div style="background:var(--bg-card);border:1px solid #e2e8f0;border-radius:16px;padding:18px;box-shadow:0 2px 10px rgba(15,23,42,.05)">
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:18px;box-shadow:0 2px 10px rgba(15,23,42,.05)">
               <div style="width:44px;height:44px;border-radius:12px;background:#eaf1fb;color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:12px">
                 <i class="ph ph-${item.icon}"></i>
               </div>
@@ -225,7 +224,7 @@ export function renderManual() {
         </div>
       </section>
 
-      <section style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;padding:20px">
+      <section style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:20px">
         <h3 style="margin:0 0 10px;color:var(--text)">Se precisar de ajuda</h3>
         <p style="margin:0 0 12px;color:var(--text-light);line-height:1.7">Se alguma informação nao aparecer corretamente, confirme se voce entrou com o perfil certo e tente acessar novamente a area desejada. Em caso de duvidas operacionais, consulte a pagina de contatos ou fale com a secretaria, coordenação ou suporte tecnico da escola.</p>
         <div style="display:flex;flex-wrap:wrap;gap:10px">
@@ -306,7 +305,6 @@ function renderFuncoesOld() {
     { icon: 'books',          label: 'Biblioteca',     route: 'biblioteca' },
     { icon: 'calendar',       label: 'Calendário',     route: 'calendario' },
     { icon: 'trophy',         label: 'Ranking',        route: 'ranking' },
-    { icon: 'robot',          label: 'ATLAS AI',       route: 'atlas-ai' },
     { icon: 'flask',          label: 'Laboratórios',   route: 'laboratorios' },
   ];
   return `
@@ -315,13 +313,14 @@ function renderFuncoesOld() {
       ${funcs.map(f => `
         <div class="dash-card" style="cursor:pointer" onclick="window.atlasNav && window.atlasNav('${f.route}')">
           <i class="ph ph-${f.icon}" style="font-size:28px;color:var(--primary)"></i>
-          <div class="dc-label" style="color:#1e293b;font-weight:600">${f.label}</div>
+          <div class="dc-label" style="font-weight:600">${f.label}</div>
         </div>`).join('')}
     </div>`;
 }
 
 // ── Plataformas ───────────────────────────────────────────────────────────────
 export function renderFuncoes() {
+  const perfil = auth.getPerfil();
   const drawers = [
     {
       icon: 'books',
@@ -339,14 +338,16 @@ export function renderFuncoes() {
     },
   ];
   const atalhos = [
-    { icon: 'notebook',       label: 'Lancar Notas',   route: 'notas' },
+    { icon: 'notebook',       label: 'Lançar Notas',   route: 'notas' },
     { icon: 'check-square',   label: 'Frequência',     route: 'frequencia' },
     { icon: 'chat-circle',    label: 'Chat da Turma',  route: 'chat' },
     { icon: 'calendar',       label: 'Calendário',     route: 'calendario' },
     { icon: 'trophy',         label: 'Ranking',        route: 'ranking' },
-    { icon: 'robot',          label: 'ATLAS AI',       route: 'atlas-ai' },
     { icon: 'flask',          label: 'Laboratorios',   route: 'laboratorios' },
   ];
+  const atalhosVisiveis = ['professor', 'coordenador', 'diretor', 'admin'].includes(perfil)
+    ? atalhos
+    : atalhos.filter(f => !['notas', 'laboratorios'].includes(f.route));
 
   return `
     <div class="section-title">FUNCOES DO ATLAS</div>
@@ -380,10 +381,10 @@ export function renderFuncoes() {
 
     <div class="section-title" style="margin-top:22px">OUTRAS FUNCOES</div>
     <div class="dash-grid">
-      ${atalhos.map(f => `
+      ${atalhosVisiveis.map(f => `
         <div class="dash-card" style="cursor:pointer" onclick="window.atlasNav && window.atlasNav('${f.route}')">
           <i class="ph ph-${f.icon}" style="font-size:28px;color:var(--primary)"></i>
-          <div class="dc-label" style="color:#1e293b;font-weight:600">${f.label}</div>
+          <div class="dc-label" style="font-weight:600">${f.label}</div>
         </div>`).join('')}
     </div>`;
 }
@@ -425,15 +426,15 @@ export async function renderSaúde() {
     <div class="dash-grid" style="margin-top:16px">
       <div class="dash-card">
         <i class="ph ph-heartbeat" style="font-size:28px;color:var(--primary)"></i>
-        <div class="dc-label" style="color:#1e293b;font-weight:700">Acolhimento</div>
+        <div class="dc-label" style="font-weight:700">Acolhimento</div>
       </div>
       <div class="dash-card">
         <i class="ph ph-chats-circle" style="font-size:28px;color:var(--primary)"></i>
-        <div class="dc-label" style="color:#1e293b;font-weight:700">Orientação</div>
+        <div class="dc-label" style="font-weight:700">Orientação</div>
       </div>
       <div class="dash-card">
         <i class="ph ph-lock-key" style="font-size:28px;color:var(--primary)"></i>
-        <div class="dc-label" style="color:#1e293b;font-weight:700">Sigilo escolar</div>
+        <div class="dc-label" style="font-weight:700">Sigilo escolar</div>
       </div>
     </div>`;
 
@@ -503,9 +504,9 @@ function formatSaúdeDate(value) {
 
 export function renderPlataformas() {
   const plats = [
-    { nome: 'Portal Dia a Dia Educação', url: 'https://www.educadores.diaadia.pr.gov.br', icon: 'globe', cor: '#2563eb', desc: 'Portal pedagógico da SEED-PR' },
-    { nome: 'Inglês Paraná',             url: 'https://www.educação.pr.gov.br/Ingles-Parana', icon: 'translate', cor: '#0f766e', desc: 'Plataforma de Língua Inglesa para alunos e professores' },
-    { nome: 'Paraná Educação',           url: 'https://www.educação.pr.gov.br',           icon: 'student', cor: '#7c3aed', desc: 'Site oficial da Secretaria da Educação' },
+    { nome: 'Portal Dia a Dia Educação', url: 'https://www.diaadiaeducacao.pr.gov.br/', icon: 'globe', cor: '#2563eb', desc: 'Portal pedagógico da SEED-PR' },
+    { nome: 'Inglês Paraná',             url: 'https://www.educacao.pr.gov.br/Ingles-Parana', icon: 'translate', cor: '#0f766e', desc: 'Plataforma de Língua Inglesa para alunos e professores' },
+    { nome: 'Paraná Educação',           url: 'https://www.educacao.pr.gov.br',           icon: 'student', cor: '#7c3aed', desc: 'Site oficial da Secretaria da Educação' },
     { nome: 'SERE Web',                  url: 'https://www.sere.pr.gov.br',               icon: 'clipboard-text', cor: '#0891b2', desc: 'Sistema de Registros Escolares' },
     { nome: 'Google Classroom',          url: 'https://classroom.google.com',             icon: 'chalkboard-teacher', cor: '#16a34a', desc: 'Google Sala de Aula' },
     { nome: 'Khan Academy',              url: 'https://pt.khanacademy.org',               icon: 'pencil-ruler', cor: '#ea580c', desc: 'Plataforma gratuita de aprendizado' },
@@ -518,8 +519,8 @@ export function renderPlataformas() {
       ${plats.map(p => `
         <a href="${p.url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:block">
           <div style="
-            background:#fff;
-            border:1px solid #e8ecf2;
+            background:var(--bg-card);
+            border:1px solid var(--border);
             border-radius:12px;
             padding:20px;
             cursor:pointer;
@@ -537,8 +538,8 @@ export function renderPlataformas() {
             ">
               <i class="ph ph-${p.icon}" style="font-size:22px;color:${p.cor}"></i>
             </div>
-            <div style="font-size:14px;font-weight:700;color:#1e293b">${p.nome}</div>
-            <div style="font-size:12px;color:#64748b;line-height:1.4">${p.desc}</div>
+            <div style="font-size:14px;font-weight:700;color:var(--text)">${p.nome}</div>
+            <div style="font-size:12px;color:var(--text-light);line-height:1.4">${p.desc}</div>
             <div style="font-size:12px;color:${p.cor};font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px">
               Acessar <i class="ph ph-arrow-right" style="font-size:12px"></i>
             </div>

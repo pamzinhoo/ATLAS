@@ -21,7 +21,7 @@ export async function renderCalendário() {
   const html = `
     <div class="section-title">CALENDARIO ESCOLAR
       <span style="float:right;display:flex;gap:8px">
-        ${canCreate ? `<button id="btn-novo-evento" style="font-size:11px;padding:4px 10px;background:#1f2937;color:#fff;border:none;border-radius:4px;cursor:pointer">+ Novo Evento</button>` : ''}
+        ${canCreate ? `<button id="btn-novo-evento" style="font-size:11px;padding:4px 10px;background:#1f6fb2;color:#fff;border:none;border-radius:4px;cursor:pointer">+ Novo Evento</button>` : ''}
       </span>
     </div>
     <div class="cal-wrap">
@@ -30,9 +30,9 @@ export async function renderCalendário() {
         <div style="font-size:12px;font-weight:700;margin-bottom:8px">LEGENDA</div>
         <div class="cal-legend-item"><div class="legend-color" style="background:#bfdbfe"></div><span>Continuidade das ferias / Inicio aulas</span></div>
         <div class="cal-legend-item"><div class="legend-color" style="background:#fde68a"></div><span>Inicio e termino das aulas</span></div>
-        <div class="cal-legend-item"><div class="legend-color" style="background:#3D5F97"></div><span>Inicio e termino de trimestre</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#2f80c9"></div><span>Inicio e termino de trimestre</span></div>
         <div class="cal-legend-item"><div class="legend-color" style="background:#bbf7d0"></div><span>Estudo e Planejamento</span></div>
-        <div class="cal-legend-item"><div class="legend-color" style="background:#1f2937"></div><span>Evento da escola</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#1f6fb2"></div><span>Evento da escola</span></div>
         <div style="margin-top:10px;font-size:12px;font-weight:700;margin-bottom:8px">EVENTOS DO MES</div>
         <div id="cal-eventos-lista" style="display:flex;flex-direction:column;gap:8px"></div>
         ${canAnnotate ? `
@@ -71,7 +71,7 @@ export async function renderCalendário() {
           </div>
           <div class="field">
             <label>Cor</label>
-            <input type="color" id="ev-cor" value="#1f2937">
+            <input type="color" id="ev-cor" value="#1f6fb2">
           </div>
           <div class="field">
             <label>Data de inicio *</label>
@@ -133,11 +133,11 @@ export async function renderCalendário() {
 
     document.getElementById('ev-tipo')?.addEventListener('change', (e) => {
       const map = {
-        evento: '#1f2937',
-        reuniao: '#1f2937',
+        evento: '#1f6fb2',
+        reuniao: '#1f6fb2',
         feriado: '#e74c3c',
         recesso: '#f59e0b',
-        trimestre: '#3D5F97',
+        trimestre: '#2f80c9',
         planejamento: '#bbf7d0',
         encerramento: '#fde68a',
         conselho: '#94a3b8',
@@ -187,10 +187,13 @@ export async function renderCalendário() {
 
 async function syncSeedAndRender(canDelete) {
   const perfil = auth.getPerfil();
-  if (['admin', 'diretor', 'coordenador', 'aluno', 'responsavel'].includes(perfil)) {
-    try { await api.calendario.syncSeed(); } catch {}
-  }
   await renderMonth(canDelete);
+  if (['admin', 'diretor', 'coordenador', 'aluno', 'responsavel'].includes(perfil)) {
+    try {
+      const res = await api.calendario.syncSeed();
+      if (res?.importados) await renderMonth(canDelete);
+    } catch {}
+  }
 }
 
 function bindCalendarNotes(canAnnotate) {
@@ -257,9 +260,9 @@ async function renderMonth(canDelete = ['admin', 'diretor', 'coordenador'].inclu
 
   container.innerHTML = `
     <div class="cal-nav">
-      <button id="cal-prev">◀</button>
+      <button id="cal-prev" aria-label="Mês anterior"><i class="ph ph-caret-left"></i></button>
       <h3>${MESES[month]} <input id="cal-year-input" type="number" value="${year}" min="2020" max="2035" style="width:82px;margin-left:8px;padding:4px 6px;border:1px solid var(--border);border-radius:6px"></h3>
-      <button id="cal-next">▶</button>
+      <button id="cal-next" aria-label="Próximo mês"><i class="ph ph-caret-right"></i></button>
     </div>
     <div class="cal-grid">
       ${DIAS_SEMANA.map(d => `<div class="cal-day-header">${d}</div>`).join('')}
@@ -271,11 +274,11 @@ async function renderMonth(canDelete = ['admin', 'diretor', 'coordenador'].inclu
         const evs = eventMap[dateKey] || [];
         const note = getCalendarNotesStore()[dateKey] || '';
         return `
-          <div class="cal-day ${isToday ? 'today' : ''}" data-date="${dateKey}" style="${selectedDateKey === dateKey ? 'outline:2px solid #1e40af' : ''}">
+          <div class="cal-day ${isToday ? 'today' : ''}" data-date="${dateKey}" style="${selectedDateKey === dateKey ? 'outline:2px solid #1f6fb2' : ''}">
             <div>${day}</div>
-            ${evs.slice(0, 3).map(ev => `<div class="event-dot" style="background:${ev.cor || '#3D5F97'}" title="${ev.titulo}"></div>`).join('')}
-            ${evs.length ? `<div style="margin-top:4px;font-size:10px;line-height:1.15;color:#0f172a">${evs[0].titulo}</div>` : ''}
-            ${canAnnotate && note ? `<div data-day-note="1" style="margin-top:4px;font-size:10px;line-height:1.15;word-break:break-word;color:#1e293b;background:rgba(255,255,255,.75);border-radius:4px;padding:2px 3px;max-height:34px;overflow:hidden">${note}</div>` : ''}
+            ${evs.slice(0, 3).map(ev => `<div class="event-dot" style="background:${ev.cor || '#1f6fb2'}" title="${ev.titulo}"></div>`).join('')}
+            ${evs.length ? `<div style="margin-top:4px;font-size:10px;line-height:1.15;color:#123047">${evs[0].titulo}</div>` : ''}
+            ${canAnnotate && note ? `<div data-day-note="1" style="margin-top:4px;font-size:10px;line-height:1.15;word-break:break-word;color:#123047;background:rgba(231,242,252,.82);border-radius:4px;padding:2px 3px;max-height:34px;overflow:hidden">${note}</div>` : ''}
           </div>`;
       }).join('')}
     </div>
@@ -320,7 +323,7 @@ function renderEventosDoMes(eventos, canDelete = false) {
   }
   lista.innerHTML = eventos.map(ev => `
     <div style="display:flex;gap:8px;align-items:flex-start;background:var(--bg-card);border-radius:8px;padding:8px 10px;border:1px solid var(--border)">
-      <div style="width:10px;height:10px;border-radius:999px;background:${ev.cor || '#3D5F97'};margin-top:4px;flex-shrink:0"></div>
+      <div style="width:10px;height:10px;border-radius:999px;background:${ev.cor || '#1f6fb2'};margin-top:4px;flex-shrink:0"></div>
       <div style="min-width:0;flex:1">
         <div style="font-size:12px;font-weight:700;color:var(--text)">${ev.titulo}</div>
         <div style="font-size:11px;color:var(--text-light)">${formatEventDate(ev.data_inicio, ev.data_fim)}${ev.tipo ? ` · ${ev.tipo}` : ''}</div>
@@ -372,8 +375,8 @@ function updateCalendarDayNotes() {
     div.style.fontSize = '10px';
     div.style.lineHeight = '1.15';
     div.style.wordBreak = 'break-word';
-    div.style.color = '#1e293b';
-    div.style.background = 'rgba(255,255,255,.75)';
+    div.style.color = '#123047';
+    div.style.background = 'rgba(231,242,252,.82)';
     div.style.borderRadius = '4px';
     div.style.padding = '2px 3px';
     div.style.maxHeight = '34px';

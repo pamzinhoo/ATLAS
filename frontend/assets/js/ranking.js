@@ -84,13 +84,13 @@ async function loadRanking(turmaId, mes) {
       return;
     }
 
-    const medalhas = ['🥇', '🥈', '🥉'];
+    const destaques = ['trophy', 'medal', 'seal-check'];
     area.innerHTML = `
       <div class="ranking-list">
         ${data.map((r, i) => `
           <div class="ranking-item">
             <div class="rank-pos ${i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : ''}">
-              ${i < 3 ? medalhas[i] : `${r.posicao}°`}
+              ${i < 3 ? `<i class="ph ph-${destaques[i]}"></i>` : `${r.posicao}°`}
             </div>
             <div class="rank-avatar">${r.nome ? r.nome[0].toUpperCase() : '?'}</div>
             <div class="rank-info">

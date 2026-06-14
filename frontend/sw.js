@@ -19,7 +19,6 @@ const ASSETS = [
   '/assets/js/calendario.js',
   '/assets/js/cronograma.js',
   '/assets/js/ranking.js',
-  '/assets/js/atlas-ai.js',
   '/assets/js/admin.js',
   '/assets/js/laboratorios.js',
   '/assets/js/static-pages.js',

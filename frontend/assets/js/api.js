@@ -174,8 +174,6 @@ export const api = {
     togglePlano:    (id)         => request('PUT',  `/admin-global/planos/${id}/toggle`),
     excluirPlano:   (id)         => request('DELETE', `/admin-global/planos/${id}`),
     enviarComunicado: (body)     => request('POST', '/admin-global/comunicacao', body),
-    salvarAiEscola: (body)       => request('POST', '/admin-global/atlas-ai/escola', body),
-    aiStatus:       ()           => request('GET', '/admin-global/atlas-ai/status'),
     listarAtualizacoes: ()       => request('GET', '/admin-global/atualizacoes'),
     publicarAtualizacao: (body)  => request('POST', '/admin-global/atualizacoes', body),
     excluirAtualizacao: (id)      => request('DELETE', `/admin-global/atualizacoes/${id}`),
@@ -198,9 +196,6 @@ export const api = {
     criarDisciplina:   (body)       => request('POST', '/coordenador/disciplinas', body),
     atribuirProfessor: (discId, professorId) => request('PUT', `/coordenador/disciplinas/${discId}/professor`, { professor_id: professorId }),
     removerDisciplina: (id)         => request('DELETE', `/coordenador/disciplinas/${id}`),
-  },
-  atlasAi: {
-    chat: (mensagem, historico) => request('POST', '/atlas-ai/chat', { mensagem, historico }),
   },
   conquistas: {
     list: (alunoId) => request('GET', `/conquistas/${alunoId ? '?aluno_id=' + alunoId : ''}`),

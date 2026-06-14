@@ -57,7 +57,7 @@
     </style>
 </head>
 <body>
-    <h1>🔧 Debug: Teste de Login ATLAS</h1>
+    <h1>Debug: Teste de Login ATLAS</h1>
     
     <div class="section">
         <h2>1. Estado da Inicialização</h2>
@@ -112,9 +112,9 @@
             
             // Verificar event listeners
             if (loginBtn && loginBtn.onclick) {
-                log(`✅ Event listener de login está registrado`);
+                log(`[OK] Event listener de login está registrado`);
             } else {
-                log(`❌ Event listener de login NÃO está registrado`);
+                log(`[ERRO] Event listener de login NÃO está registrado`);
             }
             
             // Verificar se page-content existe
@@ -167,7 +167,7 @@
         function clearStorage() {
             localStorage.clear();
             sessionStorage.clear();
-            log('✅ Storage limpo!');
+            log('[OK] Storage limpo!');
         }
 
         function simulateLogin() {
@@ -184,7 +184,7 @@
             const loginBtn = document.getElementById('btn-login-submit');
             
             if (!emailInput || !senhaInput || !loginBtn) {
-                log('❌ Campos de login não encontrados!');
+                log('[ERRO] Campos de login não encontrados!');
                 return;
             }
             
@@ -202,7 +202,7 @@
 
         // Log inicial
         window.addEventListener('load', () => {
-            log('📄 Página carregada!');
+            log('[INFO] Página carregada!');
             log(`Hostname: ${window.location.hostname}`);
             log(`Port: ${window.location.port}`);
             checkInit();
@@ -210,7 +210,7 @@
 
         // Detectar eventos de navegação
         window.addEventListener('atlas:page-loaded', (e) => {
-            log(`📍 Página carregada: ${e.detail?.route}`);
+            log(`[INFO] Página carregada: ${e.detail?.route}`);
         });
     </script>
 </body>

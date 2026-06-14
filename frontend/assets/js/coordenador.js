@@ -414,7 +414,7 @@ export async function renderCoordenador() {
 
   return `
     <div class="page-header" style="margin-bottom:16px">
-      <h2 style="font-size:1.2em;font-weight:800">👩‍🏫 Gestão de Professores por Turma</h2>
+      <h2 style="font-size:1.2em;font-weight:800"><i class="ph ph-chalkboard-teacher"></i> Gestão de Professores por Turma</h2>
     </div>
 
     <div style="display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start">
