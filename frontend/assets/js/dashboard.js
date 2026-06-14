@@ -259,9 +259,10 @@ async function renderAlunoDash(nome) {
   let notas = [];
   let conquistas = [];
   let tarefas = [];
+  const alunoId = auth.user?.aluno_id;
   try {
     [freq, notas, conquistas, tarefas] = await Promise.all([
-      api.frequencia.percentual(auth.getId()),
+      alunoId ? api.frequencia.percentual(alunoId) : Promise.resolve(freq),
       api.notas.list({ ano_letivo: new Date().getFullYear() }),
       api.get('/conquistas/'),
       api.get('/tarefas/'),
@@ -426,11 +427,12 @@ async function renderRespDash(nome) {
   let notas = [];
   let conquistas = [];
   let tarefas = [];
+  const alunoId = auth.user?.responsavel_aluno_id;
 
   try {
     [me, freq, notas, conquistas, tarefas] = await Promise.all([
       api.auth.me(),
-      api.frequencia.percentual(auth.getId()),
+      alunoId ? api.frequencia.percentual(alunoId) : Promise.resolve(freq),
       api.notas.list({ ano_letivo: new Date().getFullYear() }),
       api.get('/conquistas/'),
       api.get('/tarefas/'),
@@ -439,7 +441,7 @@ async function renderRespDash(nome) {
 
   const medias = notas.filter(n => n.media != null).map(n => Number(n.media));
   const mediaGeral = medias.length ? (medias.reduce((a, b) => a + b, 0) / medias.length).toFixed(1) : '-';
-  const alunoNome = me?.aluno_nome || 'Filho(a)';
+  const alunoNome = me?.responsavel_aluno_nome || me?.aluno_nome || 'Filho(a)';
   const tarefasPendentes = tarefas.filter(t => !t.entrega).length;
 
   return shell({

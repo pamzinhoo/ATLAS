@@ -180,7 +180,7 @@ async function syncOfflineFrequência() {
 
 // ── Push Notifications ────────────────────────────────────────────────────────
 self.addEventListener('push', e => {
-  let data = { title: 'ATLAS', body: 'Nova notificação', icon: '/manifest.json' };
+  let data = { title: 'ATLAS', body: 'Nova notificação', icon: '/assets/img/icons/logo-atlas.png' };
   try { data = { ...data, ...e.data.json() }; } catch {}
   e.waitUntil(
     self.registration.showNotification(data.title, {

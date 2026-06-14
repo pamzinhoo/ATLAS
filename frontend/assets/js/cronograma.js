@@ -34,8 +34,24 @@ function fromInputs() {
 export async function renderCronograma() {
   const canEdit = ['coordenador', 'diretor', 'admin'].includes(auth.getPerfil());
   const ano = new Date().getFullYear();
+  const perfil = auth.getPerfil();
+  const user = auth.user || {};
+  const turmaVinculadaId = perfil === 'aluno'
+    ? user.aluno_turma_id
+    : perfil === 'responsavel'
+      ? user.responsavel_aluno_turma_id
+      : null;
+  const turmaVinculadaNome = perfil === 'aluno'
+    ? user.aluno_turma_nome
+    : perfil === 'responsavel'
+      ? user.responsavel_aluno_turma_nome
+      : null;
   let turmas = [];
-  try { turmas = await api.admin.turmas(); } catch {}
+  if (turmaVinculadaId) {
+    turmas = [{ id: turmaVinculadaId, nome: turmaVinculadaNome || 'Minha turma' }];
+  } else {
+    try { turmas = await api.admin.turmas(); } catch {}
+  }
 
   setTimeout(async () => {
     document.getElementById('cronograma-turma')?.addEventListener('change', carregarCronograma);
@@ -65,7 +81,7 @@ export async function renderCronograma() {
       </div>
     </div>
     <div id="cronograma-area">
-      <p style="font-size:13px;color:var(--text-light)">Selecione a turma para carregar o cronograma.</p>
+      <p style="font-size:13px;color:var(--text-light)">${turmaVinculadaId || !['aluno', 'responsavel'].includes(perfil) ? 'Selecione a turma para carregar o cronograma.' : 'Nenhuma turma vinculada ao usuário.'}</p>
     </div>`;
 }
 

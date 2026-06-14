@@ -12,8 +12,9 @@ export async function renderFrequência() {
 async function renderVerFrequência() {
   let freq = { total: 0, presentes: 0, faltas: 0, percentual: 100 };
   let registros = [];
+  const alunoId = auth.user?.aluno_id || auth.user?.responsavel_aluno_id;
   try {
-    freq = await api.frequencia.percentual(auth.getId());
+    if (alunoId) freq = await api.frequencia.percentual(alunoId);
     registros = await api.frequencia.list();
   } catch {}
 
