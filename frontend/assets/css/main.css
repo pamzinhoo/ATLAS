@@ -6743,3 +6743,115 @@ body:not(.dark-mode) textarea,
 body:not(.dark-mode) select {
   border-color: #c6d3df !important;
 }
+
+/* Dark header action hover fix. */
+body.dark-mode .header-action-btn {
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease !important;
+}
+
+body.dark-mode .header-action-btn:hover,
+body.dark-mode .header-action-btn:focus-visible {
+  background: #161b22 !important;
+  border-color: #3d444d !important;
+  color: #f0f6fc !important;
+  transform: translateY(-1px) !important;
+}
+
+body.dark-mode .header-action-btn:hover .icon,
+body.dark-mode .header-action-btn:focus-visible .icon {
+  background: #0d1117 !important;
+  border-color: #3d444d !important;
+  color: #79c0ff !important;
+}
+
+/* Dark mode contrast safeguards for static pages. */
+body.dark-mode .info-content,
+body.dark-mode .info-content p,
+body.dark-mode .info-content li,
+body.dark-mode .info-content span,
+body.dark-mode .info-content div {
+  color: #c9d1d9 !important;
+}
+
+body.dark-mode .info-content h1,
+body.dark-mode .info-content h2,
+body.dark-mode .info-content h3,
+body.dark-mode .info-content h4,
+body.dark-mode .info-content strong,
+body.dark-mode .info-content .aviso-title {
+  color: #f0f6fc !important;
+}
+
+body.dark-mode .info-content section[style*="background:"],
+body.dark-mode .info-content div[style*="background:var(--bg-card)"],
+body.dark-mode .info-content .contact-item,
+body.dark-mode .info-content .aviso-card {
+  background: #161b22 !important;
+  border-color: #30363d !important;
+  color: #c9d1d9 !important;
+}
+
+body.dark-mode .info-content [style*="background:#eaf1fb"],
+body.dark-mode .info-content [style*="background:#eef4ff"],
+body.dark-mode .info-content [style*="background:#f8fbff"],
+body.dark-mode .info-content code[style*="background:#f1f5f9"] {
+  background: #0d1117 !important;
+  border: 1px solid #30363d !important;
+  color: #f0f6fc !important;
+}
+
+body.dark-mode .info-content [style*="color:var(--primary)"],
+body.dark-mode .info-content [style*="color:var(--text)"] {
+  color: #f0f6fc !important;
+}
+
+body.dark-mode .info-content [style*="color:var(--text-light)"] {
+  color: #8b949e !important;
+}
+
+/* Dark mode calendar labels and menu background sync. */
+body.dark-mode {
+  --bg: #0d1117;
+}
+
+body.dark-mode #header,
+body.dark-mode .header-logo,
+body.dark-mode #main,
+body.dark-mode #sidebar,
+body.dark-mode #content-panel,
+body.dark-mode #content-area,
+body.dark-mode #page-content,
+body.dark-mode #quick-bar,
+body.dark-mode .atlas-dash {
+  background: #0d1117 !important;
+}
+
+body.dark-mode .nav-submenu,
+body.dark-mode .sidebar-footer,
+body.dark-mode .header-actions,
+body.dark-mode .header-action-btn {
+  background-color: #0d1117 !important;
+}
+
+body.dark-mode .cal-day div[style*="color:#123047"],
+body.dark-mode .cal-day [data-day-note="1"] {
+  color: #f0f6fc !important;
+}
+
+body.dark-mode .cal-day [data-day-note="1"] {
+  background: #161b22 !important;
+  border: 1px solid #30363d !important;
+}
+
+/* Dark mode readable badges. */
+body.dark-mode .badge-blue {
+  background: rgba(56, 139, 253, .16) !important;
+  border: 1px solid rgba(56, 139, 253, .34) !important;
+  color: #79c0ff !important;
+}
+
+body.dark-mode .badge-green {
+  background: rgba(46, 160, 67, .16) !important;
+  border: 1px solid rgba(46, 160, 67, .34) !important;
+  color: #7ee787 !important;
+}
