@@ -16,6 +16,25 @@ _ALLOWED_EXT  = {"pdf", "png", "jpg", "jpeg"}
 _MAX_SIZE     = 5 * 1024 * 1024  # 5 MB
 
 
+def _ensure_comunicado_school_access(com: Comunicado, current_user: Usuario, *, allow_author: bool = False):
+    if current_user.perfil.value == "admin":
+        return
+    if not current_user.escola_id or com.escola_id != current_user.escola_id:
+        raise HTTPException(403, "Acesso negado")
+    if allow_author and current_user.perfil.value == "professor" and com.autor_id != current_user.id:
+        raise HTTPException(403, "Acesso negado")
+
+
+def _ensure_turma_school(db: Session, turma_id: Optional[int], current_user: Usuario):
+    if not turma_id or current_user.perfil.value == "admin":
+        return
+    turma = db.query(Turma).filter(Turma.id == turma_id).first()
+    if not turma:
+        raise HTTPException(404, "Turma nao encontrada")
+    if turma.escola_id != current_user.escola_id:
+        raise HTTPException(403, "Turma de outra escola")
+
+
 @router.get("/", response_model=List[ComunicadoOut])
 def list_comunicados(
     segmento: Optional[str] = None,
@@ -57,6 +76,7 @@ def create_comunicado(
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
     _: Usuario = Depends(block_support_mode),
 ):
+    _ensure_turma_school(db, body.turma_id, current_user)
     comunicado = Comunicado(**body.model_dump(), autor_id=current_user.id, escola_id=current_user.escola_id)
     db.add(comunicado)
     db.flush()
@@ -120,6 +140,7 @@ async def upload_anexo(
     com = db.query(Comunicado).filter(Comunicado.id == com_id).first()
     if not com:
         raise HTTPException(404, "Comunicado não encontrado")
+    _ensure_comunicado_school_access(com, current_user, allow_author=True)
 
     # V-07: valida extensão, MIME e tamanho
     ext = (file.filename.rsplit(".", 1)[-1].lower()) if "." in file.filename else ""
@@ -150,6 +171,7 @@ def delete_comunicado(
     com = db.query(Comunicado).filter(Comunicado.id == com_id).first()
     if not com:
         raise HTTPException(404, "Comunicado não encontrado")
+    _ensure_comunicado_school_access(com, current_user)
     db.delete(com)
     db.commit()
     return {"message": "Comunicado removido"}

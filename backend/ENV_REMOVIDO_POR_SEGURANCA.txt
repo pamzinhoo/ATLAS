@@ -1,0 +1,7 @@
+O arquivo backend/.env foi removido do ZIP corrigido porque o ZIP enviado continha credenciais reais.
+
+Crie um novo backend/.env a partir de backend/.env.example e ROTACIONE os segredos vazados:
+- senha do banco/Supabase
+- SECRET_KEY JWT
+- Google OAuth Client Secret
+- SMTP/Brevo

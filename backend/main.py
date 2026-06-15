@@ -6,14 +6,13 @@ from fastapi.responses import FileResponse
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from config import settings
-from database import engine, Base
+from database import engine, Base, get_db
 from middleware.security import CsrfProtectionMiddleware, SecurityHeadersMiddleware, RateLimitMiddleware
 from models.models import ContractLead, EmailVerificationToken, Usuario
 from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai, contracts
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte
 from utils.security import get_current_user
-from database import get_db
 
 os.makedirs("uploads/comunicados", exist_ok=True)
 os.makedirs("uploads/justificativas", exist_ok=True)
