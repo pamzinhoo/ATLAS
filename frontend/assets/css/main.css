@@ -7302,6 +7302,34 @@ select {
     backdrop-filter: blur(2px);
   }
 
+  body.app-mobile-sidebar-open #sidebar {
+    width: min(82vw, 300px) !important;
+    min-width: min(82vw, 300px) !important;
+    max-width: min(82vw, 300px) !important;
+  }
+
+  body.app-mobile-sidebar-open #sidebar .nav-label,
+  body.app-mobile-sidebar-open #sidebar .nav-arrow,
+  body.app-mobile-sidebar-open #sidebar .logo-sub,
+  body.app-mobile-sidebar-open #sidebar .logo-text {
+    display: inline-flex !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+
+  body.app-mobile-sidebar-open #sidebar .nav-item {
+    justify-content: flex-start !important;
+    padding-left: 22px !important;
+    padding-right: 16px !important;
+  }
+
+  body.app-mobile-sidebar-open #sidebar .nav-icon {
+    width: 22px !important;
+    justify-content: center !important;
+  }
+
   #content-panel {
     min-width: 0;
     width: 100%;
@@ -7343,6 +7371,20 @@ select {
 
   .table-wrap table {
     min-width: 560px;
+  }
+
+  .dash-card,
+  .atlas-dash-card {
+    min-width: 0 !important;
+  }
+
+  .dash-card .dc-value,
+  .atlas-dash-card strong {
+    max-width: 100% !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    font-size: clamp(20px, 6vw, 30px) !important;
+    line-height: 1.08 !important;
   }
 
   .biblio-toolbar,
@@ -7416,6 +7458,12 @@ select {
 
   #sidebar {
     width: min(88vw, 320px) !important;
+  }
+
+  body.app-mobile-sidebar-open #sidebar {
+    width: min(88vw, 320px) !important;
+    min-width: min(88vw, 320px) !important;
+    max-width: min(88vw, 320px) !important;
   }
 
   #quick-bar {
