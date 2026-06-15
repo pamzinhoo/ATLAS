@@ -7585,3 +7585,21 @@ select {
     border-color: rgba(23,54,92,.12) !important;
   }
 }
+
+/* ATLAS local SVG icons: keeps layout stable even when external icon CDN fails. */
+.atlas-svg-icon {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  vertical-align: -0.125em;
+  flex: 0 0 auto;
+}
+.nav-icon .atlas-svg-icon,
+.lf-icon .atlas-svg-icon,
+.icon .atlas-svg-icon,
+.dc-icon .atlas-svg-icon,
+.cfg-section-title .atlas-svg-icon,
+.cfg-label .atlas-svg-icon {
+  width: 1.1em;
+  height: 1.1em;
+}

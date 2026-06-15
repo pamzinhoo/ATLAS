@@ -19,6 +19,10 @@ function safeFileUrl(value) {
   }
 }
 
+function jsString(value) {
+  return JSON.stringify(String(value ?? ''));
+}
+
 export async function renderTarefas() {
   const perfil = auth.getPerfil();
   if (['professor', 'coordenador', 'diretor', 'admin'].includes(perfil)) return renderGerenciarTarefas();
@@ -52,29 +56,29 @@ async function renderVerTarefas() {
 
 function cardTarefa(t, entregue) {
   const podeEntregar = auth.getPerfil() === 'aluno';
-  const prazoInfo = t.prazo ? `<span style="font-size:11px;color:var(--text-light)">Prazo: ${t.prazo}</span>` : '';
+  const prazoInfo = t.prazo ? `<span style="font-size:11px;color:var(--text-light)">Prazo: ${esc(t.prazo)}</span>` : '';
   const notaInfo = t.entrega?.corrigido
-    ? `<span class="badge badge-green">Nota: ${t.entrega.nota}</span>`
+    ? `<span class="badge badge-green">Nota: ${esc(t.entrega.nota)}</span>`
     : (t.entrega ? `<span class="badge badge-mid">Aguardando correção</span>` : '');
   const feedbackInfo = t.entrega?.feedback
-    ? `<div style="margin-top:6px;padding:8px;background:var(--bg);border-radius:6px;font-size:12px"><b>Feedback:</b> ${t.entrega.feedback}</div>` : '';
+    ? `<div style="margin-top:6px;padding:8px;background:var(--bg);border-radius:6px;font-size:12px"><b>Feedback:</b> ${esc(t.entrega.feedback)}</div>` : '';
   const btnEntregar = !entregue && podeEntregar
-    ? `<button class="btn btn-primary btn-sm" onclick="abrirModalEntrega(${t.id}, '${t.titulo.replace(/'/g, "\\'")}')">Entregar</button>` : '';
+    ? `<button class="btn btn-primary btn-sm" onclick="abrirModalEntrega(${Number(t.id) || 0}, ${esc(jsString(t.titulo))})">Entregar</button>` : '';
 
   return `
     <div class="card" style="margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
         <div>
-          <strong>${t.titulo}</strong>
-          <div style="font-size:12px;color:var(--text-light);margin-top:2px">${t.disciplina || `Disciplina ${t.disciplina_id}`}</div>
-          ${t.descricao ? `<p style="font-size:13px;margin:6px 0 0">${t.descricao}</p>` : ''}
+          <strong>${esc(t.titulo)}</strong>
+          <div style="font-size:12px;color:var(--text-light);margin-top:2px">${esc(t.disciplina || `Disciplina ${t.disciplina_id}`)}</div>
+          ${t.descricao ? `<p style="font-size:13px;margin:6px 0 0">${esc(t.descricao)}</p>` : ''}
           ${prazoInfo}
           ${feedbackInfo}
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0">
           ${notaInfo}
           ${btnEntregar}
-          ${t.arquivo_url ? `<a href="${resolveApiAssetUrl(t.arquivo_url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Anexo</a>` : ''}
+          ${safeFileUrl(t.arquivo_url) ? `<a href="${esc(safeFileUrl(t.arquivo_url))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Anexo</a>` : ''}
         </div>
       </div>
     </div>`;
@@ -118,7 +122,7 @@ async function renderGerenciarTarefas() {
           <label>Turma</label>
           <select id="tar-turma" onchange="carregarDiscsTarefa(this.value)">
             <option value="">Selecione...</option>
-            ${turmas.map(t => `<option value="${t.id}">${t.nome}</option>`).join('')}
+            ${turmas.map(t => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join('')}
           </select>
         </div>
         <div class="field">
@@ -149,12 +153,12 @@ async function renderGerenciarTarefas() {
     ${tarefas.map(t => `
       <div class="card" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
         <div>
-          <strong>${t.titulo}</strong>
-          <div style="font-size:12px;color:var(--text-light)">${t.disciplina || ''} ${t.prazo ? '· Prazo: ' + t.prazo : ''}</div>
+          <strong>${esc(t.titulo)}</strong>
+          <div style="font-size:12px;color:var(--text-light)">${esc(t.disciplina || '')} ${t.prazo ? '· Prazo: ' + esc(t.prazo) : ''}</div>
         </div>
         <div style="display:flex;gap:8px">
-          <button class="btn btn-secondary btn-sm btn-ver-entregas" data-id="${t.id}" data-titulo="${t.titulo}">Ver Entregas</button>
-          <button class="btn btn-sm btn-del-tarefa" data-id="${t.id}" style="background:#fee2e2;color:#dc2626">Excluir</button>
+          <button class="btn btn-secondary btn-sm btn-ver-entregas" data-id="${esc(t.id)}" data-titulo="${esc(t.titulo)}">Ver Entregas</button>
+          <button class="btn btn-sm btn-del-tarefa" data-id="${esc(t.id)}" style="background:#fee2e2;color:#dc2626">Excluir</button>
         </div>
       </div>`).join('')}
     <div id="area-entregas"></div>`;
@@ -194,30 +198,30 @@ async function verEntregas(tarefaId, titulo) {
   try {
     const entregas = await api.get(`/tarefas/${tarefaId}/entregas`);
     area.innerHTML = `
-      <div class="section-title" style="margin-top:16px">ENTREGAS — ${titulo}</div>
+      <div class="section-title" style="margin-top:16px">ENTREGAS — ${esc(titulo)}</div>
       ${entregas.length === 0 ? '<p style="color:var(--text-light)">Nenhuma entrega ainda.</p>' : ''}
       ${entregas.map(e => `
         <div class="card" style="margin-bottom:10px">
           <div style="display:flex;justify-content:space-between;align-items:flex-start">
             <div>
-              <strong>${e.aluno_nome || 'Aluno ' + e.aluno_id}</strong>
-              <div style="font-size:12px;color:var(--text-light)">Entregue em ${e.data_entrega?.slice(0, 10)}</div>
-              ${e.conteudo ? `<p style="font-size:13px;margin:6px 0 0">${e.conteudo}</p>` : ''}
-              ${e.arquivo_url ? `<a href="${resolveApiAssetUrl(e.arquivo_url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="margin-top:6px">Ver arquivo</a>` : ''}
+              <strong>${esc(e.aluno_nome || 'Aluno ' + e.aluno_id)}</strong>
+              <div style="font-size:12px;color:var(--text-light)">Entregue em ${esc(e.data_entrega?.slice(0, 10))}</div>
+              ${e.conteudo ? `<p style="font-size:13px;margin:6px 0 0">${esc(e.conteudo)}</p>` : ''}
+              ${safeFileUrl(e.arquivo_url) ? `<a href="${esc(safeFileUrl(e.arquivo_url))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="margin-top:6px">Ver arquivo</a>` : ''}
             </div>
             <div style="flex-shrink:0">
               ${e.corrigido
-                ? `<span class="badge badge-green">Nota: ${e.nota}</span>`
+                ? `<span class="badge badge-green">Nota: ${esc(e.nota)}</span>`
                 : `<div style="display:flex;gap:6px;align-items:center">
-                    <input type="number" min="0" max="10" step="0.5" placeholder="Nota" id="nota-${e.id}" style="width:70px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px">
-                    <input type="text" placeholder="Feedback" id="fb-${e.id}" style="width:160px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px">
-                    <button class="btn btn-success btn-sm" onclick="corrigirEntrega(${tarefaId},${e.id})">Corrigir</button>
+                    <input type="number" min="0" max="10" step="0.5" placeholder="Nota" id="nota-${esc(e.id)}" style="width:70px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px">
+                    <input type="text" placeholder="Feedback" id="fb-${esc(e.id)}" style="width:160px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px">
+                    <button class="btn btn-success btn-sm" onclick="corrigirEntrega(${Number(tarefaId) || 0},${Number(e.id) || 0})">Corrigir</button>
                   </div>`}
             </div>
           </div>
         </div>`).join('')}`;
   } catch (e) {
-    area.innerHTML = `<p style="color:#dc2626">Erro: ${e.message}</p>`;
+    area.innerHTML = `<p style="color:#dc2626">Erro: ${esc(e.message)}</p>`;
   }
 }
 
@@ -238,7 +242,7 @@ window.carregarDiscsTarefa = async function(turmaId) {
   const sel = document.getElementById('tar-disc');
   try {
     const discs = await api.admin.disciplinas(turmaId);
-    sel.innerHTML = discs.map(d => `<option value="${d.id}">${d.nome}</option>`).join('');
+    sel.innerHTML = discs.map(d => `<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join('');
   } catch {
     sel.innerHTML = '<option value="">Erro ao carregar</option>';
   }
@@ -249,7 +253,7 @@ window.abrirModalEntrega = function(tarefaId, titulo) {
   const body = document.getElementById('modal-entrega-body');
   if (!modal || !body) return;
   body.innerHTML = `
-    <div style="margin-bottom:12px"><strong>${titulo}</strong></div>
+    <div style="margin-bottom:12px"><strong>${esc(titulo)}</strong></div>
     <div class="field">
       <label>Texto da entrega</label>
       <textarea id="entrega-conteudo" rows="4" placeholder="Escreva sua resposta..."></textarea>
