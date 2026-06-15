@@ -30,6 +30,29 @@ if (window.atlasReactShellReady) {
 
 // â”€â”€ Icon helper (Phosphor Icons) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const ic = (name) => `<i class="ph ph-${name}"></i>`;
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+function safeExternalUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    return url.href;
+  } catch {
+    return '';
+  }
+}
+
+function safeIconName(value) {
+  return String(value || '').replace(/[^a-z0-9-]/gi, '') || 'link';
+}
+
 let deferredPwaPrompt = null;
 
 window.addEventListener('beforeinstallprompt', (event) => {
@@ -860,7 +883,7 @@ function renderHeaderSocialZone(perfil) {
     zone.innerHTML = '<span class="header-social-placeholder">Área de links do plano</span>';
     return;
   }
-  zone.innerHTML = `<div class="header-social-links">${items.map(item => `<a class="header-social-link" href="${String(item.url).replace(/"/g,'&quot;')}" target="_blank" rel="noopener noreferrer">${item.img ? `<img src="${String(item.img).replace(/"/g,'&quot;')}" alt="">` : `<i class="ph ph-${item.icon}"></i>`}<span>${item.label}</span></a>`).join('')}</div>`;
+  zone.innerHTML = `<div class="header-social-links">${items.map(item => { const url = safeExternalUrl(item.url); if (!url) return ''; const img = safeExternalUrl(item.img); return `<a class="header-social-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${img ? `<img src="${esc(img)}" alt="">` : `<i class="ph ph-${safeIconName(item.icon)}"></i>`}<span>${esc(item.label)}</span></a>`; }).join('')}</div>`;
 }
 
 function syncQuickBar() {

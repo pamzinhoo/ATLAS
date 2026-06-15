@@ -7,6 +7,18 @@ function esc(value) {
   }[ch]));
 }
 
+function safeFileUrl(value) {
+  const raw = resolveApiAssetUrl(value);
+  if (!raw) return '';
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    return url.href;
+  } catch {
+    return '';
+  }
+}
+
 export async function renderMural() {
   let posts = [];
   try { posts = await api.get('/mural/'); } catch {}
@@ -76,7 +88,7 @@ export async function renderMural() {
       ${posts.map(p => {
         const icone = tipoIcone[p.tipo] || 'push-pin';
         const fixadoBadge = p.fixado ? '<span class="badge badge-green" style="font-size:10px"><i class="ph ph-push-pin"></i> Fixado</span>' : '';
-        const arquivoUrl = resolveApiAssetUrl(p.arquivo_url);
+        const arquivoUrl = safeFileUrl(p.arquivo_url);
         const safeArquivoUrl = esc(arquivoUrl);
         const imgEl = arquivoUrl && /\.(jpg|jpeg|png|gif|webp)(\?.*)?$/i.test(arquivoUrl)
           ? `<img src="${safeArquivoUrl}" style="max-width:100%;border-radius:8px;margin-top:10px" loading="lazy">`

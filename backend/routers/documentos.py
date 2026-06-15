@@ -20,11 +20,13 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 def _scope_documentos_escola(q, current_user: Usuario):
-    if current_user.perfil.value != "admin" and current_user.escola_id:
-        q = q.join(Aluno, Documento.aluno_id == Aluno.id).join(
-            Usuario, Aluno.usuario_id == Usuario.id
-        ).filter(Usuario.escola_id == current_user.escola_id)
-    return q
+    if current_user.perfil.value == "admin":
+        return q
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    return q.join(Aluno, Documento.aluno_id == Aluno.id).join(
+        Usuario, Aluno.usuario_id == Usuario.id
+    ).filter(Usuario.escola_id == current_user.escola_id)
 
 
 def _ensure_documento_escola(doc: Documento, current_user: Usuario):
@@ -51,15 +53,9 @@ def _ensure_documento_access(db: Session, doc: Documento, current_user: Usuario)
         return
     aluno = doc.aluno
     if perfil == "professor":
-        if not current_user.professor or not aluno or not aluno.turma_id:
-            raise HTTPException(403, "Sem permissao")
-        vinculo = db.query(Disciplina).filter(
-            Disciplina.turma_id == aluno.turma_id,
-            Disciplina.professor_id == current_user.professor.id,
-        ).first()
-        if not vinculo:
-            raise HTTPException(403, "Sem permissao")
-        return
+        # Documentos oficiais/PDFs são dados administrativos do aluno.
+        # Professor não baixa documento privado; use notas/tarefas para dados pedagógicos.
+        raise HTTPException(403, "Sem permissao")
     if perfil in ("coordenador", "diretor"):
         _ensure_documento_escola(doc, current_user)
         return
@@ -72,6 +68,8 @@ def list_documentos(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    if current_user.perfil.value not in ("aluno", "responsavel", "coordenador", "diretor", "admin"):
+        raise HTTPException(403, "Acesso negado para este perfil")
     q = db.query(Documento)
     if current_user.perfil.value == "aluno":
         if not current_user.aluno:
@@ -82,6 +80,13 @@ def list_documentos(
             return []
         q = q.filter(Documento.aluno_id == current_user.responsavel.aluno_id)
     elif aluno_id:
+        aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
+        if not aluno:
+            raise HTTPException(404, "Aluno nao encontrado")
+        if current_user.perfil.value != "admin":
+            escola_id = aluno.usuario.escola_id if aluno.usuario else None
+            if escola_id != current_user.escola_id:
+                raise HTTPException(403, "Acesso negado")
         q = q.filter(Documento.aluno_id == aluno_id)
     if current_user.perfil.value not in ("aluno", "responsavel"):
         q = _scope_documentos_escola(q, current_user)

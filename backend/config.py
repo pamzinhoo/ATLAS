@@ -1,6 +1,6 @@
 from secrets import token_urlsafe
 from pydantic_settings import BaseSettings
-from typing import List
+from typing import List, Union
 import sys
 
 
@@ -18,7 +18,6 @@ class Settings(BaseSettings):
     ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES: int = 20
     ALLOWED_EMAIL_DOMAINS: List[str] = ["@escola.pr.gov.br"]
     DEV_MODE: bool = True
-    ALLOWED_ORIGINS: str = ""
     ENABLE_DANGEROUS_ADMIN_ACTIONS: bool = False
     RATE_LIMIT_ATTEMPTS: int = 5
     RATE_LIMIT_WINDOW_SECONDS: int = 900
@@ -28,7 +27,8 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: str = ""
     # Para frontend e backend em dominios diferentes, use none + secure em producao.
     COOKIE_SAMESITE: str = "lax"
-    COOKIE_SECURE: bool | None = None
+    # Aceita vazio no .env sem quebrar o carregamento local.
+    COOKIE_SECURE: str | bool | None = None
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/google/callback"
@@ -59,9 +59,12 @@ class Settings(BaseSettings):
         return list(dict.fromkeys([origin for origin in origins if origin]))
 
     def cookie_secure(self) -> bool:
-        if self.COOKIE_SECURE is not None:
-            return bool(self.COOKIE_SECURE)
-        return not self.DEV_MODE
+        value = self.COOKIE_SECURE
+        if isinstance(value, bool):
+            return value
+        if value is None or str(value).strip() == "":
+            return not self.DEV_MODE
+        return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
     def cookie_samesite(self) -> str:
         value = (self.COOKIE_SAMESITE or "lax").lower().strip()

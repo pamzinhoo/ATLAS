@@ -148,8 +148,8 @@ app.add_middleware(
 )
 
 UPLOADS_ROOT = Path("uploads").resolve()
-PUBLIC_UPLOAD_DIRS = {"mural", "fotos"}
-PRIVATE_UPLOAD_DIRS = {"comunicados", "documentos", "tarefas", "justificativas"}
+PUBLIC_UPLOAD_DIRS = {"fotos"}
+PRIVATE_UPLOAD_DIRS = {"comunicados", "documentos", "tarefas", "justificativas", "mural"}
 
 
 def _upload_file_path(file_path: str) -> Path:
@@ -273,8 +273,37 @@ def _ensure_justificativa_upload_access(db: Session, url: str, current_user: Usu
     raise HTTPException(403, "Acesso negado")
 
 
+
+def _ensure_mural_upload_access(db: Session, url: str, current_user: Usuario):
+    from models.models import MuralPost
+
+    post = db.query(MuralPost).filter(MuralPost.arquivo_url == url).first()
+    if not post:
+        raise HTTPException(404, "Arquivo nao encontrado")
+    perfil = current_user.perfil.value
+    if perfil == "admin":
+        return
+    if not current_user.escola_id or post.escola_id != current_user.escola_id:
+        raise HTTPException(403, "Acesso negado")
+    if perfil == "aluno":
+        turma_id = current_user.aluno.turma_id if current_user.aluno else None
+        if post.turma_id and post.turma_id != turma_id:
+            raise HTTPException(403, "Acesso negado")
+    if perfil == "responsavel":
+        aluno = current_user.responsavel.aluno if current_user.responsavel else None
+        turma_id = aluno.turma_id if aluno else None
+        if post.turma_id and post.turma_id != turma_id:
+            raise HTTPException(403, "Acesso negado")
+
+
 @app.get("/uploads/mural/{file_path:path}", include_in_schema=False)
-def public_mural_upload(file_path: str):
+def private_mural_upload(
+    file_path: str,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    url = _upload_url(f"mural/{file_path}")
+    _ensure_mural_upload_access(db, url, current_user)
     return FileResponse(_upload_file_path(f"mural/{file_path}"))
 
 
@@ -304,6 +333,8 @@ def private_upload(
         _ensure_tarefa_upload_access(db, url, current_user)
     elif prefix == "justificativas":
         _ensure_justificativa_upload_access(db, url, current_user)
+    elif prefix == "mural":
+        _ensure_mural_upload_access(db, url, current_user)
     return FileResponse(_upload_file_path(file_path))
 
 app.include_router(auth.router,         prefix="/api/auth")

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from typing import Optional
 import aiofiles, os, uuid
 from database import get_db
-from models.models import Tarefa, EntregaTarefa, Aluno, Disciplina, Notificacao, Usuario
+from models.models import Tarefa, EntregaTarefa, Aluno, Disciplina, Notificacao, Turma, Usuario
 from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Tarefas"])
@@ -32,6 +32,59 @@ async def _validate_upload(arquivo: UploadFile) -> bytes:
     if len(content) > _MAX_SIZE:
         raise HTTPException(400, "Arquivo muito grande. Limite: 10 MB")
     return content
+
+
+
+def _school_id(current_user: Usuario):
+    if current_user.perfil.value == "admin":
+        return None
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    return current_user.escola_id
+
+
+def _ensure_disciplina_turma_access(db: Session, disciplina_id: int, turma_id: Optional[int], current_user: Usuario) -> Disciplina:
+    disciplina = db.query(Disciplina).filter(Disciplina.id == disciplina_id, Disciplina.ativo == True).first()
+    if not disciplina:
+        raise HTTPException(404, "Disciplina nao encontrada")
+    if turma_id and disciplina.turma_id and disciplina.turma_id != turma_id:
+        raise HTTPException(403, "Disciplina nao pertence a turma informada")
+    if current_user.perfil.value != "admin":
+        turma = disciplina.turma or (db.query(Turma).filter(Turma.id == turma_id).first() if turma_id else None)
+        escola_id = turma.escola_id if turma else current_user.escola_id
+        if escola_id != current_user.escola_id:
+            raise HTTPException(403, "Disciplina de outra escola")
+    if current_user.perfil.value == "professor":
+        if not current_user.professor or disciplina.professor_id != current_user.professor.id:
+            raise HTTPException(403, "Professor nao vinculado a esta disciplina")
+    return disciplina
+
+
+def _ensure_tarefa_manage_access(db: Session, tarefa: Tarefa, current_user: Usuario):
+    perfil = current_user.perfil.value
+    if perfil == "admin":
+        return
+    if not current_user.escola_id or tarefa.escola_id != current_user.escola_id:
+        raise HTTPException(403, "Acesso negado")
+    if perfil in ("coordenador", "diretor"):
+        return
+    if perfil == "professor":
+        if not current_user.professor:
+            raise HTTPException(403, "Professor sem vinculo")
+        if tarefa.criado_por == current_user.id:
+            return
+        disciplina = tarefa.disciplina
+        if disciplina and disciplina.professor_id == current_user.professor.id:
+            return
+    raise HTTPException(403, "Acesso negado")
+
+
+def _ensure_aluno_pode_entregar(tarefa: Tarefa, current_user: Usuario):
+    if not current_user.aluno:
+        raise HTTPException(403, "Perfil de aluno nao encontrado")
+    if tarefa.turma_id and tarefa.turma_id != current_user.aluno.turma_id:
+        raise HTTPException(403, "Tarefa de outra turma")
+
 
 
 @router.get("/")
@@ -109,6 +162,9 @@ async def create_tarefa(
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
     _: Usuario = Depends(block_support_mode),
 ):
+    disciplina = _ensure_disciplina_turma_access(db, disciplina_id, turma_id, current_user)
+    turma_id = turma_id or disciplina.turma_id
+
     arquivo_url = None
     if arquivo and arquivo.filename:
         content = await _validate_upload(arquivo)
@@ -153,6 +209,7 @@ def delete_tarefa(
     tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id).first()
     if not tarefa:
         raise HTTPException(404, "Tarefa não encontrada")
+    _ensure_tarefa_manage_access(db, tarefa, current_user)
     tarefa.ativo = False
     db.commit()
     return {"ok": True}
@@ -164,6 +221,10 @@ def list_entregas(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
 ):
+    tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id, Tarefa.ativo == True).first()
+    if not tarefa:
+        raise HTTPException(404, "Tarefa não encontrada")
+    _ensure_tarefa_manage_access(db, tarefa, current_user)
     entregas = db.query(EntregaTarefa).filter(EntregaTarefa.tarefa_id == tarefa_id).all()
     return [{
         "id": e.id, "aluno_id": e.aluno_id,
@@ -188,6 +249,7 @@ async def entregar_tarefa(
     tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id, Tarefa.ativo == True).first()
     if not tarefa:
         raise HTTPException(404, "Tarefa não encontrada")
+    _ensure_aluno_pode_entregar(tarefa, current_user)
 
     existing = db.query(EntregaTarefa).filter(
         EntregaTarefa.tarefa_id == tarefa_id,
@@ -195,6 +257,9 @@ async def entregar_tarefa(
     ).first()
     if existing:
         raise HTTPException(400, "Você já entregou esta tarefa")
+
+    disciplina = _ensure_disciplina_turma_access(db, disciplina_id, turma_id, current_user)
+    turma_id = turma_id or disciplina.turma_id
 
     arquivo_url = None
     if arquivo and arquivo.filename:
@@ -231,6 +296,10 @@ def corrigir_entrega(
     ).first()
     if not entrega:
         raise HTTPException(404, "Entrega não encontrada")
+    tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id, Tarefa.ativo == True).first()
+    if not tarefa:
+        raise HTTPException(404, "Tarefa não encontrada")
+    _ensure_tarefa_manage_access(db, tarefa, current_user)
     entrega.nota = nota
     entrega.feedback = feedback
     entrega.corrigido = True

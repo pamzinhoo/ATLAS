@@ -1,10 +1,11 @@
-const CACHE = 'atlas-v22';
+const CACHE = 'atlas-v24';
 const ASSETS = [
   '/',
   '/index.html',
   '/politica-privacidade.html',
   '/termos-uso.html',
   '/assets/css/main.css',
+  '/assets/js/icons.js',
   '/assets/js/app.js',
   '/assets/js/api.js',
   '/assets/js/auth.js',

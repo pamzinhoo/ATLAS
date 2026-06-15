@@ -3,13 +3,74 @@ from sqlalchemy.orm import Session
 from typing import Optional
 import aiofiles, os, uuid
 from database import get_db
-from models.models import MuralPost, Usuario
+from models.models import Disciplina, MuralPost, Turma, Usuario
 from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Mural"])
 
 UPLOAD_DIR = "uploads/mural"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+_ALLOWED_EXT = {"pdf", "png", "jpg", "jpeg", "webp"}
+_ALLOWED_MIME = {"application/pdf", "image/png", "image/jpeg", "image/webp"}
+_MAX_SIZE = 8 * 1024 * 1024
+
+
+def _school_id(current_user: Usuario):
+    if current_user.perfil.value == "admin":
+        return None
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    return current_user.escola_id
+
+
+def _ensure_turma_access(db: Session, turma_id: Optional[int], current_user: Usuario):
+    if not turma_id:
+        return
+    turma = db.query(Turma).filter(Turma.id == turma_id).first()
+    if not turma:
+        raise HTTPException(404, "Turma nao encontrada")
+    if current_user.perfil.value != "admin" and turma.escola_id != current_user.escola_id:
+        raise HTTPException(403, "Turma de outra escola")
+    if current_user.perfil.value == "professor":
+        if not current_user.professor:
+            raise HTTPException(403, "Professor sem vinculo")
+        vinculo = db.query(Disciplina).filter(
+            Disciplina.turma_id == turma_id,
+            Disciplina.professor_id == current_user.professor.id,
+            Disciplina.ativo == True,
+        ).first()
+        if not vinculo:
+            raise HTTPException(403, "Professor nao vinculado a esta turma")
+
+
+def _ensure_post_manage_access(db: Session, post: MuralPost, current_user: Usuario):
+    if current_user.perfil.value == "admin":
+        return
+    if not current_user.escola_id or post.escola_id != current_user.escola_id:
+        raise HTTPException(403, "Acesso negado")
+    if current_user.perfil.value == "professor" and post.autor_id != current_user.id:
+        raise HTTPException(403, "Professor so pode gerenciar seus proprios posts")
+
+
+async def _validate_upload(arquivo: UploadFile) -> bytes:
+    ext = (arquivo.filename.rsplit(".", 1)[-1].lower()) if arquivo and arquivo.filename and "." in arquivo.filename else ""
+    if ext not in _ALLOWED_EXT:
+        raise HTTPException(400, f"Extensao nao permitida. Use: {', '.join(sorted(_ALLOWED_EXT))}")
+    if (arquivo.content_type or "").lower() not in _ALLOWED_MIME:
+        raise HTTPException(400, f"Tipo de arquivo nao permitido: {arquivo.content_type}")
+    content = await arquivo.read()
+    if len(content) > _MAX_SIZE:
+        raise HTTPException(400, "Arquivo muito grande. Limite: 8 MB")
+    if ext == "pdf" and not content.startswith(b"%PDF"):
+        raise HTTPException(400, "PDF invalido")
+    if ext in {"jpg", "jpeg"} and not content.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(400, "Imagem JPEG invalida")
+    if ext == "png" and not content.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(400, "Imagem PNG invalida")
+    if ext == "webp" and not (content.startswith(b"RIFF") and content[8:12] == b"WEBP"):
+        raise HTTPException(400, "Imagem WEBP invalida")
+    return content
 
 
 @router.get("/")
@@ -19,10 +80,13 @@ def list_posts(
     current_user: Usuario = Depends(get_current_user),
 ):
     q = db.query(MuralPost)
-    if current_user.escola_id:
-        q = q.filter(MuralPost.escola_id == current_user.escola_id)
+    if current_user.perfil.value != "admin":
+        escola_id = _school_id(current_user)
+        q = q.filter(MuralPost.escola_id == escola_id)
     if current_user.perfil.value == "aluno" and current_user.aluno:
         turma_id = current_user.aluno.turma_id
+    elif current_user.perfil.value == "responsavel" and current_user.responsavel and current_user.responsavel.aluno:
+        turma_id = current_user.responsavel.aluno.turma_id
     if turma_id:
         q = q.filter((MuralPost.turma_id == turma_id) | (MuralPost.turma_id == None))
     posts = q.order_by(MuralPost.fixado.desc(), MuralPost.created_at.desc()).limit(50).all()
@@ -47,13 +111,15 @@ async def create_post(
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
     _: Usuario = Depends(block_support_mode),
 ):
+    _ensure_turma_access(db, turma_id, current_user)
     arquivo_url = None
     if arquivo and arquivo.filename:
-        ext = os.path.splitext(arquivo.filename)[1]
-        fname = f"{uuid.uuid4()}{ext}"
+        content = await _validate_upload(arquivo)
+        ext = arquivo.filename.rsplit(".", 1)[-1].lower()
+        fname = f"{uuid.uuid4()}.{ext}"
         path = os.path.join(UPLOAD_DIR, fname)
         async with aiofiles.open(path, "wb") as f:
-            await f.write(await arquivo.read())
+            await f.write(content)
         arquivo_url = f"/uploads/mural/{fname}"
 
     post = MuralPost(
@@ -78,6 +144,7 @@ def toggle_fixado(
     post = db.query(MuralPost).filter(MuralPost.id == post_id).first()
     if not post:
         raise HTTPException(404, "Post não encontrado")
+    _ensure_post_manage_access(db, post, current_user)
     post.fixado = not post.fixado
     db.commit()
     return {"fixado": post.fixado}
@@ -93,6 +160,7 @@ def delete_post(
     post = db.query(MuralPost).filter(MuralPost.id == post_id).first()
     if not post:
         raise HTTPException(404, "Post não encontrado")
+    _ensure_post_manage_access(db, post, current_user)
     db.delete(post)
     db.commit()
     return {"ok": True}
