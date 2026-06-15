@@ -1,15 +1,18 @@
 import os
-from fastapi import FastAPI
+from pathlib import Path
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from sqlalchemy import inspect, text
+from sqlalchemy.orm import Session
 from config import settings
 from database import engine, Base
-from middleware.security import SecurityHeadersMiddleware, RateLimitMiddleware
-from models.models import ContractLead, EmailVerificationToken
+from middleware.security import CsrfProtectionMiddleware, SecurityHeadersMiddleware, RateLimitMiddleware
+from models.models import ContractLead, EmailVerificationToken, Usuario
 from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai, contracts
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte
+from utils.security import get_current_user
 
 os.makedirs("uploads/comunicados", exist_ok=True)
 os.makedirs("uploads/justificativas", exist_ok=True)
@@ -132,6 +135,7 @@ app = FastAPI(
 
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RateLimitMiddleware)
+app.add_middleware(CsrfProtectionMiddleware)
 
 _origins = settings.cors_origins()
 
@@ -143,7 +147,164 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+UPLOADS_ROOT = Path("uploads").resolve()
+PUBLIC_UPLOAD_DIRS = {"mural", "fotos"}
+PRIVATE_UPLOAD_DIRS = {"comunicados", "documentos", "tarefas", "justificativas"}
+
+
+def _upload_file_path(file_path: str) -> Path:
+    clean = file_path.replace("\\", "/").lstrip("/")
+    if not clean or ".." in clean.split("/"):
+        raise HTTPException(404, "Arquivo nao encontrado")
+    path = (UPLOADS_ROOT / clean).resolve()
+    if UPLOADS_ROOT not in path.parents or not path.is_file():
+        raise HTTPException(404, "Arquivo nao encontrado")
+    return path
+
+
+def _upload_url(file_path: str) -> str:
+    return "/uploads/" + file_path.replace("\\", "/").lstrip("/")
+
+
+def _same_school(user: Usuario, escola_id: int | None) -> bool:
+    return user.perfil.value == "admin" or (user.escola_id is not None and user.escola_id == escola_id)
+
+
+def _ensure_tarefa_upload_access(db: Session, url: str, current_user: Usuario):
+    from models.models import Disciplina, EntregaTarefa, Tarefa
+
+    tarefa = db.query(Tarefa).filter(Tarefa.arquivo_url == url, Tarefa.ativo == True).first()
+    entrega = None
+    if not tarefa:
+        entrega = db.query(EntregaTarefa).filter(EntregaTarefa.arquivo_url == url).first()
+        tarefa = entrega.tarefa if entrega else None
+    if not tarefa:
+        raise HTTPException(404, "Arquivo nao encontrado")
+
+    perfil = current_user.perfil.value
+    if perfil == "admin":
+        return
+    if perfil in ("coordenador", "diretor"):
+        if not _same_school(current_user, tarefa.escola_id):
+            raise HTTPException(403, "Acesso negado")
+        return
+    if perfil == "professor":
+        if not current_user.professor:
+            raise HTTPException(403, "Acesso negado")
+        vinculo = db.query(Disciplina).filter(
+            Disciplina.id == tarefa.disciplina_id,
+            Disciplina.professor_id == current_user.professor.id,
+        ).first()
+        if not vinculo:
+            raise HTTPException(403, "Acesso negado")
+        return
+    aluno = current_user.aluno
+    if perfil == "responsavel" and current_user.responsavel:
+        aluno = current_user.responsavel.aluno
+    if perfil in ("aluno", "responsavel") and aluno:
+        if entrega and entrega.aluno_id != aluno.id:
+            raise HTTPException(403, "Acesso negado")
+        if tarefa.turma_id and tarefa.turma_id != aluno.turma_id:
+            raise HTTPException(403, "Acesso negado")
+        return
+    raise HTTPException(403, "Acesso negado")
+
+
+def _ensure_comunicado_upload_access(db: Session, url: str, current_user: Usuario):
+    from models.models import Comunicado
+
+    com = db.query(Comunicado).filter(Comunicado.arquivo_url == url).first()
+    if not com:
+        raise HTTPException(404, "Arquivo nao encontrado")
+    if current_user.perfil.value == "admin":
+        return
+    if current_user.escola_id != com.escola_id:
+        raise HTTPException(403, "Acesso negado")
+    if current_user.perfil.value == "aluno":
+        turma_id = current_user.aluno.turma_id if current_user.aluno else None
+        if com.segmento not in ("geral", "aluno") and not (com.segmento == "turma" and com.turma_id == turma_id):
+            raise HTTPException(403, "Acesso negado")
+    if current_user.perfil.value == "responsavel":
+        aluno = current_user.responsavel.aluno if current_user.responsavel else None
+        turma_id = aluno.turma_id if aluno else None
+        if com.segmento not in ("geral", "responsavel") and not (com.segmento == "turma" and com.turma_id == turma_id):
+            raise HTTPException(403, "Acesso negado")
+
+
+def _ensure_documento_upload_access(db: Session, url: str, current_user: Usuario):
+    from models.models import Documento
+    from routers.documentos import _ensure_documento_access
+
+    doc = db.query(Documento).filter(Documento.arquivo_url == url).first()
+    if not doc:
+        raise HTTPException(404, "Arquivo nao encontrado")
+    _ensure_documento_access(db, doc, current_user)
+
+
+def _ensure_justificativa_upload_access(db: Session, url: str, current_user: Usuario):
+    from models.models import Disciplina, Justificativa
+
+    just = db.query(Justificativa).filter(Justificativa.arquivo_url == url).first()
+    if not just:
+        raise HTTPException(404, "Arquivo nao encontrado")
+    perfil = current_user.perfil.value
+    if perfil == "admin":
+        return
+    aluno = just.aluno
+    escola_id = aluno.usuario.escola_id if aluno and aluno.usuario else None
+    if perfil in ("coordenador", "diretor"):
+        if not _same_school(current_user, escola_id):
+            raise HTTPException(403, "Acesso negado")
+        return
+    if perfil == "professor":
+        if not current_user.professor or not aluno or not aluno.turma_id:
+            raise HTTPException(403, "Acesso negado")
+        vinculo = db.query(Disciplina).filter(
+            Disciplina.turma_id == aluno.turma_id,
+            Disciplina.professor_id == current_user.professor.id,
+        ).first()
+        if not vinculo:
+            raise HTTPException(403, "Acesso negado")
+        return
+    if perfil == "aluno" and current_user.aluno and current_user.aluno.id == just.aluno_id:
+        return
+    if perfil == "responsavel" and current_user.responsavel and current_user.responsavel.aluno_id == just.aluno_id:
+        return
+    raise HTTPException(403, "Acesso negado")
+
+
+@app.get("/uploads/mural/{file_path:path}", include_in_schema=False)
+def public_mural_upload(file_path: str):
+    return FileResponse(_upload_file_path(f"mural/{file_path}"))
+
+
+@app.get("/uploads/fotos/{file_path:path}", include_in_schema=False)
+def public_foto_upload(file_path: str):
+    return FileResponse(_upload_file_path(f"fotos/{file_path}"))
+
+
+@app.get("/uploads/{file_path:path}", include_in_schema=False)
+def private_upload(
+    file_path: str,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    prefix = file_path.replace("\\", "/").lstrip("/").split("/", 1)[0]
+    if prefix in PUBLIC_UPLOAD_DIRS:
+        return FileResponse(_upload_file_path(file_path))
+    if prefix not in PRIVATE_UPLOAD_DIRS:
+        raise HTTPException(404, "Arquivo nao encontrado")
+
+    url = _upload_url(file_path)
+    if prefix == "documentos":
+        _ensure_documento_upload_access(db, url, current_user)
+    elif prefix == "comunicados":
+        _ensure_comunicado_upload_access(db, url, current_user)
+    elif prefix == "tarefas":
+        _ensure_tarefa_upload_access(db, url, current_user)
+    elif prefix == "justificativas":
+        _ensure_justificativa_upload_access(db, url, current_user)
+    return FileResponse(_upload_file_path(file_path))
 
 app.include_router(auth.router,         prefix="/api/auth")
 app.include_router(notas.router,        prefix="/api/notas")

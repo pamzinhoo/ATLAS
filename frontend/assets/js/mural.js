@@ -1,6 +1,12 @@
 import { api, resolveApiAssetUrl } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
 export async function renderMural() {
   let posts = [];
   try { posts = await api.get('/mural/'); } catch {}
@@ -71,26 +77,27 @@ export async function renderMural() {
         const icone = tipoIcone[p.tipo] || 'push-pin';
         const fixadoBadge = p.fixado ? '<span class="badge badge-green" style="font-size:10px"><i class="ph ph-push-pin"></i> Fixado</span>' : '';
         const arquivoUrl = resolveApiAssetUrl(p.arquivo_url);
+        const safeArquivoUrl = esc(arquivoUrl);
         const imgEl = arquivoUrl && /\.(jpg|jpeg|png|gif|webp)(\?.*)?$/i.test(arquivoUrl)
-          ? `<img src="${arquivoUrl}" style="max-width:100%;border-radius:8px;margin-top:10px" loading="lazy">`
-          : (arquivoUrl ? `<a href="${arquivoUrl}" target="_blank" class="btn btn-secondary btn-sm" style="margin-top:8px"><i class="ph ph-paperclip"></i> Anexo</a>` : '');
+          ? `<img src="${safeArquivoUrl}" style="max-width:100%;border-radius:8px;margin-top:10px" loading="lazy">`
+          : (arquivoUrl ? `<a href="${safeArquivoUrl}" target="_blank" class="btn btn-secondary btn-sm" style="margin-top:8px"><i class="ph ph-paperclip"></i> Anexo</a>` : '');
         return `
         <div class="card" style="${p.fixado ? 'border-left:4px solid var(--primary)' : ''}">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
             <div style="flex:1">
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
                 <span style="font-size:20px;color:var(--primary)"><i class="ph ph-${icone}"></i></span>
-                <strong>${p.titulo}</strong>
+                <strong>${esc(p.titulo)}</strong>
                 ${fixadoBadge}
               </div>
-              <p style="font-size:13px;margin:0;color:var(--text-light);white-space:pre-line">${p.conteudo}</p>
+              <p style="font-size:13px;margin:0;color:var(--text-light);white-space:pre-line">${esc(p.conteudo)}</p>
               ${imgEl}
-              <div style="font-size:11px;color:var(--text-light);margin-top:8px">${p.created_at?.slice(0,10)}</div>
+              <div style="font-size:11px;color:var(--text-light);margin-top:8px">${esc(p.created_at?.slice(0,10))}</div>
             </div>
             ${podeEditar ? `
             <div style="display:flex;flex-direction:column;gap:6px;flex-shrink:0">
-              <button class="btn btn-secondary btn-sm btn-fixar-post" data-id="${p.id}"><i class="ph ph-push-pin"></i> ${p.fixado ? 'Desafixar' : 'Fixar'}</button>
-              <button class="btn btn-sm btn-del-post" data-id="${p.id}" style="background:#fee2e2;color:#dc2626" title="Excluir post" aria-label="Excluir post"><i class="ph ph-trash"></i></button>
+              <button class="btn btn-secondary btn-sm btn-fixar-post" data-id="${esc(p.id)}"><i class="ph ph-push-pin"></i> ${p.fixado ? 'Desafixar' : 'Fixar'}</button>
+              <button class="btn btn-sm btn-del-post" data-id="${esc(p.id)}" style="background:#fee2e2;color:#dc2626" title="Excluir post" aria-label="Excluir post"><i class="ph ph-trash"></i></button>
             </div>` : ''}
           </div>
         </div>`;

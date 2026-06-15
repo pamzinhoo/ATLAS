@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from collections import defaultdict
 from datetime import datetime, timedelta
+from urllib.parse import urlparse
 from config import settings
 
 login_attempts: dict = defaultdict(list)
@@ -16,6 +17,30 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         return response
+
+
+class CsrfProtectionMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            has_auth_cookie = bool(request.cookies.get("atlas_access") or request.cookies.get("atlas_refresh"))
+            if has_auth_cookie:
+                origin = request.headers.get("origin")
+                referer = request.headers.get("referer")
+                source = origin or referer
+                if source:
+                    source_origin = _origin(source)
+                    allowed = {_origin(o) for o in settings.cors_origins() if o}
+                    allowed.add(_origin(settings.BACKEND_URL))
+                    if source_origin not in allowed:
+                        return JSONResponse(status_code=403, content={"detail": "Origem CSRF invalida"})
+        return await call_next(request)
+
+
+def _origin(value: str) -> str:
+    parsed = urlparse(value)
+    if not parsed.scheme or not parsed.netloc:
+        return value.rstrip("/")
+    return f"{parsed.scheme}://{parsed.netloc}"
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):

@@ -65,6 +65,13 @@ def _require_school_id(current_user: Usuario, requested_school_id: Optional[int]
     return current_user.escola_id
 
 
+def _mask_codigo_responsavel(codigo: Optional[str]) -> Optional[str]:
+    if not codigo:
+        return None
+    codigo = str(codigo)
+    return f"RESP-**-{codigo[-4:]}" if len(codigo) >= 4 else "RESP-**"
+
+
 def _create_school_professional(
     db: Session,
     current_user: Usuario,
@@ -265,7 +272,7 @@ def list_responsaveis_vinculados(db: Session = Depends(get_db), current_user: Us
             "aluno_id": r.aluno_id,
             "aluno_nome": r.aluno.usuario.nome if r.aluno and r.aluno.usuario else None,
             "aluno_matricula": r.aluno.matricula if r.aluno else None,
-            "codigo_responsavel": r.aluno.codigo_responsavel if r.aluno else None,
+            "codigo_responsavel": _mask_codigo_responsavel(r.aluno.codigo_responsavel) if r.aluno else None,
         }
         for r in responsaveis
         if r.usuario and r.usuario.ativo

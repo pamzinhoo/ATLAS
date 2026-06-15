@@ -1,6 +1,12 @@
 import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
 export async function renderDocumentos() {
   const perfil = auth.getPerfil();
   if (['coordenador', 'diretor', 'admin'].includes(perfil)) return renderGestãoDocumentos();
@@ -51,15 +57,15 @@ async function renderMeusDocumentos() {
     ${docs.map(d => `
       <div class="card" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
         <div>
-          <strong>${d.titulo}</strong>
+          <strong>${esc(d.titulo)}</strong>
           <div style="font-size:12px;color:var(--text-light)">
             ${d.assinado
-              ? `<span class="badge badge-green">Assinado em ${d.data_assinatura}</span>`
+              ? `<span class="badge badge-green">Assinado em ${esc(d.data_assinatura)}</span>`
               : '<span class="badge badge-mid">Aguardando assinatura</span>'}
           </div>
-          <div style="font-size:11px;color:var(--text-light)">Solicitado em ${d.created_at?.slice(0, 10)}</div>
+          <div style="font-size:11px;color:var(--text-light)">Solicitado em ${esc(d.created_at?.slice(0, 10))}</div>
         </div>
-        ${d.assinado ? `<button class="btn btn-primary btn-sm btn-baixar-doc" data-id="${d.id}" data-tipo="${d.tipo}">PDF</button>` : ''}
+        ${d.assinado ? `<button class="btn btn-primary btn-sm btn-baixar-doc" data-id="${esc(d.id)}" data-tipo="${esc(d.tipo)}">PDF</button>` : ''}
       </div>`).join('')}`;
 }
 
@@ -118,15 +124,15 @@ function docCard(d, pendente) {
     <div class="card" style="margin-bottom:10px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
-          <strong>${d.titulo}</strong>
-          <div style="font-size:11px;color:var(--text-light)">Solicitado em ${d.created_at?.slice(0, 10)}</div>
-          ${d.assinado ? `<span class="badge badge-green" style="font-size:10px">Assinado ${d.data_assinatura}</span>` : ''}
+          <strong>${esc(d.titulo)}</strong>
+          <div style="font-size:11px;color:var(--text-light)">Solicitado em ${esc(d.created_at?.slice(0, 10))}</div>
+          ${d.assinado ? `<span class="badge badge-green" style="font-size:10px">Assinado ${esc(d.data_assinatura)}</span>` : ''}
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           ${pendente ? `
-            <input id="doc-anexo-${d.id}" type="file" accept="application/pdf" style="max-width:220px">
-            <button class="btn btn-success btn-sm btn-assinar-doc" data-id="${d.id}">Assinar</button>
-          ` : `<button class="btn btn-primary btn-sm btn-baixar-doc" data-id="${d.id}" data-tipo="${d.tipo}">PDF</button>`}
+            <input id="doc-anexo-${esc(d.id)}" type="file" accept="application/pdf" style="max-width:220px">
+            <button class="btn btn-success btn-sm btn-assinar-doc" data-id="${esc(d.id)}">Assinar</button>
+          ` : `<button class="btn btn-primary btn-sm btn-baixar-doc" data-id="${esc(d.id)}" data-tipo="${esc(d.tipo)}">PDF</button>`}
         </div>
       </div>
     </div>`;

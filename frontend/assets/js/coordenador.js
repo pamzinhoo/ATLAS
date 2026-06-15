@@ -246,7 +246,7 @@ export async function renderDesignarAluno() {
       selectAluno.innerHTML = `
         <option value="">${lista.length ? 'Selecione...' : 'Nenhum aluno encontrado'}</option>
         ${lista.map(a => `
-          <option value="${a.id}" data-turma-nome="${escapeHtml(a.turma_nome || '')}" ${String(a.id) === String(selectedId) ? 'selected' : ''}>
+          <option value="${escapeHtml(a.id)}" data-turma-nome="${escapeHtml(a.turma_nome || '')}" ${String(a.id) === String(selectedId) ? 'selected' : ''}>
             ${escapeHtml(a.nome)}${a.turma_nome ? ` - ${escapeHtml(a.turma_nome)}` : ' - Sem turma'}
           </option>`).join('')}`;
     };
@@ -317,7 +317,7 @@ export async function renderDesignarAluno() {
           <select id="designar-aluno-id">
             <option value="">Selecione...</option>
             ${alunos.map(a => `
-              <option value="${a.id}" data-nome="${escapeHtml((a.nome || '').toLowerCase())}" data-turma-nome="${escapeHtml(a.turma_nome || '')}">
+              <option value="${escapeHtml(a.id)}" data-nome="${escapeHtml((a.nome || '').toLowerCase())}" data-turma-nome="${escapeHtml(a.turma_nome || '')}">
                 ${escapeHtml(a.nome)}${a.turma_nome ? ` - ${escapeHtml(a.turma_nome)}` : ' - Sem turma'}
               </option>`).join('')}
           </select>
@@ -327,7 +327,7 @@ export async function renderDesignarAluno() {
           <label>Turma</label>
           <select id="designar-turma-id">
             <option value="">Selecione...</option>
-            ${turmas.map(t => `<option value="${t.id}">${escapeHtml(t.nome)} - ${escapeHtml(t.serie)} - ${escapeHtml(t.turno)}</option>`).join('')}
+            ${turmas.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.nome)} - ${escapeHtml(t.serie)} - ${escapeHtml(t.turno)}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -433,11 +433,11 @@ export async function renderCoordenador() {
                         color:var(--text);box-shadow:${_turmaSelecionada === t.id ? 'inset 4px 0 0 var(--primary), 0 4px 12px rgba(26,53,87,.12)' : 'none'}">
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
                 <div>
-                  <div style="font-weight:800;font-size:13px">${t.nome}</div>
-                  <div style="font-size:11px;color:var(--text-light)">${t.serie} · ${t.turno}</div>
+                  <div style="font-weight:800;font-size:13px">${escapeHtml(t.nome)}</div>
+                  <div style="font-size:11px;color:var(--text-light)">${escapeHtml(t.serie)} · ${escapeHtml(t.turno)}</div>
                 </div>
                 ${canManageTurmas() ? `
-                <button class="btn-del-turma" data-id="${t.id}" data-nome="${t.nome}" title="Apagar turma"
+                <button class="btn-del-turma" data-id="${escapeHtml(t.id)}" data-nome="${escapeHtml(t.nome)}" title="Apagar turma"
                   style="width:24px;height:24px;border-radius:6px;background:#fee2e2;color:#dc2626;font-weight:900;line-height:1">x</button>
                 ` : ''}
               </div>
@@ -469,7 +469,7 @@ export async function renderCoordenador() {
             <label>Professor (opcional)</label>
             <select id="disc-prof">
               <option value="">— Sem professor atribuído —</option>
-              ${_professores.map(p => `<option value="${p.id}">${p.nome}</option>`).join('')}
+              ${_professores.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nome)}</option>`).join('')}
             </select>
           </div>
           <div class="field">
@@ -498,7 +498,7 @@ async function renderDisciplinas(turmaId) {
 
   painel.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-      <div style="font-size:1em;font-weight:800">${turma ? turma.nome + ' — ' + turma.serie : 'Turma'}</div>
+      <div style="font-size:1em;font-weight:800">${turma ? `${escapeHtml(turma.nome)} — ${escapeHtml(turma.serie)}` : 'Turma'}</div>
       <button class="btn btn-primary btn-sm" id="btn-nova-disc">+ Nova Disciplina</button>
     </div>
 
@@ -511,21 +511,21 @@ async function renderDisciplinas(turmaId) {
             </thead>
             <tbody>
               ${disciplinas.map(d => `
-                <tr data-disc="${d.id}">
-                  <td><strong>${d.nome}</strong></td>
+                <tr data-disc="${escapeHtml(d.id)}">
+                  <td><strong>${escapeHtml(d.nome)}</strong></td>
                   <td>
-                    <select class="prof-select" data-disc="${d.id}"
+                    <select class="prof-select" data-disc="${escapeHtml(d.id)}"
                       style="padding:6px 8px;border:1.5px solid var(--border);border-radius:6px;
                              background:var(--bg);color:var(--text);font-size:0.87em">
                       <option value="">— Sem professor —</option>
                       ${_professores.map(p =>
-                        `<option value="${p.id}" ${d.professor_id === p.id ? 'selected' : ''}>${p.nome}</option>`
+                        `<option value="${escapeHtml(p.id)}" ${d.professor_id === p.id ? 'selected' : ''}>${escapeHtml(p.nome)}</option>`
                       ).join('')}
                     </select>
                   </td>
-                  <td style="text-align:center">${d.carga_horaria || '—'}h</td>
+                  <td style="text-align:center">${escapeHtml(d.carga_horaria || '—')}h</td>
                   <td>
-                    <button class="btn btn-danger btn-sm btn-rm-disc" data-disc="${d.id}" title="Remover disciplina">✕</button>
+                    <button class="btn btn-danger btn-sm btn-rm-disc" data-disc="${escapeHtml(d.id)}" title="Remover disciplina">✕</button>
                   </td>
                 </tr>`).join('')}
             </tbody>

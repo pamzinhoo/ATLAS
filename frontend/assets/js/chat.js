@@ -1,6 +1,12 @@
 import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
 let ws = null;
 let currentTurmaId = null;
 
@@ -28,7 +34,7 @@ export async function renderChat() {
       <div class="field" style="margin:0">
         <label style="font-size:12px">Turma</label>
         <select id="chat-turma-sel" style="padding:8px 12px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:14px">
-          ${turmas.map(t => `<option value="${t.id}">${t.nome}</option>`).join('')}
+          ${turmas.map(t => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join('')}
         </select>
       </div>
       <button class="btn btn-primary btn-sm" id="btn-trocar-turma">Entrar</button>
@@ -135,9 +141,18 @@ function appendMsg(container, m) {
   const time = m.created_at ? new Date(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
   const div = document.createElement('div');
   div.className = `chat-msg ${isMine ? 'mine' : 'other'}`;
-  div.innerHTML = `
-    <div class="chat-bubble">${escHtml(m.conteudo)}</div>
-    <div class="chat-meta">${isMine ? '' : `<strong>${m.nome}</strong> · `}${time}</div>`;
+  const bubble = document.createElement('div');
+  bubble.className = 'chat-bubble';
+  bubble.textContent = m.conteudo ?? '';
+  const meta = document.createElement('div');
+  meta.className = 'chat-meta';
+  if (!isMine) {
+    const name = document.createElement('strong');
+    name.textContent = m.nome ?? '';
+    meta.append(name, document.createTextNode(' · '));
+  }
+  meta.append(document.createTextNode(time));
+  div.append(bubble, meta);
   container.appendChild(div);
 }
 
@@ -145,6 +160,3 @@ function scrollToBottom(el) {
   setTimeout(() => { el.scrollTop = el.scrollHeight; }, 50);
 }
 
-function escHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}

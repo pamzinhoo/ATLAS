@@ -1,6 +1,12 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
 const labIcon = (tipo) => ({
   informatica: 'PC',
   notebooks: 'NB',
@@ -45,9 +51,9 @@ export async function renderLaboratorios() {
       ${labs.map(l => `
         <div class="aviso-card" style="border-left-color:${l.tipo==='informatica'?'#3498db':l.tipo==='quadra'?'#f59e0b':'#27ae60'}">
           <div style="font-size:28px;margin-bottom:6px;font-weight:800;color:var(--primary)">${labIcon(l.tipo)}</div>
-          <div class="aviso-title">${l.nome}</div>
-          <div class="aviso-meta">${l.tipo} · Cap: ${l.capacidade || '-'} alunos</div>
-          ${l.descricao ? `<div class="aviso-body">${l.descricao}</div>` : ''}
+          <div class="aviso-title">${esc(l.nome)}</div>
+          <div class="aviso-meta">${esc(l.tipo)} · Cap: ${esc(l.capacidade || '-')} alunos</div>
+          ${l.descricao ? `<div class="aviso-body">${esc(l.descricao)}</div>` : ''}
         </div>`).join('')}
     </div>
 
@@ -56,7 +62,7 @@ export async function renderLaboratorios() {
       <div class="field" style="margin:0">
         <label>Espaço</label>
         <select id="lab-sel">
-          ${labs.map(l => `<option value="${l.id}">${l.nome}</option>`).join('')}
+          ${labs.map(l => `<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('')}
         </select>
       </div>
       <div class="field" style="margin:0">
@@ -67,7 +73,7 @@ export async function renderLaboratorios() {
     </div>
     <div id="reservas-area">
       ${loadError
-        ? `<p style="color:#dc2626;padding:12px">Nao foi possivel carregar laboratorios: ${loadError}</p>`
+        ? `<p style="color:#dc2626;padding:12px">Nao foi possivel carregar laboratorios: ${esc(loadError)}</p>`
         : labs.length
           ? '<div class="loading"><div class="spinner"></div></div>'
           : '<p style="color:var(--text-light);padding:12px">Nenhum laboratorio cadastrado.</p>'}
@@ -84,7 +90,7 @@ export async function renderLaboratorios() {
           <div class="field">
             <label>Espaço</label>
             <select id="res-lab">
-              ${labs.map(l => `<option value="${l.id}">${l.nome}</option>`).join('')}
+              ${labs.map(l => `<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('')}
             </select>
           </div>
           <div class="field">
@@ -129,12 +135,12 @@ async function loadReservas(labId, data) {
           <tbody>
             ${reservas.map(r => `
               <tr>
-                <td>${r.horario_inicio} – ${r.horario_fim}</td>
-                <td>${r.solicitante_nome || 'Usuario ' + r.professor_id}</td>
-                <td>${r.solicitante_perfil || '-'}</td>
-                <td>${r.objetivo || '-'}</td>
-                <td><span class="badge ${r.status === 'confirmada' ? 'badge-green' : 'badge-red'}">${r.status}</span></td>
-                <td>${r.status === 'confirmada' ? `<button class="btn btn-danger btn-sm btn-cancelar-reserva" data-id="${r.id}">Cancelar</button>` : '-'}</td>
+                <td>${esc(r.horario_inicio)} – ${esc(r.horario_fim)}</td>
+                <td>${esc(r.solicitante_nome || 'Usuario ' + r.professor_id)}</td>
+                <td>${esc(r.solicitante_perfil || '-')}</td>
+                <td>${esc(r.objetivo || '-')}</td>
+                <td><span class="badge ${r.status === 'confirmada' ? 'badge-green' : 'badge-red'}">${esc(r.status)}</span></td>
+                <td>${r.status === 'confirmada' ? `<button class="btn btn-danger btn-sm btn-cancelar-reserva" data-id="${esc(r.id)}">Cancelar</button>` : '-'}</td>
               </tr>`).join('')}
           </tbody>
         </table>

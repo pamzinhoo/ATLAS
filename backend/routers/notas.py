@@ -62,6 +62,28 @@ def _ensure_boletim_access(db: Session, aluno: Aluno, current_user: Usuario):
     raise HTTPException(403, "Sem permissao")
 
 
+def _professor_disciplina_ids(current_user: Usuario) -> list[int]:
+    if current_user.perfil.value != "professor" or not current_user.professor:
+        return []
+    return [d.id for d in current_user.professor.disciplinas if d.ativo]
+
+
+def _ensure_professor_disciplina(current_user: Usuario, disciplina_id: int):
+    if current_user.perfil.value != "professor":
+        return
+    if disciplina_id not in _professor_disciplina_ids(current_user):
+        raise HTTPException(403, "Sem permissao para esta disciplina")
+
+
+def _ensure_disciplina_do_aluno(db: Session, aluno: Aluno, disciplina_id: int):
+    disciplina = db.query(Disciplina).filter(Disciplina.id == disciplina_id).first()
+    if not disciplina:
+        raise HTTPException(404, "Disciplina nao encontrada")
+    if aluno.turma_id and disciplina.turma_id != aluno.turma_id:
+        raise HTTPException(403, "Disciplina nao pertence a turma do aluno")
+    return disciplina
+
+
 @router.get("/", response_model=List[NotaOut])
 def list_notas(
     aluno_id: Optional[int] = None,
@@ -80,6 +102,15 @@ def list_notas(
         if not current_user.responsavel or not current_user.responsavel.aluno_id:
             return []
         q = q.filter(Nota.aluno_id == current_user.responsavel.aluno_id)
+    elif current_user.perfil.value == "professor":
+        disc_ids = _professor_disciplina_ids(current_user)
+        if not disc_ids:
+            return []
+        q = q.filter(Nota.disciplina_id.in_(disc_ids))
+        if aluno_id:
+            aluno = _ensure_aluno_escola(db, aluno_id, current_user)
+            _ensure_boletim_access(db, aluno, current_user)
+            q = q.filter(Nota.aluno_id == aluno_id)
     else:
         if aluno_id:
             # V-03: valida escola antes de filtrar por aluno específico
@@ -91,6 +122,7 @@ def list_notas(
                 Usuario, Aluno.usuario_id == Usuario.id
             ).filter(Usuario.escola_id == current_user.escola_id)
     if disciplina_id:
+        _ensure_professor_disciplina(current_user, disciplina_id)
         q = q.filter(Nota.disciplina_id == disciplina_id)
     if bimestre:
         q = q.filter(Nota.bimestre == bimestre)
@@ -106,7 +138,10 @@ def create_nota(
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
 ):
     # V-03: valida que o aluno pertence à escola do profissional
-    _ensure_aluno_escola(db, body.aluno_id, current_user)
+    aluno = _ensure_aluno_escola(db, body.aluno_id, current_user)
+    _ensure_boletim_access(db, aluno, current_user)
+    _ensure_disciplina_do_aluno(db, aluno, body.disciplina_id)
+    _ensure_professor_disciplina(current_user, body.disciplina_id)
 
     existing = db.query(Nota).filter(
         Nota.aluno_id == body.aluno_id,
@@ -139,7 +174,10 @@ def update_nota(
     if not nota:
         raise HTTPException(404, "Nota não encontrada")
     # V-03: valida escola ao editar
-    _ensure_aluno_escola(db, nota.aluno_id, current_user)
+    aluno = _ensure_aluno_escola(db, nota.aluno_id, current_user)
+    _ensure_boletim_access(db, aluno, current_user)
+    _ensure_disciplina_do_aluno(db, aluno, nota.disciplina_id)
+    _ensure_professor_disciplina(current_user, nota.disciplina_id)
     dados_anteriores = {"nota_1": nota.nota_1, "nota_2": nota.nota_2, "nota_recuperacao": nota.nota_recuperacao}
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(nota, k, v)
@@ -163,20 +201,7 @@ def get_boletim(
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno não encontrado")
-
-    # V-04: IDOR — valida dono/responsável/escola antes de expor boletim
-    perfil = current_user.perfil.value
-    if perfil == "aluno":
-        if not current_user.aluno or current_user.aluno.id != aluno_id:
-            raise HTTPException(403, "Sem permissão")
-    elif perfil == "responsavel":
-        if not current_user.responsavel or current_user.responsavel.aluno_id != aluno_id:
-            raise HTTPException(403, "Sem permissão")
-    elif perfil != "admin":
-        # professor / coordenador / diretor: mesma escola
-        escola_id = aluno.usuario.escola_id if aluno.usuario else None
-        if current_user.escola_id and escola_id != current_user.escola_id:
-            raise HTTPException(403, "Acesso negado: aluno de outra escola")
+    _ensure_boletim_access(db, aluno, current_user)
     notas = db.query(Nota).filter(Nota.aluno_id == aluno_id, Nota.ano_letivo == ano_letivo).all()
     resultado = {}
     for nota in notas:

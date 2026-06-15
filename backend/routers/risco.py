@@ -5,15 +5,21 @@ from datetime import date
 
 from database import get_db
 from models.models import Aluno, Nota, Frequencia, Turma, Usuario, Disciplina
-from utils.security import require_coord_features
+from utils.security import get_current_user
 
 router = APIRouter(tags=["Risco e Desempenho"])
 
 
-def _notas_da_turma(db: Session, aluno_id: int, turma_id: Optional[int], ano: int):
+def _notas_da_turma(db: Session, aluno_id: int, turma_id: Optional[int], ano: int, disciplina_ids: Optional[list[int]] = None):
     q = db.query(Nota).filter(Nota.aluno_id == aluno_id, Nota.ano_letivo == ano)
+    if turma_id or disciplina_ids is not None:
+        q = q.join(Disciplina)
     if turma_id:
-        q = q.join(Disciplina).filter(Disciplina.turma_id == turma_id)
+        q = q.filter(Disciplina.turma_id == turma_id)
+    if disciplina_ids is not None:
+        if not disciplina_ids:
+            return []
+        q = q.filter(Disciplina.id.in_(disciplina_ids))
     return q.all()
 
 
@@ -25,13 +31,30 @@ def _school_scope(current_user: Usuario) -> Optional[int]:
     return current_user.escola_id
 
 
+def _professor_scope(db: Session, current_user: Usuario):
+    if current_user.perfil.value != "professor":
+        return None
+    if not current_user.professor:
+        raise HTTPException(403, "Professor sem vinculo")
+    disciplinas = db.query(Disciplina).filter(
+        Disciplina.professor_id == current_user.professor.id,
+        Disciplina.ativo == True,
+    ).all()
+    disciplina_ids = [d.id for d in disciplinas]
+    turma_ids = sorted({d.turma_id for d in disciplinas if d.turma_id})
+    return {"disciplina_ids": disciplina_ids, "turma_ids": turma_ids}
+
+
 @router.get("/risco-reprovacao")
 def dashboard_risco(
     turma_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_coord_features),
+    current_user: Usuario = Depends(get_current_user),
 ):
+    if current_user.perfil.value not in ("professor", "coordenador", "diretor", "admin"):
+        raise HTTPException(403, "Acesso negado para este perfil")
     escola_id = _school_scope(current_user)
+    professor_scope = _professor_scope(db, current_user)
     q = db.query(Aluno)
     if escola_id:
         q = q.join(Aluno.usuario).filter(Aluno.usuario.has(escola_id=escola_id))
@@ -39,16 +62,31 @@ def dashboard_risco(
         turma = db.query(Turma).filter(Turma.id == turma_id).first()
         if escola_id and turma and turma.escola_id != escola_id:
             raise HTTPException(403, "Acesso negado")
+        if professor_scope is not None and turma_id not in professor_scope["turma_ids"]:
+            raise HTTPException(403, "Acesso negado para turma nao vinculada")
         q = q.filter(Aluno.turma_id == turma_id)
+    elif professor_scope is not None:
+        if not professor_scope["turma_ids"]:
+            return []
+        q = q.filter(Aluno.turma_id.in_(professor_scope["turma_ids"]))
 
     alunos = q.all()
     resultado = []
     ano = date.today().year
 
     for aluno in alunos:
-        notas = _notas_da_turma(db, aluno.id, aluno.turma_id, ano)
-        total_freq = db.query(Frequencia).filter(Frequencia.aluno_id == aluno.id).count()
-        presencas = db.query(Frequencia).filter(
+        notas = _notas_da_turma(
+            db,
+            aluno.id,
+            aluno.turma_id,
+            ano,
+            professor_scope["disciplina_ids"] if professor_scope is not None else None,
+        )
+        freq_q = db.query(Frequencia).filter(Frequencia.aluno_id == aluno.id)
+        if professor_scope is not None:
+            freq_q = freq_q.filter(Frequencia.disciplina_id.in_(professor_scope["disciplina_ids"]))
+        total_freq = freq_q.count()
+        presencas = freq_q.filter(
             Frequencia.aluno_id == aluno.id, Frequencia.presente == True
         ).count()
         freq_pct = round(presencas / total_freq * 100, 1) if total_freq > 0 else None
@@ -106,12 +144,17 @@ def dashboard_risco(
 def relatorio_desempenho(
     turma_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_coord_features),
+    current_user: Usuario = Depends(get_current_user),
 ):
+    if current_user.perfil.value not in ("professor", "coordenador", "diretor", "admin"):
+        raise HTTPException(403, "Acesso negado para este perfil")
     escola_id = _school_scope(current_user)
+    professor_scope = _professor_scope(db, current_user)
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
     if escola_id and turma and turma.escola_id != escola_id:
         raise HTTPException(403, "Acesso negado")
+    if professor_scope is not None and turma_id not in professor_scope["turma_ids"]:
+        raise HTTPException(403, "Acesso negado para turma nao vinculada")
     alunos_q = db.query(Aluno).filter(Aluno.turma_id == turma_id)
     if escola_id:
         alunos_q = alunos_q.join(Aluno.usuario).filter(Aluno.usuario.has(escola_id=escola_id))
@@ -120,7 +163,13 @@ def relatorio_desempenho(
 
     por_disciplina = {}
     for aluno in alunos:
-        notas = _notas_da_turma(db, aluno.id, turma_id, ano)
+        notas = _notas_da_turma(
+            db,
+            aluno.id,
+            turma_id,
+            ano,
+            professor_scope["disciplina_ids"] if professor_scope is not None else None,
+        )
         for n in notas:
             disc = n.disciplina.nome if n.disciplina else str(n.disciplina_id)
             if disc not in por_disciplina:
@@ -141,7 +190,13 @@ def relatorio_desempenho(
     total_alunos = len(alunos)
     all_notas = []
     for aluno in alunos:
-        notas = _notas_da_turma(db, aluno.id, turma_id, ano)
+        notas = _notas_da_turma(
+            db,
+            aluno.id,
+            turma_id,
+            ano,
+            professor_scope["disciplina_ids"] if professor_scope is not None else None,
+        )
         medias = [n.media for n in notas if n.media is not None]
         if medias:
             all_notas.append(sum(medias) / len(medias))
