@@ -838,8 +838,8 @@ def create_usuario(body: dict, db: Session = Depends(get_db), current_user: Usua
         raise HTTPException(400, "Nome, e-mail e senha sao obrigatorios")
     if not validate_email_domain(email):
         raise HTTPException(400, "E-mail deve terminar com @escola.pr.gov.br")
-    if len(senha) < 8:
-        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres")
+    if len(senha) < 6:
+        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(400, "E-mail ja cadastrado")
 
@@ -904,8 +904,8 @@ def reset_senha(user_id: int, body: dict, db: Session = Depends(get_db), current
     if user.perfil == PerfilEnum.admin:
         raise HTTPException(403, "Admin nao pode ser gerenciado por esta tela")
     nova = body.get("senha", "")
-    if len(nova) < 8:
-        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres")
+    if len(nova) < 6:
+        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
     user.senha_hash = hash_password(nova)
     _log(db, current_user, "update", "usuarios", user.id, {"senha": "reset"})
     db.commit()

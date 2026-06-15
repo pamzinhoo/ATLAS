@@ -542,8 +542,8 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         raise HTTPException(status_code=400, detail="Perfil de cadastro invalido.")
     if perfil != "responsavel" and not validate_email_domain(email):
         raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
-    if len(senha) < 8:
-        raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 8 caracteres.")
+    if len(senha) < 6:
+        raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 6 caracteres.")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(status_code=400, detail="Nao foi possivel concluir o cadastro com os dados informados.")
 
@@ -823,7 +823,7 @@ def get_me(current_user: Usuario = Depends(get_current_user)):
     }
 
 
-@router.post("/aluno/vincular-escola")
+@router.post("/aluno/vincular-escola-legado")
 def vincular_escola_aluno(
     body: dict,
     db: Session = Depends(get_db),
@@ -913,7 +913,7 @@ def vincular_aluno_escola(
     current_user: Usuario = Depends(require_perfil("aluno")),
 ):
     access_status = get_user_access_status(current_user)
-    if access_status["block_reason"] == "responsavel":
+    if access_status.get("status") == "pending_responsible":
         raise HTTPException(403, "Conclua primeiro a vinculacao com o responsavel.")
     if current_user.escola_id:
         raise HTTPException(409, "Aluno ja vinculado a uma escola.")

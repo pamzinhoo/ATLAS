@@ -64,8 +64,8 @@ def _create_school_professional(
         raise HTTPException(400, "Nome, e-mail e senha sao obrigatorios")
     if not validate_email_domain(email):
         raise HTTPException(400, "E-mail deve terminar com @escola.pr.gov.br")
-    if len(senha) < 8:
-        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres")
+    if len(senha) < 6:
+        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(400, "E-mail ja cadastrado")
 
@@ -162,8 +162,8 @@ def list_alunos(db: Session = Depends(get_db), current_user=Depends(academic_vie
 def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
-    if len(body.senha or "") < 8:
-        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres")
+    if len(body.senha or "") < 6:
+        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
     if db.query(Usuario).filter(Usuario.email == body.email).first():
         raise HTTPException(400, "E-mail já cadastrado")
     user = Usuario(
@@ -258,8 +258,8 @@ def list_professores(db: Session = Depends(get_db), current_user=Depends(require
 def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
-    if len(body.senha or "") < 8:
-        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres")
+    if len(body.senha or "") < 6:
+        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
     if db.query(Usuario).filter(Usuario.email == body.email).first():
         raise HTTPException(400, "E-mail já cadastrado")
     user = Usuario(
