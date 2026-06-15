@@ -443,7 +443,7 @@ def _finalizar_suporte_e_restaurar_admin(
     db.commit()
 
     tokens = _build_token_response(admin)
-    _set_auth_cookies(response, tokens)
+    _set_auth_cookies(response, tokens, admin)
     response.delete_cookie(
         SUPPORT_RETURN_COOKIE,
         httponly=True,
@@ -838,8 +838,8 @@ def create_usuario(body: dict, db: Session = Depends(get_db), current_user: Usua
         raise HTTPException(400, "Nome, e-mail e senha sao obrigatorios")
     if not validate_email_domain(email):
         raise HTTPException(400, "E-mail deve terminar com @escola.pr.gov.br")
-    if len(senha) < 6:
-        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if len(senha) < 8:
+        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(400, "E-mail ja cadastrado")
 
@@ -904,8 +904,8 @@ def reset_senha(user_id: int, body: dict, db: Session = Depends(get_db), current
     if user.perfil == PerfilEnum.admin:
         raise HTTPException(403, "Admin nao pode ser gerenciado por esta tela")
     nova = body.get("senha", "")
-    if len(nova) < 6:
-        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if len(nova) < 8:
+        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres")
     user.senha_hash = hash_password(nova)
     _log(db, current_user, "update", "usuarios", user.id, {"senha": "reset"})
     db.commit()
@@ -1247,6 +1247,13 @@ def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
     from pathlib import Path
     import shutil
     if not DATABASE_URL.startswith("sqlite:///"):
+<<<<<<< HEAD
+        raise HTTPException(400, "Backup local SQLite indisponivel para PostgreSQL/Supabase. Use os backups do provedor.")
+    db_path = Path(DATABASE_URL.replace("sqlite:///", "")) if DATABASE_URL.startswith("sqlite:///") else Path(__file__).resolve().parents[2] / "atlas.db"
+    if not db_path.exists():
+        alt = Path(__file__).resolve().parents[2] / "atlas.db"
+        db_path = alt if alt.exists() else db_path
+=======
         raise HTTPException(
             status_code=501,
             detail=(
@@ -1256,6 +1263,7 @@ def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
             ),
         )
     db_path = Path(DATABASE_URL.replace("sqlite:///", ""))
+>>>>>>> 58d3481373e95cef093fdb9c7dd6d73eec31b140
     if not db_path.exists():
         raise HTTPException(404, "Arquivo do banco SQLite nao encontrado para backup")
     backups_dir = Path(__file__).resolve().parents[2] / "backups"
@@ -1269,6 +1277,8 @@ def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
 @router.get("/backups")
 def listar_backups(_=Depends(admin_only)):
     from pathlib import Path
+    if not DATABASE_URL.startswith("sqlite:///"):
+        return {"items": [], "automatico": "Em PostgreSQL/Supabase, use os backups do provedor e nao arquivos .db locais."}
     backups_dir = Path(__file__).resolve().parents[2] / "backups"
     backups_dir.mkdir(exist_ok=True)
     items = []
@@ -1280,6 +1290,8 @@ def listar_backups(_=Depends(admin_only)):
 @router.get("/backups/download/{filename}")
 def baixar_backup(filename: str, _=Depends(admin_only)):
     from pathlib import Path
+    if not DATABASE_URL.startswith("sqlite:///"):
+        raise HTTPException(400, "Downloads de backup local existem apenas para SQLite.")
     if "/" in filename or "\\" in filename:
         raise HTTPException(400, "Nome invalido")
     path = Path(__file__).resolve().parents[2] / "backups" / filename
@@ -1289,6 +1301,8 @@ def baixar_backup(filename: str, _=Depends(admin_only)):
 
 @router.post("/sistema/reset-test-data")
 def reset_test_data(_=Depends(admin_only)):
+    if not settings.DEV_MODE and not settings.ENABLE_DANGEROUS_ADMIN_ACTIONS:
+        raise HTTPException(403, "Reset de dados esta desabilitado em producao.")
     from seed import seed
 
     seed(reset=True)
@@ -1297,6 +1311,8 @@ def reset_test_data(_=Depends(admin_only)):
 
 @router.post("/sistema/reset-all-data")
 def reset_all_data(_=Depends(admin_only)):
+    if not settings.DEV_MODE and not settings.ENABLE_DANGEROUS_ADMIN_ACTIONS:
+        raise HTTPException(403, "Reset total esta desabilitado em producao.")
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     return {"message": "Banco totalmente limpo."}

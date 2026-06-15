@@ -48,7 +48,22 @@ def _cookie_samesite() -> str:
     return settings.cookie_samesite()
 
 
-def _set_auth_cookies(response: Response, tokens: TokenResponse) -> None:
+def _is_admin_user(user: Optional[Usuario]) -> bool:
+    return bool(user and user.perfil == PerfilEnum.admin)
+
+
+def _access_max_age_seconds(user: Optional[Usuario] = None) -> int:
+    minutes = settings.ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES if _is_admin_user(user) else settings.ACCESS_TOKEN_EXPIRE_MINUTES
+    return minutes * 60
+
+
+def _refresh_max_age_seconds(user: Optional[Usuario] = None) -> int:
+    if _is_admin_user(user):
+        return settings.ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES * 60
+    return settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
+
+
+def _set_auth_cookies(response: Response, tokens: TokenResponse, user: Optional[Usuario] = None) -> None:
     cookie_base = {
         "httponly": True,
         "secure": _cookie_secure(),
@@ -58,13 +73,13 @@ def _set_auth_cookies(response: Response, tokens: TokenResponse) -> None:
     response.set_cookie(
         ACCESS_COOKIE,
         tokens.access_token or "",
-        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=_access_max_age_seconds(user),
         **cookie_base,
     )
     response.set_cookie(
         REFRESH_COOKIE,
         tokens.refresh_token or "",
-        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+        max_age=_refresh_max_age_seconds(user),
         **cookie_base,
     )
 
@@ -282,9 +297,11 @@ def _build_token_response(user: Usuario) -> TokenResponse:
         "perfil": user.perfil.value,
         "escola_id": user.escola_id,
     }
+    access_delta = timedelta(minutes=settings.ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES if _is_admin_user(user) else settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    refresh_delta = timedelta(minutes=settings.ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES) if _is_admin_user(user) else None
     return TokenResponse(
-        access_token=create_access_token(token_data),
-        refresh_token=create_refresh_token(token_data),
+        access_token=create_access_token(token_data, access_delta),
+        refresh_token=create_refresh_token(token_data, refresh_delta),
         perfil=user.perfil.value,
         nome=user.nome,
         usuario_id=user.id,
@@ -449,7 +466,7 @@ window.location.replace(`${{frontendUrl}}#atlas_google=${{encoded}}`);
 </html>""")
     if user:
         tokens = _build_token_response(user)
-        _set_auth_cookies(html_response, tokens)
+        _set_auth_cookies(html_response, tokens, user)
     return html_response
 
 
@@ -458,10 +475,10 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     email = (body.email or "").strip().lower()
     key = _login_key(email, request)
     _raise_if_login_locked(key)
-    if not validate_email_domain(email):
-        raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
 
     user = db.query(Usuario).filter(Usuario.email == email).first()
+    if user and user.perfil != PerfilEnum.responsavel and not validate_email_domain(email):
+        raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
     if not user or not verify_password(body.senha, user.senha_hash):
         _register_failed_login(key)
         raise HTTPException(status_code=400, detail="E-mail ou senha incorretos")
@@ -480,7 +497,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     db.commit()
 
     tokens = _build_token_response(user)
-    _set_auth_cookies(response, tokens)
+    _set_auth_cookies(response, tokens, user)
     
     # Retorna dados completos como em /auth/me
     responsavel_aluno = user.responsavel.aluno if user.responsavel and user.responsavel.aluno else None
@@ -511,19 +528,18 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
     nome = (body.nome or "").strip()
     email = (body.email or "").strip().lower()
     senha = body.senha or ""
+    perfil = (body.perfil or "aluno").strip().lower()
 
     if len(nome) < 3:
         raise HTTPException(status_code=400, detail="Informe seu nome completo.")
-    if not validate_email_domain(email):
-        raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
-    if len(senha) < 6:
-        raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 6 caracteres.")
-    if db.query(Usuario).filter(Usuario.email == email).first():
-        raise HTTPException(status_code=400, detail="Nao foi possivel concluir o cadastro com os dados informados.")
-
-    perfil = (body.perfil or "aluno").strip().lower()
     if perfil not in ("aluno", "responsavel"):
         raise HTTPException(status_code=400, detail="Perfil de cadastro invalido.")
+    if perfil != "responsavel" and not validate_email_domain(email):
+        raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
+    if len(senha) < 8:
+        raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 8 caracteres.")
+    if db.query(Usuario).filter(Usuario.email == email).first():
+        raise HTTPException(status_code=400, detail="Nao foi possivel concluir o cadastro com os dados informados.")
 
     aluno = None
     codigo = None
@@ -558,7 +574,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
     db.commit()
     db.refresh(user)
     tokens = _build_token_response(user)
-    _set_auth_cookies(response, tokens)
+    _set_auth_cookies(response, tokens, user)
     
     # Retorna dados completos como em /auth/me
     responsavel_aluno = user.responsavel.aluno if user.responsavel and user.responsavel.aluno else None
@@ -733,7 +749,7 @@ def refresh_token(
     if not user or not user.ativo:
         raise HTTPException(status_code=401, detail="Usuario nao encontrado")
     tokens = _build_token_response(user)
-    _set_auth_cookies(response, tokens)
+    _set_auth_cookies(response, tokens, user)
     
     # Retorna dados completos como em /auth/me
     responsavel_aluno = user.responsavel.aluno if user.responsavel and user.responsavel.aluno else None

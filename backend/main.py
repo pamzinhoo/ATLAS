@@ -131,6 +131,19 @@ app = FastAPI(
 
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RateLimitMiddleware)
+
+_origins = [settings.FRONTEND_URL]
+_origins.extend(origin.strip() for origin in settings.ALLOWED_ORIGINS.split(",") if origin.strip())
+if settings.DEV_MODE:
+    _origins.extend([
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8766",
+        "http://127.0.0.1:8766",
+        "http://localhost:5500",
+        "http://127.0.0.1:5500",
+    ])
+
 _origins = settings.cors_origins()
 app.add_middleware(
     CORSMiddleware,

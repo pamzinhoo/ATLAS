@@ -107,7 +107,7 @@
               <label for="login-senha">Senha</label>
               <div class="input-password-wrap">
                 <input type="password" id="login-senha" placeholder="Digite sua senha" autocomplete="current-password">
-                <button type="button" class="btn-toggle-pass" id="btn-toggle-pass" tabindex="-1">&#128065;</button>
+                <button type="button" class="btn-toggle-pass" id="btn-toggle-pass" tabindex="-1" aria-label="Mostrar senha"><i class="ph ph-eye" aria-hidden="true"></i></button>
               </div>
             </div>
 
@@ -164,7 +164,7 @@
               <label for="cadastro-senha">Senha do ATLAS</label>
               <div class="input-password-wrap">
                 <input type="password" id="cadastro-senha" placeholder="Crie uma senha" autocomplete="new-password">
-                <button type="button" class="btn-toggle-pass" id="btn-toggle-cadastro-pass" tabindex="-1">&#128065;</button>
+                <button type="button" class="btn-toggle-pass" id="btn-toggle-cadastro-pass" tabindex="-1" aria-label="Mostrar senha"><i class="ph ph-eye" aria-hidden="true"></i></button>
               </div>
             </div>
 
@@ -420,6 +420,7 @@
     if (btn && inp) {
       btn.addEventListener('click', () => {
         inp.type = inp.type === 'password' ? 'text' : 'password';
+        btn.setAttribute('aria-label', inp.type === 'password' ? 'Mostrar senha' : 'Ocultar senha');
         btn.innerHTML = inp.type === 'password'
           ? '<i class="ph ph-eye" aria-hidden="true"></i>'
           : '<i class="ph ph-eye-slash" aria-hidden="true"></i>';
