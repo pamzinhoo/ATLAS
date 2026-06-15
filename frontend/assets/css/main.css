@@ -7430,19 +7430,20 @@ select {
   #login-page.visible {
     flex-direction: row !important;
     align-items: stretch;
+    min-height: 100dvh !important;
     overflow: hidden;
   }
 
   .login-left,
   .login-right {
-    min-height: 100dvh;
+    min-height: 0 !important;
   }
 
   .login-left {
-    width: clamp(168px, 38vw, 280px) !important;
-    padding: 20px 14px !important;
+    width: clamp(132px, 30vw, 220px) !important;
+    padding: 16px 10px !important;
     align-items: flex-start;
-    justify-content: flex-start;
+    justify-content: center;
   }
 
   .login-left-inner {
@@ -7450,55 +7451,57 @@ select {
   }
 
   .login-brand {
-    font-size: clamp(22px, 4.4vw, 28px) !important;
+    font-size: clamp(18px, 3.6vw, 24px) !important;
     letter-spacing: 1px;
   }
 
   .login-tagline {
-    font-size: 11px;
-    margin-bottom: 16px;
+    font-size: 10px;
+    margin-bottom: 10px;
   }
 
   .login-features-title {
-    margin-bottom: 10px;
+    font-size: 10px;
+    margin-bottom: 8px;
   }
 
   .login-features {
     display: flex !important;
     flex-direction: column !important;
-    gap: 8px !important;
+    gap: 6px !important;
   }
 
   .login-features li {
-    gap: 8px;
-    padding: 8px 9px;
+    gap: 7px;
+    padding: 7px 8px;
   }
 
   .lf-icon {
-    width: 30px;
-    height: 30px;
-    font-size: 16px;
+    width: 28px;
+    height: 28px;
+    font-size: 15px;
     border-radius: 8px;
   }
 
   .login-features li strong {
-    font-size: 11px;
+    font-size: 10px;
   }
 
   .login-features li span {
-    font-size: 10px;
-    line-height: 1.3;
+    font-size: 9px;
+    line-height: 1.25;
   }
 
   .login-right {
     flex: 1 1 auto;
     min-width: 0;
-    padding: 18px 12px !important;
+    padding: 14px 10px !important;
+    align-items: center;
   }
 
   .auth-carousel {
-    width: min(100%, 460px) !important;
-    padding: 0 38px !important;
+    width: min(100%, 400px) !important;
+    padding: 0 32px !important;
   }
 
   .auth-carousel-viewport,
@@ -7508,9 +7511,9 @@ select {
   }
 
   .login-form-box {
-    padding: 22px 16px !important;
-    border-radius: 18px !important;
-    gap: 14px;
+    padding: 18px 14px !important;
+    border-radius: 16px !important;
+    gap: 12px;
   }
 
   .login-theme-toggle {
@@ -7523,8 +7526,8 @@ select {
 
 @media (max-width: 560px) {
   .login-left {
-    width: clamp(142px, 35vw, 188px) !important;
-    padding: 18px 10px !important;
+    width: clamp(104px, 28vw, 144px) !important;
+    padding: 14px 8px !important;
   }
 
   .login-divider,
@@ -7539,7 +7542,7 @@ select {
 
   .login-features li {
     align-items: center;
-    padding: 7px 8px;
+    padding: 6px;
   }
 
   .login-features li div {
@@ -7547,28 +7550,66 @@ select {
   }
 
   .login-brand {
-    font-size: 20px !important;
-    margin-bottom: 10px;
+    font-size: 16px !important;
+    margin-bottom: 8px;
   }
 
   .login-right {
-    padding: 16px 10px !important;
+    padding: 12px 8px !important;
   }
 
   .auth-carousel {
-    padding: 0 30px !important;
+    width: min(100%, 340px) !important;
+    padding: 0 24px !important;
   }
 
   .auth-arrow {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
   }
 
   .auth-arrow i {
-    font-size: 18px;
+    font-size: 16px;
   }
 
   .login-form-box {
-    padding: 18px 14px !important;
+    padding: 16px 12px !important;
+  }
+}
+
+@media (max-width: 820px) {
+  body:not(.dark-mode) #login-page,
+  body:not(.dark-mode) #login-page.visible {
+    background:
+      radial-gradient(circle at 8% 16%, rgba(31,111,178,.12), transparent 24%),
+      radial-gradient(circle at 92% 12%, rgba(31,95,159,.10), transparent 26%),
+      linear-gradient(135deg,#f7fbff 0%,#edf4fb 54%,#f8fbff 100%) !important;
+  }
+
+  body:not(.dark-mode) .login-left {
+    background: linear-gradient(180deg, rgba(18,60,102,.96) 0%, rgba(23,77,126,.94) 100%) !important;
+    border-right: 1px solid rgba(31,111,178,.14);
+  }
+
+  body:not(.dark-mode) .login-left-inner::before {
+    inset: -12px -10px !important;
+    border-radius: 18px !important;
+    background: linear-gradient(145deg,rgba(255,255,255,.18),rgba(255,255,255,.05)) !important;
+  }
+
+  body:not(.dark-mode) .login-right {
+    background: transparent !important;
+  }
+
+  body:not(.dark-mode) .login-form-box {
+    background: rgba(255,255,255,.94) !important;
+    border-color: rgba(31,111,178,.16) !important;
+    box-shadow: 0 18px 38px rgba(15,35,65,.12) !important;
+  }
+
+  body:not(.dark-mode) .login-theme-toggle {
+    background: rgba(255,255,255,.96) !important;
+    color: #17365c !important;
+    border-color: rgba(23,54,92,.12) !important;
   }
 }
