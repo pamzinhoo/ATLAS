@@ -1163,7 +1163,7 @@ async function showApp(preloadedMe = null) {
     }
 
     if (me.access_status && me.access_status !== 'ok') {
-      showAccessGate(me);
+      renderAccessGate();
       return;
     }
 

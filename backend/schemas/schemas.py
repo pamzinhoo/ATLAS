@@ -29,6 +29,8 @@ class TokenResponse(BaseModel):
     usuario_id: int
     escola_id: Optional[int] = None
     escola_nome: Optional[str] = None
+    email_verificado: Optional[bool] = None
+    access_status: Optional[str] = None
     pacotes: List[str] = []
     pacote_redes_sociais_links: Optional[dict] = None
 
