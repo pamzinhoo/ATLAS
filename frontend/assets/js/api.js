@@ -71,6 +71,7 @@ export const api = {
     googleStartUrl: () => `${API_BASE}/auth/google/start`,
     logout: () => request('POST', '/auth/logout'),
     me: () => request('GET', '/auth/me'),
+    resendVerification: () => request('POST', '/auth/resend-verification'),
     consentimento: (v) => request('PUT', '/auth/consentimento', { consentimento: v }),
     vincularResponsavel: (codigo) => request('POST', '/auth/responsavel/vincular', { codigo }),
     vincularAlunoEscola: (codigo_escolar) => request('POST', '/auth/aluno/vincular-escola', { codigo_escolar }),

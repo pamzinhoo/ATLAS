@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from config import settings
 from database import engine, Base
 from middleware.security import SecurityHeadersMiddleware, RateLimitMiddleware
-from models.models import ContractLead
+from models.models import ContractLead, EmailVerificationToken
 from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai, contracts
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte
@@ -34,8 +34,12 @@ def _run_migrations():
     from routers.admin_global import codigo_escolar_valido, gerar_codigo_escolar
     insp = inspect(engine)
     with engine.begin() as conn:
+        first_email_verification_migration = "email_verification_tokens" not in insp.get_table_names()
         _add_col_if_missing(conn, insp, "usuarios", "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "usuarios", "escola_vinculada_em", "TIMESTAMP NULL")
+        _add_col_if_missing(conn, insp, "usuarios", "email_verificado", "BOOLEAN DEFAULT FALSE")
+        if first_email_verification_migration and "usuarios" in insp.get_table_names():
+            conn.execute(text("UPDATE usuarios SET email_verificado = TRUE"))
 
         _add_col_if_missing(conn, insp, "turmas",           "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "comunicados",      "escola_id", "INTEGER REFERENCES escolas(id)")
@@ -65,6 +69,8 @@ def _run_migrations():
                 Base.metadata.tables[tbl].create(bind=engine)
         if "contract_leads" not in insp.get_table_names():
             ContractLead.__table__.create(bind=engine)
+        if "email_verification_tokens" not in insp.get_table_names():
+            EmailVerificationToken.__table__.create(bind=engine)
 
         if "alunos" in insp.get_table_names():
             _add_col_if_missing(conn, insp, "alunos", "codigo_responsavel", "VARCHAR(20)")

@@ -858,7 +858,50 @@ function renderAccessGate() {
   const page = document.getElementById('page-content');
   if (!page) return;
 
-  if (status.block_reason === 'responsavel' && me.perfil === 'responsavel') {
+  if (status.block_reason === 'email' && me.perfil === 'responsavel') {
+    page.innerHTML = `
+      <div class="atlas-gate-shell">
+        <div class="atlas-gate-card">
+          <div class="atlas-gate-kicker">Verificacao obrigatoria</div>
+          <h2>Confirme seu e-mail</h2>
+          <p>Enviamos um link de verificacao para seu e-mail. Confirme antes de acessar dados do aluno.</p>
+          <div id="email-verification-error" class="login-error" style="margin-top:10px"></div>
+          <div class="atlas-gate-actions">
+            <button class="btn btn-primary" id="btn-resend-verification">Reenviar link</button>
+            <button class="btn btn-secondary" id="btn-refresh-gate">Atualizar status</button>
+            <button class="btn btn-secondary" id="btn-gate-logout">Sair</button>
+          </div>
+        </div>
+      </div>`;
+    document.getElementById('btn-resend-verification')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-resend-verification');
+      const err = document.getElementById('email-verification-error');
+      if (err) err.classList.remove('visible');
+      btn.disabled = true;
+      btn.textContent = 'Reenviando...';
+      try {
+        await api.auth.resendVerification();
+        if (err) {
+          err.textContent = 'Link reenviado. Verifique sua caixa de entrada.';
+          err.classList.add('visible');
+        }
+      } catch (e) {
+        if (err) {
+          err.textContent = e.message;
+          err.classList.add('visible');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Reenviar link';
+      }
+    });
+    document.getElementById('btn-refresh-gate')?.addEventListener('click', async () => {
+      await refreshUserContext();
+      applyAccessLockLayout();
+      if (auth.isAccessBlocked()) renderAccessGate();
+      else showApp();
+    });
+  } else if (status.block_reason === 'responsavel' && me.perfil === 'responsavel') {
     page.innerHTML = `
       <div class="atlas-gate-shell">
         <div class="atlas-gate-card">

@@ -33,6 +33,7 @@ export const auth = {
       escola_codigo: data.escola_codigo || null,
       escola_vinculada_em: data.escola_vinculada_em || null,
       access_status: data.access_status || 'ok',
+      email_verificado: !!data.email_verificado,
       aluno_id: data.aluno_id || null,
       aluno_nome: data.aluno_nome || null,
       aluno_turma_id: data.aluno_turma_id || null,
@@ -131,6 +132,7 @@ export const auth = {
       escola_codigo: me.escola_codigo || null,
       escola_vinculada_em: me.escola_vinculada_em || null,
       access_status: me.access_status || 'ok',
+      email_verificado: !!me.email_verificado,
       aluno_id: me.aluno_id || null,
       aluno_nome: me.aluno_nome || null,
       aluno_turma_id: me.aluno_turma_id || null,
@@ -159,6 +161,9 @@ export const auth = {
     }
     if (status === 'pending_responsible') {
       return { status, block_reason: 'responsavel', blocked: true, message: 'Vincule responsável' };
+    }
+    if (status === 'pending_email_verification') {
+      return { status, block_reason: 'email', blocked: true, message: 'Confirme seu e-mail' };
     }
     if (status === 'pending_school') {
       return { status, block_reason: 'escola', blocked: true, message: 'Vincule escola' };

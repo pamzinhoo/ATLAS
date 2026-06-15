@@ -28,6 +28,7 @@ class Usuario(Base):
     foto_url = Column(String(500), nullable=True)
     telefone = Column(String(20), nullable=True)
     consentimento_lgpd = Column(Boolean, default=False)
+    email_verificado = Column(Boolean, default=False)
     escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True)
     escola_vinculada_em = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -42,6 +43,20 @@ class Usuario(Base):
     auditoria = relationship("Auditoria", back_populates="usuario")
     suporte_sessoes_admin = relationship("SuporteSessao", foreign_keys="SuporteSessao.admin_id", back_populates="admin")
     suporte_sessoes_usuario = relationship("SuporteSessao", foreign_keys="SuporteSessao.usuario_id", back_populates="usuario")
+    email_verification_tokens = relationship("EmailVerificationToken", back_populates="usuario")
+
+
+class EmailVerificationToken(Base):
+    __tablename__ = "email_verification_tokens"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    token_hash = Column(String(255), unique=True, nullable=False, index=True)
+    codigo_responsavel = Column(String(20), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario", back_populates="email_verification_tokens")
 
 
 class Turma(Base):

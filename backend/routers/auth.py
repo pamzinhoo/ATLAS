@@ -1,6 +1,9 @@
 from datetime import datetime, timedelta
+from email.message import EmailMessage
+import hashlib
 import json
 import random
+import smtplib
 from secrets import token_urlsafe
 from typing import Optional
 from urllib.parse import urlencode
@@ -13,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from config import settings
 from database import get_db
-from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema
+from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema, EmailVerificationToken
 from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate
 from utils.security import (
     verify_password, hash_password, create_access_token, create_refresh_token,
@@ -34,6 +37,7 @@ LOGIN_LOCKS = ((8, 15), (5, 10), (3, 5))
 ACCESS_COOKIE = "atlas_access"
 REFRESH_COOKIE = "atlas_refresh"
 SUPPORT_RETURN_COOKIE = "atlas_support_return"
+EMAIL_VERIFICATION_EXPIRE_HOURS = 24
 
 
 def _cookie_secure() -> bool:
@@ -139,6 +143,62 @@ def _generate_unique_responsavel_code(db: Session) -> str:
         if not db.query(Aluno).filter(Aluno.codigo_responsavel == code).first():
             return code
     raise HTTPException(status_code=500, detail="Nao foi possivel gerar codigo de responsavel.")
+
+
+def _hash_verification_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _send_verification_email(email: str, token: str) -> bool:
+    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASS:
+        return False
+
+    link = f"{settings.BACKEND_URL.rstrip('/')}/api/auth/verify-email?token={token}"
+    msg = EmailMessage()
+    msg["Subject"] = "Confirme seu e-mail no ATLAS"
+    msg["From"] = settings.SMTP_USER
+    msg["To"] = email
+    msg.set_content(
+        "Confirme seu e-mail para concluir o cadastro de responsavel no ATLAS.\n\n"
+        f"{link}\n\n"
+        "Este link expira em 24 horas."
+    )
+
+    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
+        smtp.starttls()
+        smtp.login(settings.SMTP_USER, settings.SMTP_PASS)
+        smtp.send_message(msg)
+    return True
+
+
+def _create_email_verification(
+    db: Session,
+    user: Usuario,
+    codigo_responsavel: Optional[str] = None,
+) -> tuple[str, EmailVerificationToken]:
+    token = token_urlsafe(48)
+    verification = EmailVerificationToken(
+        usuario_id=user.id,
+        token_hash=_hash_verification_token(token),
+        codigo_responsavel=codigo_responsavel,
+        expires_at=datetime.utcnow() + timedelta(hours=EMAIL_VERIFICATION_EXPIRE_HOURS),
+    )
+    db.add(verification)
+    db.flush()
+    return token, verification
+
+
+def _send_or_audit_verification_email(db: Session, user: Usuario, token: str, request: Request) -> None:
+    try:
+        sent = _send_verification_email(user.email, token)
+    except Exception:
+        sent = False
+    if not sent:
+        db.add(Auditoria(
+            usuario_id=user.id,
+            acao="email_verificacao_nao_enviado",
+            ip=request.client.host if request.client else None,
+        ))
 
 
 def _ensure_student_account(db: Session, user: Usuario) -> None:
@@ -363,6 +423,7 @@ def _google_finish_html(user: Optional[Usuario] = None, error: Optional[str] = N
             "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
             "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
             "escola_vinculada_em": user.escola_vinculada_em,
+            "email_verificado": bool(user.email_verificado),
             "access_status": access["status"],
             "access_token_responsavel": access.get("token"),
         }
@@ -439,6 +500,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
         "escola_vinculada_em": user.escola_vinculada_em,
+        "email_verificado": bool(user.email_verificado),
         "access_status": access["status"],
         "access_token_responsavel": access.get("token"),
     }
@@ -463,6 +525,18 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
     if perfil not in ("aluno", "responsavel"):
         raise HTTPException(status_code=400, detail="Perfil de cadastro invalido.")
 
+    aluno = None
+    codigo = None
+    if perfil == "responsavel":
+        codigo = (body.codigo_responsavel or "").strip().upper()
+        if not codigo:
+            raise HTTPException(status_code=400, detail="Informe o codigo do aluno para cadastrar responsavel.")
+        aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == codigo).first()
+        if not aluno:
+            raise HTTPException(status_code=404, detail="Codigo do aluno invalido.")
+        if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id).first():
+            raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
+
     user = _create_default_user(
         db,
         nome=nome,
@@ -471,21 +545,10 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         perfil=PerfilEnum.responsavel if perfil == "responsavel" else PerfilEnum.aluno,
     )
     if perfil == "responsavel":
-        codigo = (body.codigo_responsavel or "").strip().upper()
-        if not codigo:
-            raise HTTPException(status_code=400, detail="Informe o codigo do aluno para cadastrar responsavel.")
-        aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == codigo).first()
-        if not aluno:
-            raise HTTPException(status_code=404, detail="Codigo do aluno invalido.")
-        if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id, Responsavel.usuario_id != user.id).first():
-            raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
-        # Query direta evita cache stale do relacionamento user.responsavel
-        responsavel = db.query(Responsavel).filter(Responsavel.usuario_id == user.id).first()
-        if not responsavel:
-            responsavel = Responsavel(usuario_id=user.id)
-            db.add(responsavel)
-            db.flush()
-        responsavel.aluno_id = aluno.id
+        token, _ = _create_email_verification(db, user, codigo)
+        _send_or_audit_verification_email(db, user, token, request)
+    else:
+        user.email_verificado = True
     log = Auditoria(
         usuario_id=user.id,
         acao="cadastro",
@@ -515,9 +578,74 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
         "escola_vinculada_em": user.escola_vinculada_em,
+        "email_verificado": bool(user.email_verificado),
         "access_status": access["status"],
         "access_token_responsavel": access.get("token"),
     }
+
+
+@router.get("/verify-email")
+def verify_email(token: str, request: Request, db: Session = Depends(get_db)):
+    token_hash = _hash_verification_token((token or "").strip())
+    verification = db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.token_hash == token_hash,
+        EmailVerificationToken.used_at == None,
+    ).first()
+    if not verification or verification.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=400, detail="Link de verificacao invalido ou expirado.")
+
+    user = db.query(Usuario).filter(Usuario.id == verification.usuario_id).first()
+    if not user or user.perfil != PerfilEnum.responsavel:
+        raise HTTPException(status_code=400, detail="Verificacao invalida.")
+
+    if verification.codigo_responsavel:
+        aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == verification.codigo_responsavel).first()
+        if not aluno:
+            raise HTTPException(status_code=404, detail="Codigo do aluno invalido.")
+        if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id, Responsavel.usuario_id != user.id).first():
+            raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
+        responsavel = _ensure_responsavel_account(db, user)
+        if responsavel.aluno_id and responsavel.aluno_id != aluno.id:
+            raise HTTPException(status_code=409, detail="Este responsavel ja esta vinculado a um aluno.")
+        responsavel.aluno_id = aluno.id
+
+    user.email_verificado = True
+    verification.used_at = datetime.utcnow()
+    db.add(Auditoria(
+        usuario_id=user.id,
+        acao="email_verificado",
+        tabela_afetada="usuarios",
+        registro_id=user.id,
+        ip=request.client.host if request.client else None,
+    ))
+    db.commit()
+    return HTMLResponse("<h2>E-mail verificado com sucesso.</h2><p>Voce ja pode voltar ao ATLAS.</p>")
+
+
+@router.post("/resend-verification")
+def resend_verification(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_perfil("responsavel")),
+):
+    if current_user.email_verificado:
+        return {"message": "E-mail ja verificado."}
+
+    last = db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.usuario_id == current_user.id,
+        EmailVerificationToken.used_at == None,
+    ).order_by(EmailVerificationToken.id.desc()).first()
+    codigo = last.codigo_responsavel if last else None
+    now = datetime.utcnow()
+    db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.usuario_id == current_user.id,
+        EmailVerificationToken.used_at == None,
+    ).update({"used_at": now}, synchronize_session=False)
+
+    token, _ = _create_email_verification(db, current_user, codigo)
+    _send_or_audit_verification_email(db, current_user, token, request)
+    db.commit()
+    return {"message": "Link de verificacao reenviado."}
 
 
 @router.get("/google/start")
@@ -625,6 +753,7 @@ def refresh_token(
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
         "escola_vinculada_em": user.escola_vinculada_em,
+        "email_verificado": bool(user.email_verificado),
         "access_status": access["status"],
         "access_token_responsavel": access.get("token"),
     }
@@ -659,6 +788,7 @@ def get_me(current_user: Usuario = Depends(get_current_user)):
         "responsavel_aluno_turma_nome": responsavel_turma.nome if responsavel_turma else None,
         "escola_codigo": current_user.escola.codigo if current_user.perfil == PerfilEnum.diretor and current_user.escola else None,
         "escola_vinculada_em": current_user.escola_vinculada_em,
+        "email_verificado": bool(current_user.email_verificado),
         "access_status": access["status"],
         "access_token_responsavel": access.get("token"),
         "modo_suporte": bool(getattr(current_user, "modo_suporte", False)),
@@ -720,6 +850,8 @@ def vincular_responsavel(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("responsavel")),
 ):
+    if not current_user.email_verificado:
+        raise HTTPException(status_code=403, detail="Confirme seu e-mail para continuar.")
     codigo = (body.get("codigo") or "").strip().upper()
     if not codigo:
         raise HTTPException(status_code=400, detail="Informe o codigo de responsavel.")
