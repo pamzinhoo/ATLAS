@@ -7254,31 +7254,43 @@ select {
 
   #main {
     position: relative;
-    display: block;
-    overflow: visible;
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
   }
 
   #sidebar {
-    position: fixed;
-    top: 0;
+    position: relative;
+    top: auto;
     left: 0;
-    bottom: 0;
-    width: min(82vw, 320px) !important;
-    min-width: 0 !important;
+    bottom: auto;
+    width: min(82vw, 300px) !important;
+    min-width: 60px !important;
+    max-width: min(82vw, 300px);
     z-index: 450;
-    transform: translateX(-104%);
-    transition: transform .24s ease, box-shadow .24s ease;
-    box-shadow: 0 16px 42px rgba(0,0,0,.35);
+    flex: 0 0 auto;
+    transform: none;
+    transition: width .24s ease, min-width .24s ease, box-shadow .24s ease, transform .24s ease;
+    box-shadow: 0 10px 26px rgba(0,0,0,.22);
+    overflow-x: hidden;
   }
 
   body:not(.sidebar-collapsed) #sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
     transform: translateX(0);
   }
 
   body.sidebar-collapsed #sidebar {
-    width: min(82vw, 320px) !important;
-    min-width: 0 !important;
-    transform: translateX(-104%);
+    position: relative;
+    top: auto;
+    bottom: auto;
+    width: 60px !important;
+    min-width: 60px !important;
+    max-width: 60px !important;
+    transform: none;
+    box-shadow: none;
   }
 
   body.app-mobile-sidebar-open::before {
@@ -7293,6 +7305,7 @@ select {
   #content-panel {
     min-width: 0;
     width: 100%;
+    flex: 1 1 auto;
   }
 
   #content-area,
