@@ -31,6 +31,12 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+GOOGLE_PLACEHOLDER_VALUES = {
+    "",
+    "seu_google_client_id",
+    "seu_google_client_secret",
+    "sua-url-real-do-backend/api/auth/google/callback",
+}
 RESPONSAVEL_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 login_failures: dict[str, dict] = {}
 LOGIN_LOCKS = ((8, 15), (5, 10), (3, 5))
@@ -361,6 +367,15 @@ def _validate_google_state(state: str) -> None:
         raise HTTPException(status_code=400, detail="Estado OAuth invalido.")
 
 
+def _google_oauth_configured() -> bool:
+    client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
+    client_secret = (settings.GOOGLE_CLIENT_SECRET or "").strip()
+    redirect_uri = (settings.GOOGLE_REDIRECT_URI or "").strip()
+    if {client_id, client_secret, redirect_uri} & GOOGLE_PLACEHOLDER_VALUES:
+        return False
+    return client_id.endswith(".apps.googleusercontent.com") and redirect_uri.startswith(("http://", "https://"))
+
+
 async def _exchange_google_code(code: str) -> dict:
     data = {
         "code": code,
@@ -544,8 +559,8 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         raise HTTPException(status_code=400, detail="Perfil de cadastro invalido.")
     if perfil != "responsavel" and not validate_email_domain(email):
         raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
-    if len(senha) < 8:
-        raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 8 caracteres.")
+    if len(senha) < 6:
+        raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 6 caracteres.")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(status_code=400, detail="Nao foi possivel concluir o cadastro com os dados informados.")
 
@@ -678,8 +693,8 @@ def resend_verification(
 
 @router.get("/google/start")
 def google_start():
-    if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
-        raise HTTPException(status_code=503, detail="Login Google nao configurado no servidor.")
+    if not _google_oauth_configured():
+        return _google_finish_html(error="Login Google nao configurado no servidor.")
 
     params = {
         "client_id": settings.GOOGLE_CLIENT_ID,
@@ -825,7 +840,7 @@ def get_me(current_user: Usuario = Depends(get_current_user)):
     }
 
 
-@router.post("/aluno/vincular-escola")
+@router.post("/aluno/vincular-escola-legado")
 def vincular_escola_aluno(
     body: dict,
     db: Session = Depends(get_db),
@@ -915,7 +930,7 @@ def vincular_aluno_escola(
     current_user: Usuario = Depends(require_perfil("aluno")),
 ):
     access_status = get_user_access_status(current_user)
-    if access_status["block_reason"] == "responsavel":
+    if access_status.get("status") == "pending_responsible":
         raise HTTPException(403, "Conclua primeiro a vinculacao com o responsavel.")
     if current_user.escola_id:
         raise HTTPException(409, "Aluno ja vinculado a uma escola.")

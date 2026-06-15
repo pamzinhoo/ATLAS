@@ -364,6 +364,7 @@ function buildNav(perfil) {
         si.addEventListener('click', (e) => {
           e.stopPropagation();
           router.navigate(s.route);
+          window.atlasCloseMobileSidebar?.();
         });
         sub.appendChild(si);
       });
@@ -373,6 +374,7 @@ function buildNav(perfil) {
         const sidebar = document.getElementById('sidebar');
         if (sidebar?.classList.contains('collapsed')) {
           router.navigate(subItems[0].route);
+          window.atlasCloseMobileSidebar?.();
           return;
         }
         el.classList.toggle('open');
@@ -386,7 +388,10 @@ function buildNav(perfil) {
         ? `<span class="notif-badge" id="nav-notif-badge" style="display:none;margin-left:auto;position:static;min-width:20px;height:20px">0</span>`
         : '';
       el.innerHTML = `<span class="nav-icon">${item.icon}</span><span class="nav-label">${item.label}</span>${badgeMarkup}`;
-      el.addEventListener('click', () => router.navigate(item.route));
+      el.addEventListener('click', () => {
+        router.navigate(item.route);
+        window.atlasCloseMobileSidebar?.();
+      });
       container.appendChild(el);
     }
   });
@@ -496,6 +501,22 @@ async function init() {
     errorDiv.classList.add('visible');
   }
 
+  const resetGoogleButtons = () => {
+    if (googleBtn) {
+      googleBtn.disabled = false;
+      const label = googleBtn.querySelector('span:last-child');
+      if (label) label.textContent = 'Entrar com Google';
+    }
+    if (googleCadastroBtn) {
+      googleCadastroBtn.disabled = false;
+      const label = googleCadastroBtn.querySelector('span:last-child');
+      if (label) label.textContent = 'Cadastrar com Google';
+    }
+  };
+
+  window.addEventListener('pageshow', resetGoogleButtons);
+  window.addEventListener('focus', resetGoogleButtons);
+
   loginBtn?.addEventListener('click', async () => {
     loginBtn.disabled = true;
     loginBtn.textContent = 'Entrando...';
@@ -591,14 +612,43 @@ async function init() {
   // â”€â”€ Sidebar retrÃ¡til â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const sidebar = document.getElementById('sidebar');
   const hamburger = document.getElementById('sidebar-toggle');
+  const MOBILE_SIDEBAR_BREAKPOINT = 768;
+  let lastSidebarViewportMobile = window.innerWidth <= MOBILE_SIDEBAR_BREAKPOINT;
 
-  function setSidebarCollapsed(collapsed) {
+  function isMobileSidebarViewport() {
+    return window.innerWidth <= MOBILE_SIDEBAR_BREAKPOINT;
+  }
+
+  function setSidebarCollapsed(collapsed, { persist = !isMobileSidebarViewport() } = {}) {
     if (!sidebar) return;
+    const mobile = isMobileSidebarViewport();
     sidebar.classList.toggle('collapsed', collapsed);
     document.body.classList.toggle('sidebar-collapsed', collapsed);
+    document.body.classList.toggle('is-mobile-viewport', mobile);
+    document.body.classList.toggle('app-mobile-sidebar-open', mobile && !collapsed);
     document.querySelector('.header-logo')?.classList.toggle('collapsed', collapsed);
-    localStorage.setItem('atlas_sidebar_collapsed', collapsed ? '1' : '0');
+    if (persist) {
+      localStorage.setItem('atlas_sidebar_collapsed', collapsed ? '1' : '0');
+    }
   }
+
+  function syncSidebarViewport(force = false) {
+    const isMobile = isMobileSidebarViewport();
+    document.body.classList.toggle('is-mobile-viewport', isMobile);
+    if (force || isMobile !== lastSidebarViewportMobile) {
+      const savedCollapsed = localStorage.getItem('atlas_sidebar_collapsed') === '1';
+      setSidebarCollapsed(isMobile ? true : savedCollapsed, { persist: false });
+      lastSidebarViewportMobile = isMobile;
+      return;
+    }
+    document.body.classList.toggle('app-mobile-sidebar-open', isMobile && !sidebar?.classList.contains('collapsed'));
+  }
+
+  window.atlasIsMobileViewport = isMobileSidebarViewport;
+  window.atlasSetSidebarCollapsed = setSidebarCollapsed;
+  window.atlasCloseMobileSidebar = function atlasCloseMobileSidebar() {
+    if (isMobileSidebarViewport()) setSidebarCollapsed(true, { persist: false });
+  };
 
   hamburger?.addEventListener('click', (event) => {
     event.preventDefault();
@@ -607,7 +657,8 @@ async function init() {
   });
 
   // Restaurar estado salvo
-  setSidebarCollapsed(localStorage.getItem('atlas_sidebar_collapsed') === '1');
+  syncSidebarViewport(true);
+  window.addEventListener('resize', () => syncSidebarViewport());
 
   // Quick bar buttons
   bindRouteElements();
@@ -620,9 +671,11 @@ async function init() {
   // Header perfil button
   document.getElementById('btn-perfil')?.addEventListener('click', () => {
     router.navigate('dashboard');
+    window.atlasCloseMobileSidebar?.();
   });
   document.getElementById('btn-notif')?.addEventListener('click', () => {
     router.navigate('caixa-entrada');
+    window.atlasCloseMobileSidebar?.();
   });
   window.addEventListener('atlas:notificacoes-atualizadas', loadNotifications);
 
@@ -685,7 +738,10 @@ function bindRouteElements(root = document) {
   root.querySelectorAll('[data-route]').forEach(el => {
     if (el.dataset.routeBound === '1') return;
     el.dataset.routeBound = '1';
-    el.addEventListener('click', () => router.navigate(el.dataset.route));
+    el.addEventListener('click', () => {
+      router.navigate(el.dataset.route);
+      window.atlasCloseMobileSidebar?.();
+    });
   });
 }
 
@@ -697,6 +753,7 @@ function normalizeUserPayload(data = {}) {
     nome: data.nome || auth.user?.nome || 'Usuário',
     perfil: data.perfil || auth.user?.perfil || 'aluno',
     access_status: data.access_status || 'ok',
+    access_token_responsavel: data.access_token_responsavel || auth.user?.access_token_responsavel || null,
     pacotes: Array.isArray(data.pacotes) ? data.pacotes : [],
     modo_suporte: !!data.modo_suporte,
     impersonated_by: data.impersonated_by || null,
@@ -869,6 +926,10 @@ function formatSchoolCodeInput(value) {
 
 function renderAccessGate() {
   const me = auth.user || {};
+  if (me?.access_status && me.access_status !== 'ok') {
+    showAccessGate(me);
+    return;
+  }
   const status = auth.getAccessStatus() || {};
   const page = document.getElementById('page-content');
   if (!page) return;
@@ -996,7 +1057,7 @@ function renderAccessGate() {
           <p>O acesso acadêmico só será liberado após a vinculação com uma escola válida.</p>
           <div class="field">
             <label>Código escolar</label>
-            <input id="aluno-school-code-input" placeholder="ES-6K2D-2J6M" maxlength="11" style="text-transform:uppercase">
+            <input id="aluno-school-code-input" placeholder="ES-6K2D-2J6M" maxlength="12" style="text-transform:uppercase">
           </div>
           <div id="aluno-school-code-error" class="login-error" style="margin-top:10px"></div>
           <div class="atlas-gate-actions">
@@ -1063,7 +1124,7 @@ function ensureConfigExtraSections() {
       </div>
       <div class="cfg-row cfg-row-col" id="config-student-school-form" style="display:none">
         <label class="cfg-label" for="config-student-school-code">Inserir Código Escolar</label>
-        <input type="text" id="config-student-school-code" maxlength="11" placeholder="ES-6K2D-2J6M" style="text-transform:uppercase">
+        <input type="text" id="config-student-school-code" maxlength="12" placeholder="ES-6K2D-2J6M" style="text-transform:uppercase">
         <div id="config-student-school-error" class="login-error"></div>
         <button class="btn btn-primary" id="config-student-school-submit" type="button">Vincular escola</button>
       </div>
@@ -1450,12 +1511,14 @@ function showAccessGate(me) {
     'position:fixed', 'inset:0', 'z-index:9999',
     'background:var(--bg,#f1f5f9)',
     'display:flex', 'align-items:center', 'justify-content:center',
-    'flex-direction:column', 'padding:24px',
+    'flex-direction:column', 'padding:24px', 'overflow-y:auto',
   ].join(';');
 
-  if (me.access_status === 'pending_responsible') {
+  if (me.access_status === 'pending_email_verification') {
+    gate.innerHTML = _gateHtmlEmailVerification();
+  } else if (me.access_status === 'pending_responsible') {
     gate.innerHTML = me.perfil === 'aluno'
-      ? _gateHtmlAlunoEsperandoResponsavel(me.access_token_responsavel)
+      ? _gateHtmlAlunoEsperandoResponsavel(me.access_token_responsavel || me.codigo_responsavel)
       : _gateHtmlResponsavelVincular();
   } else if (me.access_status === 'pending_school') {
     gate.innerHTML = _gateHtmlVincularEscola();
@@ -1463,6 +1526,27 @@ function showAccessGate(me) {
 
   document.body.appendChild(gate);
   _bindGateEvents(me);
+}
+
+function _gateHtmlEmailVerification() {
+  return `
+    <div style="max-width:460px;width:100%">
+      <div style="font-size:36px;margin-bottom:8px;text-align:center">✉</div>
+      <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
+        Verifique seu e-mail
+      </h2>
+      <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
+        Seu acesso só será liberado após a confirmação do e-mail. Reenvie o link e depois atualize o status.
+      </p>
+      <div id="gate-email-error" class="login-error" style="margin-top:8px"></div>
+      <button id="gate-email-submit" class="btn btn-primary" style="width:100%;margin-top:14px">
+        Enviar link de verificacao
+      </button>
+      <button id="gate-check-status" class="btn btn-secondary" style="width:100%;margin-top:10px">
+        Atualizar status
+      </button>
+      <button id="gate-logout" class="btn btn-secondary" style="width:100%;margin-top:10px">Sair</button>
+    </div>`;
 }
 
 function _gateHtmlAlunoEsperandoResponsavel(token) {
@@ -1549,7 +1633,7 @@ function _bindGateEvents(me) {
 
   // --- Aluno esperando responsÃ¡vel ---
   document.getElementById('gate-copy-token')?.addEventListener('click', () => {
-    const token = me.access_token_responsavel || '';
+    const token = me.access_token_responsavel || me.codigo_responsavel || '';
     navigator.clipboard?.writeText(token).catch(() => {});
     const btn = document.getElementById('gate-copy-token');
     if (btn) { btn.textContent = 'Copiado!'; setTimeout(() => { btn.textContent = 'Copiar código'; }, 2000); }
@@ -1560,7 +1644,7 @@ function _bindGateEvents(me) {
     btn.disabled = true;
     btn.textContent = 'Verificando...';
     try {
-      const fresh = await api.auth.me();
+      const fresh = normalizeUserPayload(await api.auth.me());
       auth.updateFromMe(fresh);
       _removeGate();
       if (fresh.access_status && fresh.access_status !== 'ok') {
@@ -1571,11 +1655,36 @@ function _bindGateEvents(me) {
       }
     } catch {
       btn.disabled = false;
-      btn.textContent = 'Já vinculei — Verificar agora';
+      btn.textContent = me.access_status === 'pending_email_verification'
+        ? 'Atualizar status'
+        : 'Já vinculei — Verificar agora';
     }
   });
 
   // --- ResponsÃ¡vel: vincular ao aluno ---
+  document.getElementById('gate-email-submit')?.addEventListener('click', async () => {
+    const btn = document.getElementById('gate-email-submit');
+    const err = document.getElementById('gate-email-error');
+    if (err) err.classList.remove('visible');
+    btn.disabled = true;
+    btn.textContent = 'Enviando...';
+    try {
+      await api.auth.resendVerification();
+      if (err) {
+        err.textContent = 'Link enviado. Verifique sua caixa de entrada.';
+        err.classList.add('visible');
+      }
+    } catch (e) {
+      if (err) {
+        err.textContent = e.message;
+        err.classList.add('visible');
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Enviar link de verificacao';
+    }
+  });
+
   const respCode = document.getElementById('gate-resp-code');
   if (respCode) {
     respCode.focus();
@@ -1595,11 +1704,15 @@ function _bindGateEvents(me) {
     btn.textContent = 'Vinculando...';
     try {
       await api.auth.vincularResponsavel(code);
-      const fresh = await api.auth.me();
+      const fresh = normalizeUserPayload(await api.auth.me());
       auth.updateFromMe(fresh);
       _removeGate();
-      router.navigate('dashboard');
-      setTimeout(() => initPushNotifications(), 3000);
+      if (fresh.access_status && fresh.access_status !== 'ok') {
+        showAccessGate(fresh);
+      } else {
+        router.navigate('dashboard');
+        setTimeout(() => initPushNotifications(), 3000);
+      }
     } catch (e) {
       if (err) { err.textContent = e.message; err.classList.add('visible'); }
       btn.disabled = false;
@@ -1627,11 +1740,15 @@ function _bindGateEvents(me) {
     btn.textContent = 'Vinculando...';
     try {
       await api.auth.vincularEscola(code);
-      const fresh = await api.auth.me();
+      const fresh = normalizeUserPayload(await api.auth.me());
       auth.updateFromMe(fresh);
       _removeGate();
-      router.navigate('dashboard');
-      setTimeout(() => initPushNotifications(), 3000);
+      if (fresh.access_status && fresh.access_status !== 'ok') {
+        showAccessGate(fresh);
+      } else {
+        router.navigate('dashboard');
+        setTimeout(() => initPushNotifications(), 3000);
+      }
     } catch (e) {
       if (err) { err.textContent = e.message; err.classList.add('visible'); }
       btn.disabled = false;
@@ -1762,6 +1879,10 @@ if (document.readyState === 'loading') {
 // Usa captura e stopImmediatePropagation para impedir binds duplicados antigos.
 (function bindAtlasSidebarFallback() {
   function applyCollapsed(collapsed) {
+    if (typeof window.atlasSetSidebarCollapsed === 'function') {
+      window.atlasSetSidebarCollapsed(collapsed);
+      return;
+    }
     const sidebar = document.getElementById('sidebar');
     if (!sidebar) return;
     sidebar.classList.toggle('collapsed', collapsed);
@@ -1798,11 +1919,17 @@ if (document.readyState === 'loading') {
   document.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     const toggle = target?.closest?.('#sidebar-toggle');
-    if (!toggle) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
-    window.atlasToggleSidebar();
+    if (toggle) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      window.atlasToggleSidebar();
+      return;
+    }
+    const clickedInsideSidebar = target?.closest?.('#sidebar');
+    if (window.atlasIsMobileViewport?.() && document.body.classList.contains('app-mobile-sidebar-open') && !clickedInsideSidebar) {
+      window.atlasCloseMobileSidebar?.();
+    }
   }, true);
 
   window.addEventListener('DOMContentLoaded', () => {

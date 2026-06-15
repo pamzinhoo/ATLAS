@@ -528,7 +528,7 @@
           </p>
           <div class="policy-contact">
             <p><strong>Encarregado de Dados (DPO):</strong> Equipe ATLAS</p>
-            <p><strong>E-mail:</strong> <a href="mailto:privacidade@atlas.app">privacidade@atlas.app</a></p>
+            <p><strong>E-mail:</strong> <a href="mailto:atlas.schoolhub@gmail.com">atlas.schoolhub@gmail.com</a></p>
             <p><strong>Prazo de resposta:</strong> ate 15 dias uteis apos o recebimento da solicitacao.</p>
             <p style="margin-top:12px; font-size:13px; opacity:0.85">
               Para questoes relacionadas a sistemas da Secretaria de Educacao do Parana:
@@ -539,5 +539,17 @@
       </article>
     </main>
   </div>
+  <script>
+    document.querySelectorAll('.policy-toc a[href^="#"]').forEach((link) => {
+      link.addEventListener('click', (event) => {
+        const id = link.getAttribute('href');
+        const section = id ? document.querySelector(id) : null;
+        if (!section) return;
+        event.preventDefault();
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        history.replaceState(null, '', `${location.pathname}${id}`);
+      });
+    });
+  </script>
 </body>
 </html>
