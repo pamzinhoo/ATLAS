@@ -31,6 +31,12 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+GOOGLE_PLACEHOLDER_VALUES = {
+    "",
+    "seu_google_client_id",
+    "seu_google_client_secret",
+    "sua-url-real-do-backend/api/auth/google/callback",
+}
 RESPONSAVEL_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 login_failures: dict[str, dict] = {}
 LOGIN_LOCKS = ((8, 15), (5, 10), (3, 5))
@@ -359,6 +365,15 @@ def _validate_google_state(state: str) -> None:
         raise HTTPException(status_code=400, detail="Estado OAuth invalido.")
 
 
+def _google_oauth_configured() -> bool:
+    client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
+    client_secret = (settings.GOOGLE_CLIENT_SECRET or "").strip()
+    redirect_uri = (settings.GOOGLE_REDIRECT_URI or "").strip()
+    if {client_id, client_secret, redirect_uri} & GOOGLE_PLACEHOLDER_VALUES:
+        return False
+    return client_id.endswith(".apps.googleusercontent.com") and redirect_uri.startswith(("http://", "https://"))
+
+
 async def _exchange_google_code(code: str) -> dict:
     data = {
         "code": code,
@@ -676,8 +691,8 @@ def resend_verification(
 
 @router.get("/google/start")
 def google_start():
-    if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
-        raise HTTPException(status_code=503, detail="Login Google nao configurado no servidor.")
+    if not _google_oauth_configured():
+        return _google_finish_html(error="Login Google nao configurado no servidor.")
 
     params = {
         "client_id": settings.GOOGLE_CLIENT_ID,
