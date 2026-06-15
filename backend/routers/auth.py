@@ -179,8 +179,10 @@ def _send_verification_email(email: str, token: str) -> bool:
         "Este link expira em 24 horas."
     )
 
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
-        smtp.starttls()
+    smtp_cls = smtplib.SMTP_SSL if int(settings.SMTP_PORT) == 465 else smtplib.SMTP
+    with smtp_cls(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
+        if int(settings.SMTP_PORT) != 465:
+            smtp.starttls()
         smtp.login(settings.SMTP_USER, settings.SMTP_PASS)
         smtp.send_message(msg)
     return True
@@ -203,17 +205,21 @@ def _create_email_verification(
     return token, verification
 
 
-def _send_or_audit_verification_email(db: Session, user: Usuario, token: str, request: Request) -> None:
+def _send_or_audit_verification_email(db: Session, user: Usuario, token: str, request: Request) -> bool:
+    erro = None
     try:
         sent = _send_verification_email(user.email, token)
-    except Exception:
+    except Exception as exc:
+        erro = exc.__class__.__name__
         sent = False
     if not sent:
         db.add(Auditoria(
             usuario_id=user.id,
             acao="email_verificacao_nao_enviado",
             ip=request.client.host if request.client else None,
+            dados_novos={"erro": erro or "smtp_nao_configurado"},
         ))
+    return sent
 
 
 def _ensure_student_account(db: Session, user: Usuario) -> None:
@@ -560,9 +566,10 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         senha=senha,
         perfil=PerfilEnum.responsavel if perfil == "responsavel" else PerfilEnum.aluno,
     )
+    email_sent = None
     if perfil == "responsavel":
         token, _ = _create_email_verification(db, user, codigo)
-        _send_or_audit_verification_email(db, user, token, request)
+        email_sent = _send_or_audit_verification_email(db, user, token, request)
     else:
         user.email_verificado = True
     log = Auditoria(
@@ -595,6 +602,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
         "escola_vinculada_em": user.escola_vinculada_em,
         "email_verificado": bool(user.email_verificado),
+        "email_verification_sent": email_sent,
         "access_status": access["status"],
         "access_token_responsavel": access.get("token"),
     }
@@ -659,8 +667,10 @@ def resend_verification(
     ).update({"used_at": now}, synchronize_session=False)
 
     token, _ = _create_email_verification(db, current_user, codigo)
-    _send_or_audit_verification_email(db, current_user, token, request)
+    sent = _send_or_audit_verification_email(db, current_user, token, request)
     db.commit()
+    if not sent:
+        raise HTTPException(status_code=503, detail="Envio de e-mail nao configurado ou falhou no servidor.")
     return {"message": "Link de verificacao reenviado."}
 
 

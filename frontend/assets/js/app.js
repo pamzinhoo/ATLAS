@@ -877,12 +877,12 @@ function renderAccessGate() {
     page.innerHTML = `
       <div class="atlas-gate-shell">
         <div class="atlas-gate-card">
-          <div class="atlas-gate-kicker">Verificacao obrigatoria</div>
-          <h2>Confirme seu e-mail</h2>
-          <p>Enviamos um link de verificacao para seu e-mail. Confirme antes de acessar dados do aluno.</p>
+          <div class="atlas-gate-kicker">Acesso bloqueado</div>
+          <h2>Verifique seu e-mail</h2>
+          <p>Envie o link de verificacao e confirme seu e-mail para liberar o acesso aos dados do aluno.</p>
           <div id="email-verification-error" class="login-error" style="margin-top:10px"></div>
           <div class="atlas-gate-actions">
-            <button class="btn btn-primary" id="btn-resend-verification">Reenviar link</button>
+            <button class="btn btn-primary" id="btn-resend-verification">Enviar link de verificacao</button>
             <button class="btn btn-secondary" id="btn-refresh-gate">Atualizar status</button>
             <button class="btn btn-secondary" id="btn-gate-logout">Sair</button>
           </div>
@@ -893,11 +893,11 @@ function renderAccessGate() {
       const err = document.getElementById('email-verification-error');
       if (err) err.classList.remove('visible');
       btn.disabled = true;
-      btn.textContent = 'Reenviando...';
+      btn.textContent = 'Enviando...';
       try {
         await api.auth.resendVerification();
         if (err) {
-          err.textContent = 'Link reenviado. Verifique sua caixa de entrada.';
+          err.textContent = 'Link enviado. Verifique sua caixa de entrada.';
           err.classList.add('visible');
         }
       } catch (e) {
@@ -907,7 +907,7 @@ function renderAccessGate() {
         }
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Reenviar link';
+        btn.textContent = 'Enviar link de verificacao';
       }
     });
     document.getElementById('btn-refresh-gate')?.addEventListener('click', async () => {
