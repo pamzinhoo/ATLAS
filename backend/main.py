@@ -13,6 +13,7 @@ from routers import auth, notas, frequencia, comunicados, chat, biblioteca, rank
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte
 from utils.security import get_current_user
+from database import get_db
 
 os.makedirs("uploads/comunicados", exist_ok=True)
 os.makedirs("uploads/justificativas", exist_ok=True)
