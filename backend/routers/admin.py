@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from database import get_db
@@ -19,11 +20,25 @@ from utils.security import (
 
 router = APIRouter(tags=["Admin"])
 
+
+class AlunoUpdateRestrito(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: Optional[str] = None
+    email: Optional[str] = None
+    telefone: Optional[str] = None
+    foto_url: Optional[str] = None
+    matricula: Optional[str] = None
+    turma_id: Optional[int] = None
+    data_nascimento: Optional[str] = None
+    cpf: Optional[str] = None
+    endereco: Optional[str] = None
+
 # admin = DEV global (escola_id NULL → sem filtro de escola)
 # diretor = administrador da escola (filtrado por escola_id)
 dev_admin   = require_perfil("admin")
 escola_admin = require_perfil("admin", "diretor")
-academic_view = require_perfil("professor", "coordenador", "diretor", "admin")
+academic_view = require_perfil("coordenador", "diretor", "admin")
 school_manager = require_coord_features
 director_manager = require_director_features
 
@@ -34,6 +49,8 @@ def _eid(u) -> Optional[int]:
     Todos os outros retornam sua escola_id."""
     if u.perfil.value == "admin":
         return None
+    if not u.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
     return u.escola_id
 
 
@@ -160,6 +177,7 @@ def list_alunos(db: Session = Depends(get_db), current_user=Depends(academic_vie
 
 @router.post("/alunos", response_model=AlunoOut)
 def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+    eid = _eid(current_user)
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
     if len(body.senha or "") < 8:
@@ -170,7 +188,7 @@ def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=
         nome=body.nome, email=body.email,
         senha_hash=hash_password(body.senha),
         perfil="aluno", telefone=body.telefone,
-        escola_id=current_user.escola_id,
+        escola_id=eid,
     )
     db.add(user)
     db.flush()
@@ -187,18 +205,32 @@ def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=
 
 
 @router.put("/alunos/{aluno_id}")
-def update_aluno(aluno_id: int, body: dict, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+def update_aluno(aluno_id: int, body: AlunoUpdateRestrito, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno não encontrado")
     eid = _eid(current_user)
     if eid is not None and aluno.usuario and aluno.usuario.escola_id != eid:
         raise HTTPException(403, "Acesso negado")
-    for k, v in body.items():
-        if hasattr(aluno, k):
-            setattr(aluno, k, v)
-        elif hasattr(aluno.usuario, k):
-            setattr(aluno.usuario, k, v)
+    dados = body.model_dump(exclude_unset=True)
+    aluno_fields = {"matricula", "turma_id", "data_nascimento", "cpf", "endereco"}
+    usuario_fields = {"nome", "email", "telefone", "foto_url"}
+
+    if "email" in dados:
+        email = (dados["email"] or "").strip().lower()
+        if not validate_email_domain(email):
+            raise HTTPException(400, "Dominio de e-mail nao permitido")
+        existing = db.query(Usuario).filter(Usuario.email == email, Usuario.id != aluno.usuario_id).first()
+        if existing:
+            raise HTTPException(400, "E-mail ja cadastrado")
+        dados["email"] = email
+
+    for campo in aluno_fields:
+        if campo in dados:
+            setattr(aluno, campo, dados[campo])
+    for campo in usuario_fields:
+        if campo in dados and aluno.usuario:
+            setattr(aluno.usuario, campo, dados[campo])
     db.commit()
     return {"message": "Atualizado"}
 
@@ -218,6 +250,7 @@ def delete_aluno(aluno_id: int, db: Session = Depends(get_db), current_user=Depe
 
 @router.get("/responsaveis-vinculados")
 def list_responsaveis_vinculados(db: Session = Depends(get_db), current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin"))):
+    eid = _eid(current_user)
     responsaveis = (
         db.query(Responsavel)
         .join(Usuario, Responsavel.usuario_id == Usuario.id)
@@ -237,9 +270,8 @@ def list_responsaveis_vinculados(db: Session = Depends(get_db), current_user: Us
         for r in responsaveis
         if r.usuario and r.usuario.ativo
         and (
-            current_user.perfil.value == "admin"
-            or not current_user.escola_id
-            or (r.aluno and r.aluno.usuario and r.aluno.usuario.escola_id == current_user.escola_id)
+            eid is None
+            or (r.aluno and r.aluno.usuario and r.aluno.usuario.escola_id == eid)
         )
     ]
 
@@ -256,6 +288,7 @@ def list_professores(db: Session = Depends(get_db), current_user=Depends(require
 
 @router.post("/professores", response_model=ProfessorOut)
 def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+    eid = _eid(current_user)
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
     if len(body.senha or "") < 8:
@@ -266,7 +299,7 @@ def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), curre
         nome=body.nome, email=body.email,
         senha_hash=hash_password(body.senha),
         perfil="professor", telefone=body.telefone,
-        escola_id=current_user.escola_id,
+        escola_id=eid,
     )
     db.add(user)
     db.flush()
@@ -305,7 +338,7 @@ def list_turmas(db: Session = Depends(get_db), current_user=Depends(academic_vie
 
 @router.post("/turmas", response_model=TurmaOut)
 def create_turma(body: TurmaCreate, db: Session = Depends(get_db), current_user=Depends(director_manager)):
-    turma = Turma(**body.model_dump(), escola_id=current_user.escola_id)
+    turma = Turma(**body.model_dump(), escola_id=_eid(current_user))
     db.add(turma)
     db.commit()
     db.refresh(turma)

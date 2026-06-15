@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from typing import List, Optional
@@ -6,35 +6,9 @@ import io
 from database import get_db
 from models.models import Nota, Aluno, Disciplina, Auditoria, Usuario, Frequencia
 from schemas.schemas import NotaCreate, NotaOut, NotaUpdate
-from utils.security import decode_token, get_current_user, require_perfil
+from utils.security import get_current_user, require_perfil
 
 router = APIRouter(tags=["Notas"])
-
-
-def _resolve_current_user(
-    request: Optional[Request],
-    db: Session,
-    token: Optional[str] = None,
-) -> Usuario:
-    headers = request.headers if request is not None else {}
-    auth_header = headers.get("Authorization", "")
-    bearer_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else None
-    raw_token = bearer_token or token
-    if not raw_token:
-        raise HTTPException(401, "Token de acesso ausente")
-
-    payload = decode_token(raw_token)
-    if payload.get("type") != "access":
-        raise HTTPException(401, "Token invalido")
-
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(401, "Token invalido")
-
-    user = db.query(Usuario).filter(Usuario.id == int(user_id)).first()
-    if not user or not user.ativo:
-        raise HTTPException(401, "Usuario nao encontrado ou inativo")
-    return user
 
 
 def calcular_media(n1, n2, rec):
@@ -56,6 +30,36 @@ def _ensure_aluno_escola(db: Session, aluno_id: int, current_user: Usuario) -> A
         if escola_id != current_user.escola_id:
             raise HTTPException(403, "Acesso negado: aluno de outra escola")
     return aluno
+
+
+def _ensure_boletim_access(db: Session, aluno: Aluno, current_user: Usuario):
+    perfil = current_user.perfil.value
+    if perfil == "admin":
+        return
+    if perfil == "aluno":
+        if not current_user.aluno or current_user.aluno.id != aluno.id:
+            raise HTTPException(403, "Sem permissao")
+        return
+    if perfil == "responsavel":
+        if not current_user.responsavel or current_user.responsavel.aluno_id != aluno.id:
+            raise HTTPException(403, "Sem permissao")
+        return
+    if perfil == "professor":
+        if not current_user.professor or not aluno.turma_id:
+            raise HTTPException(403, "Sem permissao")
+        vinculo = db.query(Disciplina).filter(
+            Disciplina.turma_id == aluno.turma_id,
+            Disciplina.professor_id == current_user.professor.id,
+        ).first()
+        if not vinculo:
+            raise HTTPException(403, "Sem permissao")
+        return
+    if perfil in ("coordenador", "diretor"):
+        escola_id = aluno.usuario.escola_id if aluno.usuario else None
+        if not current_user.escola_id or escola_id != current_user.escola_id:
+            raise HTTPException(403, "Sem permissao")
+        return
+    raise HTTPException(403, "Sem permissao")
 
 
 @router.get("/", response_model=List[NotaOut])
@@ -196,9 +200,8 @@ def get_boletim(
 def get_boletim_pdf(
     aluno_id: int,
     ano_letivo: int,
-    request: Request,
-    token: Optional[str] = None,
     db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
 ):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
@@ -208,17 +211,11 @@ def get_boletim_pdf(
     from reportlab.lib.enums import TA_CENTER
     from datetime import datetime
 
-    current_user = _resolve_current_user(request, db, token)
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno não encontrado")
 
-    if current_user.perfil.value == "aluno":
-        if not current_user.aluno or current_user.aluno.id != aluno_id:
-            raise HTTPException(403, "Sem permissão")
-    elif current_user.perfil.value == "responsavel":
-        if not current_user.responsavel or current_user.responsavel.aluno_id != aluno_id:
-            raise HTTPException(403, "Sem permissão")
+    _ensure_boletim_access(db, aluno, current_user)
 
     notas = db.query(Nota).filter(Nota.aluno_id == aluno_id, Nota.ano_letivo == ano_letivo).all()
 

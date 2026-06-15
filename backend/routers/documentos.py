@@ -5,13 +5,13 @@ import os
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.models import Aluno, Documento, Frequencia, Nota, Usuario
-from utils.security import block_support_mode, decode_token, get_current_user, require_perfil
+from models.models import Aluno, Disciplina, Documento, Frequencia, Nota, Usuario
+from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Documentos"])
 
@@ -28,35 +28,42 @@ def _scope_documentos_escola(q, current_user: Usuario):
 
 
 def _ensure_documento_escola(doc: Documento, current_user: Usuario):
-    if current_user.perfil.value == "admin" or not current_user.escola_id:
+    if current_user.perfil.value == "admin":
         return
+    if not current_user.escola_id:
+        raise HTTPException(403, "Sem permissao")
     escola_id = doc.aluno.usuario.escola_id if doc.aluno and doc.aluno.usuario else None
     if escola_id != current_user.escola_id:
         raise HTTPException(403, "Acesso negado para documento de outra escola")
-def _resolve_current_user(
-    request: Optional[Request],
-    db: Session,
-    token: Optional[str] = None,
-) -> Usuario:
-    headers = request.headers if request is not None else {}
-    auth_header = headers.get("Authorization", "")
-    bearer_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else None
-    raw_token = bearer_token or token
-    if not raw_token:
-        raise HTTPException(401, "Token de acesso ausente")
 
-    payload = decode_token(raw_token)
-    if payload.get("type") != "access":
-        raise HTTPException(401, "Token invalido")
 
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(401, "Token invalido")
-
-    user = db.query(Usuario).filter(Usuario.id == int(user_id)).first()
-    if not user or not user.ativo:
-        raise HTTPException(401, "Usuario nao encontrado ou inativo")
-    return user
+def _ensure_documento_access(db: Session, doc: Documento, current_user: Usuario):
+    perfil = current_user.perfil.value
+    if perfil == "admin":
+        return
+    if perfil == "aluno":
+        if not current_user.aluno or current_user.aluno.id != doc.aluno_id:
+            raise HTTPException(403, "Sem permissao")
+        return
+    if perfil == "responsavel":
+        if not current_user.responsavel or current_user.responsavel.aluno_id != doc.aluno_id:
+            raise HTTPException(403, "Sem permissao")
+        return
+    aluno = doc.aluno
+    if perfil == "professor":
+        if not current_user.professor or not aluno or not aluno.turma_id:
+            raise HTTPException(403, "Sem permissao")
+        vinculo = db.query(Disciplina).filter(
+            Disciplina.turma_id == aluno.turma_id,
+            Disciplina.professor_id == current_user.professor.id,
+        ).first()
+        if not vinculo:
+            raise HTTPException(403, "Sem permissao")
+        return
+    if perfil in ("coordenador", "diretor"):
+        _ensure_documento_escola(doc, current_user)
+        return
+    raise HTTPException(403, "Sem permissao")
 
 
 @router.get("/")
@@ -138,15 +145,14 @@ def assinar_documento(
     if not arquivo or not arquivo.filename:
         raise HTTPException(400, "Anexe um arquivo PDF antes de assinar.")
 
-    ext = os.path.splitext(arquivo.filename)[1].lower()
-    content_type = (arquivo.content_type or "").lower()
-    if ext != ".pdf" and content_type != "application/pdf":
-        raise HTTPException(400, "Anexe apenas arquivos PDF.")
-
     # V-07: limite de tamanho para documentos oficiais
     raw_content = arquivo.file.read()
     if len(raw_content) > 10 * 1024 * 1024:  # 10 MB
         raise HTTPException(400, "Arquivo muito grande. Limite: 10 MB")
+    ext = os.path.splitext(arquivo.filename)[1].lower()
+    content_type = (arquivo.content_type or "").lower()
+    if ext != ".pdf" or content_type != "application/pdf" or not raw_content.startswith(b"%PDF"):
+        raise HTTPException(400, "Anexe apenas arquivos PDF validos.")
 
     fname = f"documento_{documento_id}_{uuid.uuid4().hex}.pdf"
     path = os.path.join(UPLOAD_DIR, fname)
@@ -165,9 +171,8 @@ def assinar_documento(
 @router.get("/{documento_id}/pdf")
 def gerar_documento_pdf(
     documento_id: int,
-    request: Request,
-    token: Optional[str] = None,
     db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
 ):
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
@@ -176,19 +181,11 @@ def gerar_documento_pdf(
     from reportlab.lib.units import cm
     from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 
-    current_user = _resolve_current_user(request, db, token)
     doc = db.query(Documento).filter(Documento.id == documento_id).first()
     if not doc:
         raise HTTPException(404, "Documento nao encontrado")
 
-    if current_user.perfil.value == "aluno":
-        if not current_user.aluno or current_user.aluno.id != doc.aluno_id:
-            raise HTTPException(403, "Sem permissao")
-    elif current_user.perfil.value == "responsavel":
-        if not current_user.responsavel or current_user.responsavel.aluno_id != doc.aluno_id:
-            raise HTTPException(403, "Sem permissao")
-    else:
-        _ensure_documento_escola(doc, current_user)
+    _ensure_documento_access(db, doc, current_user)
 
     aluno = db.query(Aluno).filter(Aluno.id == doc.aluno_id).first()
     if not aluno:

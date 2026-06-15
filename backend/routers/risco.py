@@ -5,7 +5,7 @@ from datetime import date
 
 from database import get_db
 from models.models import Aluno, Nota, Frequencia, Turma, Usuario, Disciplina
-from utils.security import require_perfil
+from utils.security import require_coord_features
 
 router = APIRouter(tags=["Risco e Desempenho"])
 
@@ -17,16 +17,28 @@ def _notas_da_turma(db: Session, aluno_id: int, turma_id: Optional[int], ano: in
     return q.all()
 
 
+def _school_scope(current_user: Usuario) -> Optional[int]:
+    if current_user.perfil.value == "admin":
+        return None
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    return current_user.escola_id
+
+
 @router.get("/risco-reprovacao")
 def dashboard_risco(
     turma_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin", "professor")),
+    current_user: Usuario = Depends(require_coord_features),
 ):
+    escola_id = _school_scope(current_user)
     q = db.query(Aluno)
-    if current_user.escola_id:
-        q = q.join(Aluno.usuario).filter(Aluno.usuario.has(escola_id=current_user.escola_id))
+    if escola_id:
+        q = q.join(Aluno.usuario).filter(Aluno.usuario.has(escola_id=escola_id))
     if turma_id:
+        turma = db.query(Turma).filter(Turma.id == turma_id).first()
+        if escola_id and turma and turma.escola_id != escola_id:
+            raise HTTPException(403, "Acesso negado")
         q = q.filter(Aluno.turma_id == turma_id)
 
     alunos = q.all()
@@ -94,12 +106,16 @@ def dashboard_risco(
 def relatorio_desempenho(
     turma_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_coord_features),
 ):
+    escola_id = _school_scope(current_user)
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
-    if current_user.escola_id and turma and turma.escola_id != current_user.escola_id:
+    if escola_id and turma and turma.escola_id != escola_id:
         raise HTTPException(403, "Acesso negado")
-    alunos = db.query(Aluno).filter(Aluno.turma_id == turma_id).all()
+    alunos_q = db.query(Aluno).filter(Aluno.turma_id == turma_id)
+    if escola_id:
+        alunos_q = alunos_q.join(Aluno.usuario).filter(Aluno.usuario.has(escola_id=escola_id))
+    alunos = alunos_q.all()
     ano = date.today().year
 
     por_disciplina = {}

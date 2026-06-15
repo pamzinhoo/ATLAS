@@ -1,6 +1,24 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+function safeUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    return url.href;
+  } catch {
+    return '';
+  }
+}
+
 export async function renderAvisos() {
   return renderComunicados({ somenteLeitura: true });
 }
@@ -33,7 +51,7 @@ export async function renderComunicados(options = {}) {
             const turmas = await api.coordenador.turmas();
             const sel = document.getElementById('com-turma');
             sel.innerHTML = '<option value="">Selecione a turma/sala...</option>' +
-              turmas.map(t => `<option value="${t.id}">${t.nome} — ${t.serie} (${t.turno})</option>`).join('');
+              turmas.map(t => `<option value="${esc(t.id)}">${esc(t.nome)} — ${esc(t.serie)} (${esc(t.turno)})</option>`).join('');
           } catch {}
         }
       } else {
@@ -83,17 +101,20 @@ export async function renderComunicados(options = {}) {
         <p style="font-size:15px;font-weight:600">Nenhum aviso publicado</p>
         <p style="font-size:13px;margin-top:4px">Os avisos serão exibidos aqui quando publicados.</p>
       </div>` :
-      coms.map(c => `
+      coms.map(c => {
+        const arquivoUrl = safeUrl(c.arquivo_url);
+        return `
         <div class="aviso-card ${isCoord && !somenteLeitura ? 'can-delete' : ''} ${c.fixado ? 'fixado' : ''}">
-          ${isCoord && !somenteLeitura ? `<button class="btn-del-comunicado" data-id="${c.id}" title="Excluir comunicado" aria-label="Excluir comunicado"><i class="ph ph-trash"></i></button>` : ''}
+          ${isCoord && !somenteLeitura ? `<button class="btn-del-comunicado" data-id="${esc(c.id)}" title="Excluir comunicado" aria-label="Excluir comunicado"><i class="ph ph-trash"></i></button>` : ''}
           ${c.fixado ? '<span class="badge badge-yellow" style="margin-bottom:6px"><i class="ph ph-push-pin"></i> Fixado</span>' : ''}
-          <div class="aviso-title">${c.titulo}</div>
+          <div class="aviso-title">${esc(c.titulo)}</div>
           <div class="aviso-meta">
-            ${segmentoLabel(c.segmento)} • ${formatDate(c.created_at)}
+            ${esc(segmentoLabel(c.segmento))} • ${esc(formatDate(c.created_at))}
           </div>
-          <div class="aviso-body">${c.conteudo}</div>
-          ${c.arquivo_url ? `<a href="${c.arquivo_url}" target="_blank" class="btn btn-secondary btn-sm" style="margin-top:8px"><i class="ph ph-paperclip"></i> Anexo</a>` : ''}
-        </div>`).join('')}
+          <div class="aviso-body">${esc(c.conteudo)}</div>
+          ${arquivoUrl ? `<a href="${esc(arquivoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="margin-top:8px"><i class="ph ph-paperclip"></i> Anexo</a>` : ''}
+        </div>`;
+      }).join('')}
 
     <!-- Modal novo comunicado -->
     <div class="modal-overlay" id="modal-comunicado">

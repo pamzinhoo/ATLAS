@@ -169,9 +169,11 @@ def _send_verification_email(email: str, token: str) -> bool:
         return False
 
     link = f"{settings.BACKEND_URL.rstrip('/')}/api/auth/verify-email?token={token}"
+    from_email = (settings.SMTP_FROM_EMAIL or settings.SMTP_USER).strip()
+    from_name = (settings.SMTP_FROM_NAME or "ATLAS").strip()
     msg = EmailMessage()
     msg["Subject"] = "Confirme seu e-mail no ATLAS"
-    msg["From"] = settings.SMTP_USER
+    msg["From"] = f"{from_name} <{from_email}>"
     msg["To"] = email
     msg.set_content(
         "Confirme seu e-mail para concluir o cadastro de responsavel no ATLAS.\n\n"

@@ -1,6 +1,24 @@
 import { api, resolveApiAssetUrl } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+function safeFileUrl(value) {
+  const raw = resolveApiAssetUrl(value);
+  if (!raw) return '';
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    return url.href;
+  } catch {
+    return '';
+  }
+}
+
 export async function renderTarefas() {
   const perfil = auth.getPerfil();
   if (['professor', 'coordenador', 'diretor', 'admin'].includes(perfil)) return renderGerenciarTarefas();
