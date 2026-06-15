@@ -7431,77 +7431,28 @@ select {
     flex-direction: row !important;
     align-items: stretch;
     min-height: 100dvh !important;
-    overflow: hidden;
-  }
-
-  .login-left,
-  .login-right {
-    min-height: 0 !important;
+    justify-content: center;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
   .login-left {
-    width: clamp(132px, 30vw, 220px) !important;
-    padding: 16px 10px !important;
-    align-items: flex-start;
-    justify-content: center;
-  }
-
-  .login-left-inner {
-    max-width: none;
-  }
-
-  .login-brand {
-    font-size: clamp(18px, 3.6vw, 24px) !important;
-    letter-spacing: 1px;
-  }
-
-  .login-tagline {
-    font-size: 10px;
-    margin-bottom: 10px;
-  }
-
-  .login-features-title {
-    font-size: 10px;
-    margin-bottom: 8px;
-  }
-
-  .login-features {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 6px !important;
-  }
-
-  .login-features li {
-    gap: 7px;
-    padding: 7px 8px;
-  }
-
-  .lf-icon {
-    width: 28px;
-    height: 28px;
-    font-size: 15px;
-    border-radius: 8px;
-  }
-
-  .login-features li strong {
-    font-size: 10px;
-  }
-
-  .login-features li span {
-    font-size: 9px;
-    line-height: 1.25;
+    display: none !important;
   }
 
   .login-right {
-    flex: 1 1 auto;
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 100dvh;
     min-width: 0;
-    padding: 14px 10px !important;
+    padding: 72px 12px 18px !important;
     align-items: center;
+    justify-content: center;
   }
 
   .auth-carousel {
-    width: min(100%, 400px) !important;
-    padding: 0 32px !important;
+    width: min(100%, 420px) !important;
+    padding: 0 30px !important;
   }
 
   .auth-carousel-viewport,
@@ -7511,7 +7462,7 @@ select {
   }
 
   .login-form-box {
-    padding: 18px 14px !important;
+    padding: 20px 16px !important;
     border-radius: 16px !important;
     gap: 12px;
   }
@@ -7525,42 +7476,13 @@ select {
 }
 
 @media (max-width: 560px) {
-  .login-left {
-    width: clamp(104px, 28vw, 144px) !important;
-    padding: 14px 8px !important;
-  }
-
-  .login-divider,
-  .login-tagline,
-  .login-features li span {
-    display: none !important;
-  }
-
-  .login-features {
-    gap: 7px !important;
-  }
-
-  .login-features li {
-    align-items: center;
-    padding: 6px;
-  }
-
-  .login-features li div {
-    gap: 0;
-  }
-
-  .login-brand {
-    font-size: 16px !important;
-    margin-bottom: 8px;
-  }
-
   .login-right {
     padding: 12px 8px !important;
   }
 
   .auth-carousel {
-    width: min(100%, 340px) !important;
-    padding: 0 24px !important;
+    width: min(100%, 360px) !important;
+    padding: 0 22px !important;
   }
 
   .auth-arrow {
@@ -7584,17 +7506,6 @@ select {
       radial-gradient(circle at 8% 16%, rgba(31,111,178,.12), transparent 24%),
       radial-gradient(circle at 92% 12%, rgba(31,95,159,.10), transparent 26%),
       linear-gradient(135deg,#f7fbff 0%,#edf4fb 54%,#f8fbff 100%) !important;
-  }
-
-  body:not(.dark-mode) .login-left {
-    background: linear-gradient(180deg, rgba(18,60,102,.96) 0%, rgba(23,77,126,.94) 100%) !important;
-    border-right: 1px solid rgba(31,111,178,.14);
-  }
-
-  body:not(.dark-mode) .login-left-inner::before {
-    inset: -12px -10px !important;
-    border-radius: 18px !important;
-    background: linear-gradient(145deg,rgba(255,255,255,.18),rgba(255,255,255,.05)) !important;
   }
 
   body:not(.dark-mode) .login-right {
