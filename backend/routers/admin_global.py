@@ -1247,13 +1247,13 @@ def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
     from pathlib import Path
     import shutil
     if not DATABASE_URL.startswith("sqlite:///"):
-<<<<<<< HEAD
+
         raise HTTPException(400, "Backup local SQLite indisponivel para PostgreSQL/Supabase. Use os backups do provedor.")
     db_path = Path(DATABASE_URL.replace("sqlite:///", "")) if DATABASE_URL.startswith("sqlite:///") else Path(__file__).resolve().parents[2] / "atlas.db"
     if not db_path.exists():
         alt = Path(__file__).resolve().parents[2] / "atlas.db"
         db_path = alt if alt.exists() else db_path
-=======
+
         raise HTTPException(
             status_code=501,
             detail=(
@@ -1263,7 +1263,7 @@ def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
             ),
         )
     db_path = Path(DATABASE_URL.replace("sqlite:///", ""))
->>>>>>> 58d3481373e95cef093fdb9c7dd6d73eec31b140
+
     if not db_path.exists():
         raise HTTPException(404, "Arquivo do banco SQLite nao encontrado para backup")
     backups_dir = Path(__file__).resolve().parents[2] / "backups"
