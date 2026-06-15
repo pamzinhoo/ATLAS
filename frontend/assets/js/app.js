@@ -364,6 +364,7 @@ function buildNav(perfil) {
         si.addEventListener('click', (e) => {
           e.stopPropagation();
           router.navigate(s.route);
+          window.atlasCloseMobileSidebar?.();
         });
         sub.appendChild(si);
       });
@@ -373,6 +374,7 @@ function buildNav(perfil) {
         const sidebar = document.getElementById('sidebar');
         if (sidebar?.classList.contains('collapsed')) {
           router.navigate(subItems[0].route);
+          window.atlasCloseMobileSidebar?.();
           return;
         }
         el.classList.toggle('open');
@@ -386,7 +388,10 @@ function buildNav(perfil) {
         ? `<span class="notif-badge" id="nav-notif-badge" style="display:none;margin-left:auto;position:static;min-width:20px;height:20px">0</span>`
         : '';
       el.innerHTML = `<span class="nav-icon">${item.icon}</span><span class="nav-label">${item.label}</span>${badgeMarkup}`;
-      el.addEventListener('click', () => router.navigate(item.route));
+      el.addEventListener('click', () => {
+        router.navigate(item.route);
+        window.atlasCloseMobileSidebar?.();
+      });
       container.appendChild(el);
     }
   });
@@ -591,14 +596,43 @@ async function init() {
   // â”€â”€ Sidebar retrÃ¡til â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const sidebar = document.getElementById('sidebar');
   const hamburger = document.getElementById('sidebar-toggle');
+  const MOBILE_SIDEBAR_BREAKPOINT = 768;
+  let lastSidebarViewportMobile = window.innerWidth <= MOBILE_SIDEBAR_BREAKPOINT;
 
-  function setSidebarCollapsed(collapsed) {
+  function isMobileSidebarViewport() {
+    return window.innerWidth <= MOBILE_SIDEBAR_BREAKPOINT;
+  }
+
+  function setSidebarCollapsed(collapsed, { persist = !isMobileSidebarViewport() } = {}) {
     if (!sidebar) return;
+    const mobile = isMobileSidebarViewport();
     sidebar.classList.toggle('collapsed', collapsed);
     document.body.classList.toggle('sidebar-collapsed', collapsed);
+    document.body.classList.toggle('is-mobile-viewport', mobile);
+    document.body.classList.toggle('app-mobile-sidebar-open', mobile && !collapsed);
     document.querySelector('.header-logo')?.classList.toggle('collapsed', collapsed);
-    localStorage.setItem('atlas_sidebar_collapsed', collapsed ? '1' : '0');
+    if (persist) {
+      localStorage.setItem('atlas_sidebar_collapsed', collapsed ? '1' : '0');
+    }
   }
+
+  function syncSidebarViewport(force = false) {
+    const isMobile = isMobileSidebarViewport();
+    document.body.classList.toggle('is-mobile-viewport', isMobile);
+    if (force || isMobile !== lastSidebarViewportMobile) {
+      const savedCollapsed = localStorage.getItem('atlas_sidebar_collapsed') === '1';
+      setSidebarCollapsed(isMobile ? true : savedCollapsed, { persist: false });
+      lastSidebarViewportMobile = isMobile;
+      return;
+    }
+    document.body.classList.toggle('app-mobile-sidebar-open', isMobile && !sidebar?.classList.contains('collapsed'));
+  }
+
+  window.atlasIsMobileViewport = isMobileSidebarViewport;
+  window.atlasSetSidebarCollapsed = setSidebarCollapsed;
+  window.atlasCloseMobileSidebar = function atlasCloseMobileSidebar() {
+    if (isMobileSidebarViewport()) setSidebarCollapsed(true, { persist: false });
+  };
 
   hamburger?.addEventListener('click', (event) => {
     event.preventDefault();
@@ -607,7 +641,8 @@ async function init() {
   });
 
   // Restaurar estado salvo
-  setSidebarCollapsed(localStorage.getItem('atlas_sidebar_collapsed') === '1');
+  syncSidebarViewport(true);
+  window.addEventListener('resize', () => syncSidebarViewport());
 
   // Quick bar buttons
   bindRouteElements();
@@ -620,9 +655,11 @@ async function init() {
   // Header perfil button
   document.getElementById('btn-perfil')?.addEventListener('click', () => {
     router.navigate('dashboard');
+    window.atlasCloseMobileSidebar?.();
   });
   document.getElementById('btn-notif')?.addEventListener('click', () => {
     router.navigate('caixa-entrada');
+    window.atlasCloseMobileSidebar?.();
   });
   window.addEventListener('atlas:notificacoes-atualizadas', loadNotifications);
 
@@ -685,7 +722,10 @@ function bindRouteElements(root = document) {
   root.querySelectorAll('[data-route]').forEach(el => {
     if (el.dataset.routeBound === '1') return;
     el.dataset.routeBound = '1';
-    el.addEventListener('click', () => router.navigate(el.dataset.route));
+    el.addEventListener('click', () => {
+      router.navigate(el.dataset.route);
+      window.atlasCloseMobileSidebar?.();
+    });
   });
 }
 
@@ -1455,7 +1495,7 @@ function showAccessGate(me) {
     'position:fixed', 'inset:0', 'z-index:9999',
     'background:var(--bg,#f1f5f9)',
     'display:flex', 'align-items:center', 'justify-content:center',
-    'flex-direction:column', 'padding:24px',
+    'flex-direction:column', 'padding:24px', 'overflow-y:auto',
   ].join(';');
 
   if (me.access_status === 'pending_email_verification') {
@@ -1823,6 +1863,10 @@ if (document.readyState === 'loading') {
 // Usa captura e stopImmediatePropagation para impedir binds duplicados antigos.
 (function bindAtlasSidebarFallback() {
   function applyCollapsed(collapsed) {
+    if (typeof window.atlasSetSidebarCollapsed === 'function') {
+      window.atlasSetSidebarCollapsed(collapsed);
+      return;
+    }
     const sidebar = document.getElementById('sidebar');
     if (!sidebar) return;
     sidebar.classList.toggle('collapsed', collapsed);
@@ -1859,11 +1903,17 @@ if (document.readyState === 'loading') {
   document.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     const toggle = target?.closest?.('#sidebar-toggle');
-    if (!toggle) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
-    window.atlasToggleSidebar();
+    if (toggle) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      window.atlasToggleSidebar();
+      return;
+    }
+    const clickedInsideSidebar = target?.closest?.('#sidebar');
+    if (window.atlasIsMobileViewport?.() && document.body.classList.contains('app-mobile-sidebar-open') && !clickedInsideSidebar) {
+      window.atlasCloseMobileSidebar?.();
+    }
   }, true);
 
   window.addEventListener('DOMContentLoaded', () => {
