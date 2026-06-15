@@ -501,6 +501,22 @@ async function init() {
     errorDiv.classList.add('visible');
   }
 
+  const resetGoogleButtons = () => {
+    if (googleBtn) {
+      googleBtn.disabled = false;
+      const label = googleBtn.querySelector('span:last-child');
+      if (label) label.textContent = 'Entrar com Google';
+    }
+    if (googleCadastroBtn) {
+      googleCadastroBtn.disabled = false;
+      const label = googleCadastroBtn.querySelector('span:last-child');
+      if (label) label.textContent = 'Cadastrar com Google';
+    }
+  };
+
+  window.addEventListener('pageshow', resetGoogleButtons);
+  window.addEventListener('focus', resetGoogleButtons);
+
   loginBtn?.addEventListener('click', async () => {
     loginBtn.disabled = true;
     loginBtn.textContent = 'Entrando...';
