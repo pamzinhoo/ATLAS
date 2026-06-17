@@ -25,6 +25,7 @@ from utils.security import (
     get_user_access_status, hash_token,
     MFA_MANDATORY_PROFILES, encrypt_totp_secret, decrypt_totp_secret,
     generate_totp_secret, verify_totp, totp_provisioning_uri,
+    validate_nome_seguro, validate_email_formato, validate_senha_caracteres,
 )
 from utils.planos import check_limite_plano
 
@@ -718,6 +719,8 @@ window.location.replace(`${{frontendUrl}}#atlas_google=${{encoded}}`);
 @router.post("/login", response_model=dict)
 def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     email = (body.email or "").strip().lower()
+    if not validate_email_formato(email):
+        raise HTTPException(status_code=400, detail="E-mail invalido.")
     key = _login_key(email, request)
     _raise_if_login_locked(key)
 
@@ -773,12 +776,18 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
 
     if len(nome) < 3:
         raise HTTPException(status_code=400, detail="Informe seu nome completo.")
+    if not validate_nome_seguro(nome):
+        raise HTTPException(status_code=400, detail="Nome deve conter apenas letras.")
     if perfil not in ("aluno", "responsavel"):
         raise HTTPException(status_code=400, detail="Perfil de cadastro invalido.")
+    if not validate_email_formato(email):
+        raise HTTPException(status_code=400, detail="E-mail invalido.")
     if perfil != "responsavel" and not validate_email_domain(email):
         raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
     if len(senha) < 6:
         raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 6 caracteres.")
+    if not validate_senha_caracteres(senha):
+        raise HTTPException(status_code=400, detail="Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(status_code=400, detail="Nao foi possivel concluir o cadastro com os dados informados.")
 
@@ -1609,6 +1618,8 @@ def password_reset_confirm(body: PasswordResetConfirmBody, request: Request, res
         raise HTTPException(status_code=400, detail="Token invalido ou expirado.")
     if len(nova_senha) < 8:
         raise HTTPException(status_code=400, detail="A nova senha deve ter pelo menos 8 caracteres.")
+    if not validate_senha_caracteres(nova_senha):
+        raise HTTPException(status_code=400, detail="Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
 
     token_hash = hashlib.sha256(token_raw.encode()).hexdigest()
     db_token = db.query(PasswordResetToken).filter(

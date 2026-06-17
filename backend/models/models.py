@@ -1,7 +1,7 @@
 import enum
 from sqlalchemy import (
     Column, Integer, String, Float, Boolean,
-    DateTime, Text, ForeignKey, JSON, Enum
+    DateTime, Text, ForeignKey, JSON, Enum, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -696,6 +696,21 @@ class Escola(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     usuarios = relationship("Usuario", back_populates="escola")
+
+
+class EscolaPlano(Base):
+    """Plano adicional contratado por uma escola, somado ao plano principal
+    (Escola.plano) para compor o limite total de alunos/professores/responsaveis."""
+    __tablename__ = "escola_planos"
+    __table_args__ = (UniqueConstraint("escola_id", "plano_id", name="uq_escola_plano"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=False)
+    plano_id = Column(Integer, ForeignKey("planos_sistema.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    escola = relationship("Escola")
+    plano = relationship("PlanoSistema")
 
 
 class PlanoSistema(Base):

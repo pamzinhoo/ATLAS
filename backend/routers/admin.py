@@ -16,6 +16,9 @@ from utils.security import (
     require_director_features,
     hash_password,
     validate_email_domain,
+    validate_nome_seguro,
+    validate_email_formato,
+    validate_senha_caracteres,
 )
 from utils.planos import check_limite_plano
 
@@ -87,10 +90,16 @@ def _create_school_professional(
         raise HTTPException(400, "Perfil invalido para esta operacao")
     if not nome or not email or not senha:
         raise HTTPException(400, "Nome, e-mail e senha sao obrigatorios")
+    if not validate_nome_seguro(nome):
+        raise HTTPException(400, "Nome deve conter apenas letras.")
+    if not validate_email_formato(email):
+        raise HTTPException(400, "E-mail invalido.")
     if not validate_email_domain(email):
         raise HTTPException(400, "E-mail deve terminar com @escola.pr.gov.br")
     if len(senha) < 6:
         raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if not validate_senha_caracteres(senha):
+        raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(400, "E-mail ja cadastrado")
 
@@ -189,10 +198,16 @@ def list_alunos(db: Session = Depends(get_db), current_user=Depends(academic_vie
 def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
     eid = _eid(current_user)
     check_limite_plano(db, eid, "alunos")
+    if not validate_nome_seguro(body.nome):
+        raise HTTPException(400, "Nome deve conter apenas letras.")
+    if not validate_email_formato(body.email):
+        raise HTTPException(400, "E-mail invalido.")
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
     if len(body.senha or "") < 6:
         raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if not validate_senha_caracteres(body.senha):
+        raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == body.email).first():
         raise HTTPException(400, "E-mail já cadastrado")
     user = Usuario(
@@ -227,8 +242,13 @@ def update_aluno(aluno_id: int, body: AlunoUpdateRestrito, db: Session = Depends
     aluno_fields = {"matricula", "turma_id", "data_nascimento", "cpf", "endereco"}
     usuario_fields = {"nome", "email", "telefone", "foto_url"}
 
+    if "nome" in dados and not validate_nome_seguro(dados["nome"]):
+        raise HTTPException(400, "Nome deve conter apenas letras.")
+
     if "email" in dados:
         email = (dados["email"] or "").strip().lower()
+        if not validate_email_formato(email):
+            raise HTTPException(400, "E-mail invalido.")
         if not validate_email_domain(email):
             raise HTTPException(400, "Dominio de e-mail nao permitido")
         existing = db.query(Usuario).filter(Usuario.email == email, Usuario.id != aluno.usuario_id).first()
@@ -301,10 +321,16 @@ def list_professores(db: Session = Depends(get_db), current_user=Depends(require
 def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
     eid = _eid(current_user)
     check_limite_plano(db, eid, "professores")
+    if not validate_nome_seguro(body.nome):
+        raise HTTPException(400, "Nome deve conter apenas letras.")
+    if not validate_email_formato(body.email):
+        raise HTTPException(400, "E-mail invalido.")
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
     if len(body.senha or "") < 6:
         raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if not validate_senha_caracteres(body.senha):
+        raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == body.email).first():
         raise HTTPException(400, "E-mail já cadastrado")
     user = Usuario(

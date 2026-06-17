@@ -965,9 +965,14 @@ async function renderSaEscolas() {
 
 async function renderSaEscolaDetalhe(id) {
   let e = {};
-  try { e = await api.adminPlatform.escola(id); } catch {}
+  let todosPlanos = [];
+  try { [e, todosPlanos] = await Promise.all([api.adminPlatform.escola(id), api.adminPlatform.planos()]); } catch {}
   const m = e.metricas || {};
   const users = e.usuarios || [];
+  const adicionais = e.planos_adicionais || [];
+  const lim = e.limites_totais || {};
+  const idsVinculados = new Set(adicionais.map(p => p.plano_id));
+  const opcoesDisponiveis = todosPlanos.filter(p => p.ativo && p.nome !== e.plano && !idsVinculados.has(p.id));
   return `
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px">
       <button class="btn btn-secondary btn-sm" id="btn-voltar-escolas">Voltar</button>
@@ -980,6 +985,22 @@ async function renderSaEscolaDetalhe(id) {
       ${card('ALU', m.total_alunos, 'Alunos')}
       ${card('PROF', m.total_professores, 'Professores')}
       ${card('DIR', e.diretor_nome || '-', 'Diretor/Coord.')}
+    </div>
+    <div class="card" style="margin-bottom:20px">
+      <div class="section-title" style="margin-bottom:14px">Planos Contratados (limites somados)</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+        <span class="badge badge-blue">${esc(e.plano || 'Sem plano')} (principal)</span>
+        ${adicionais.map(p => `<span class="badge badge-blue" style="display:inline-flex;align-items:center;gap:6px">${esc(p.nome)} (adicional)<button class="btn-det-rm-plano" data-vinculo="${p.vinculo_id}" title="Remover este plano adicional" style="border:none;background:none;color:inherit;cursor:pointer;font-weight:700;padding:0">×</button></span>`).join('')}
+      </div>
+      <div style="font-size:0.86em;color:var(--text-light);margin-bottom:14px">
+        Limite total: <strong>${lim.alunos ?? 0}</strong> alunos, <strong>${lim.professores ?? 0}</strong> professores, <strong>${lim.responsaveis ?? 0}</strong> responsáveis
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <select id="det-plano-add" style="${selStyle()};flex:1;min-width:200px">
+          ${opcoesDisponiveis.length ? opcoesDisponiveis.map(p => `<option value="${p.id}">${esc(p.nome)} (+${p.limite_alunos} alunos, +${p.limite_professores} prof., +${p.limite_responsaveis} resp.)</option>`).join('') : '<option value="">Nenhum plano disponível para adicionar</option>'}
+        </select>
+        <button class="btn btn-secondary btn-sm" id="btn-det-add-plano" data-escola="${e.id}" ${opcoesDisponiveis.length ? '' : 'disabled'}>+ Adicionar pacote/plano</button>
+      </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
       <div class="card">
@@ -1042,6 +1063,21 @@ function bindEscolaDetalhe() {
       if (!body.nome || !body.email || !body.senha) { alert('Preencha nome, e-mail e senha.'); return; }
       try { await api.adminPlatform.criarUsuario(body); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
       catch (e) { alert(e.message); }
+    });
+    document.getElementById('btn-det-add-plano')?.addEventListener('click', async function () {
+      const escola_id = parseInt(this.dataset.escola, 10);
+      const planoId = parseInt(document.getElementById('det-plano-add')?.value, 10);
+      if (!planoId) { alert('Selecione um plano para adicionar.'); return; }
+      try { await api.adminPlatform.vincularPlanoAdicional(escola_id, planoId); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
+      catch (e) { alert(e.message); }
+    });
+    document.querySelectorAll('.btn-det-rm-plano').forEach(btn => {
+      btn.addEventListener('click', async function () {
+        if (!confirm('Remover este plano adicional? Os limites somados desta escola vão diminuir.')) return;
+        const escola_id = document.getElementById('btn-det-add-plano')?.dataset.escola;
+        try { await api.adminPlatform.desvincularPlanoAdicional(escola_id, this.dataset.vinculo); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
+        catch (e) { alert(e.message); }
+      });
     });
     bindUserButtons(document);
   }, 100);

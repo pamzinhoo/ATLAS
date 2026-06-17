@@ -42,14 +42,18 @@ from models.models import (
     Usuario,
     Aluno,
     PlanoSistema,
+    EscolaPlano,
     CronogramaAula,
     Responsavel,
     Comunicado,
     SuporteSessao,
 )
 from schemas.schemas import FinalizarSuporteRequest, SuporteEntrarRequest
-from utils.security import block_support_mode, create_access_token, decode_token, hash_password, require_perfil, validate_email_domain
-from utils.planos import check_limite_plano
+from utils.security import (
+    block_support_mode, create_access_token, decode_token, hash_password, require_perfil,
+    validate_email_domain, validate_nome_seguro, validate_email_formato, validate_senha_caracteres,
+)
+from utils.planos import check_limite_plano, planos_da_escola
 
 router = APIRouter(tags=["Admin"])
 admin_only = require_perfil("admin")
@@ -632,6 +636,37 @@ def toggle_escola(escola_id: int, db: Session = Depends(get_db), current_user: U
     return {"ativo": escola.ativo, "nome": escola.nome}
 
 
+@router.post("/escolas/{escola_id}/planos-adicionais")
+def vincular_plano_adicional(escola_id: int, body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    escola = db.query(Escola).filter(Escola.id == escola_id).first()
+    if not escola:
+        raise HTTPException(404, "Escola nao encontrada")
+    plano_id = body.get("plano_id")
+    plano = db.query(PlanoSistema).filter(PlanoSistema.id == plano_id).first()
+    if not plano:
+        raise HTTPException(404, "Plano nao encontrado")
+    if escola.plano == plano.nome:
+        raise HTTPException(400, "Este plano ja e o plano principal da escola")
+    if db.query(EscolaPlano).filter(EscolaPlano.escola_id == escola_id, EscolaPlano.plano_id == plano_id).first():
+        raise HTTPException(400, "Este plano adicional ja esta vinculado a escola")
+    vinculo = EscolaPlano(escola_id=escola_id, plano_id=plano_id)
+    db.add(vinculo)
+    _log(db, current_user, "create", "escola_planos", escola_id, {"plano_id": plano_id, "plano_nome": plano.nome})
+    db.commit()
+    return {"message": f"Plano '{plano.nome}' vinculado a escola. Os limites foram somados ao plano principal."}
+
+
+@router.delete("/escolas/{escola_id}/planos-adicionais/{vinculo_id}")
+def desvincular_plano_adicional(escola_id: int, vinculo_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    vinculo = db.query(EscolaPlano).filter(EscolaPlano.id == vinculo_id, EscolaPlano.escola_id == escola_id).first()
+    if not vinculo:
+        raise HTTPException(404, "Vinculo nao encontrado")
+    _log(db, current_user, "delete", "escola_planos", escola_id, {"plano_id": vinculo.plano_id})
+    db.delete(vinculo)
+    db.commit()
+    return {"message": "Plano adicional removido da escola."}
+
+
 @router.get("/escolas/{escola_id}")
 def get_escola_detail(escola_id: int, db: Session = Depends(get_db), _=Depends(admin_only)):
     escola = db.query(Escola).filter(Escola.id == escola_id).first()
@@ -654,6 +689,25 @@ def get_escola_detail(escola_id: int, db: Session = Depends(get_db), _=Depends(a
     )
     diretor = _school_director(db, escola_id)
 
+    vinculos = (
+        db.query(EscolaPlano, PlanoSistema)
+        .join(PlanoSistema, PlanoSistema.id == EscolaPlano.plano_id)
+        .filter(EscolaPlano.escola_id == escola_id)
+        .all()
+    )
+    planos_adicionais = [
+        {"vinculo_id": v.id, "plano_id": p.id, "nome": p.nome,
+         "limite_alunos": p.limite_alunos, "limite_professores": p.limite_professores,
+         "limite_responsaveis": p.limite_responsaveis}
+        for v, p in vinculos
+    ]
+    todos_planos = planos_da_escola(db, escola_id)
+    limites_totais = {
+        "alunos": sum(p.limite_alunos or 0 for p in todos_planos),
+        "professores": sum(p.limite_professores or 0 for p in todos_planos),
+        "responsaveis": sum(p.limite_responsaveis or 0 for p in todos_planos),
+    }
+
     return {
         "id": escola.id,
         "nome": escola.nome,
@@ -664,6 +718,8 @@ def get_escola_detail(escola_id: int, db: Session = Depends(get_db), _=Depends(a
         "telefone": escola.telefone,
         "email_contato": escola.email_contato,
         "plano": escola.plano,
+        "planos_adicionais": planos_adicionais,
+        "limites_totais": limites_totais,
         "pacotes": list(escola.pacotes or []),
         "pacote_redes_sociais_links": escola.pacote_redes_sociais_links,
         "max_alunos": escola.max_alunos,
@@ -898,10 +954,16 @@ def create_usuario(body: dict, db: Session = Depends(get_db), current_user: Usua
         raise HTTPException(400, "Perfil invalido")
     if not nome or not email or not senha:
         raise HTTPException(400, "Nome, e-mail e senha sao obrigatorios")
+    if not validate_nome_seguro(nome):
+        raise HTTPException(400, "Nome deve conter apenas letras.")
+    if not validate_email_formato(email):
+        raise HTTPException(400, "E-mail invalido.")
     if not validate_email_domain(email):
         raise HTTPException(400, "E-mail deve terminar com @escola.pr.gov.br")
     if len(senha) < 6:
         raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if not validate_senha_caracteres(senha):
+        raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(400, "E-mail ja cadastrado")
 
@@ -971,6 +1033,8 @@ def reset_senha(user_id: int, body: dict, db: Session = Depends(get_db), current
     nova = body.get("senha", "")
     if len(nova) < 6:
         raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if not validate_senha_caracteres(nova):
+        raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     user.senha_hash = hash_password(nova)
     _log(db, current_user, "update", "usuarios", user.id, {"senha": "reset"})
     db.commit()
@@ -1083,8 +1147,9 @@ def delete_plano(plano_id: int, db: Session = Depends(get_db), current_user: Usu
     if not plano:
         raise HTTPException(404, "Plano nao encontrado")
     escolas_usando = db.query(Escola).filter(Escola.plano == plano.nome).count()
-    if escolas_usando:
-        raise HTTPException(400, "Nao e possivel excluir: existem escolas usando este plano")
+    vinculos_adicionais = db.query(EscolaPlano).filter(EscolaPlano.plano_id == plano_id).count()
+    if escolas_usando or vinculos_adicionais:
+        raise HTTPException(400, "Nao e possivel excluir: existem escolas usando este plano (como principal ou adicional)")
     _log(db, current_user, "delete", "planos_sistema", plano.id, {"nome": plano.nome})
     db.delete(plano)
     db.commit()

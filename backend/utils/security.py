@@ -1,4 +1,5 @@
 import base64
+import re
 from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import Optional
@@ -15,6 +16,27 @@ from database import get_db
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 MFA_MANDATORY_PROFILES = frozenset({"admin", "diretor", "coordenador"})
+
+# Nome: apenas letras (com acentos), espaco, apostrofo e hifen (nomes compostos).
+# Bloqueia numeros, simbolos e emojis.
+NOME_REGEX = re.compile(r"^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ' -]{1,199}$")
+# E-mail: formato padrao, somente letras/numeros e os simbolos estruturais do
+# e-mail (. _ % + -). Bloqueia emojis e qualquer caractere fora desse conjunto.
+EMAIL_FORMAT_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")
+# Senha: letras (com acentos), numeros e caracteres especiais comuns. Bloqueia emojis.
+SENHA_REGEX = re.compile(r"^[A-Za-zÀ-ÖØ-öø-ÿ0-9!@#$%^&*()_+\-=\[\]{}|;:'\",.<>/?`~ ]+$")
+
+
+def validate_nome_seguro(nome: str) -> bool:
+    return bool(NOME_REGEX.match((nome or "").strip()))
+
+
+def validate_email_formato(email: str) -> bool:
+    return bool(EMAIL_FORMAT_REGEX.match((email or "").strip()))
+
+
+def validate_senha_caracteres(senha: str) -> bool:
+    return bool(senha) and bool(SENHA_REGEX.match(senha))
 
 
 def _fernet() -> Fernet:
