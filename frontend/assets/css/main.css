@@ -971,7 +971,7 @@ tbody td { padding: 10px 14px; color: var(--text); }
 .btn-sm { padding: 6px 12px; font-size: 0.86em; }
 
 /* â”€â”€ Forms â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
-.form-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px,1fr)); gap: 14px; margin-bottom: 14px; }
+.form-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px,1fr)); gap: 14px; margin-bottom: 14px; min-width: 0; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field label { font-size: 0.93em; font-weight: 600; color: var(--text-light); }
 .field input, .field select, .field textarea {
@@ -982,6 +982,8 @@ tbody td { padding: 10px 14px; color: var(--text); }
   color: var(--text);
   background: var(--bg);
   transition: border-color var(--transition);
+  width: 100%;
+  box-sizing: border-box;
 }
 .field input:focus, .field select:focus, .field textarea:focus {
   outline: none;
@@ -1007,8 +1009,11 @@ tbody td { padding: 10px 14px; color: var(--text); }
   width: min(500px, 95vw);
   max-height: 90vh;
   overflow-y: auto;
+  overflow-x: hidden;
   box-shadow: var(--shadow);
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
 .modal-header h3 { font-size: 1.21em; font-weight: 700; color: var(--text); }

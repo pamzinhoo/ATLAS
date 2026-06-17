@@ -822,8 +822,12 @@ async function renderSaPlanos() {
 async function renderSaFinanceiro() {
   let escolas = [];
   let planos = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
-  try { planos = await api.adminPlatform.planos(); } catch {}
+  try {
+    [escolas, planos] = await Promise.all([
+      api.adminPlatform.escolas(),
+      api.adminPlatform.planos()
+    ]);
+  } catch {}
   let fin = adminStore('financeiro_escolas', {});
   const planoValor = Object.fromEntries(planos.map(p => [String(p.nome).toLowerCase(), Number(p.valor_mensal || 0)]));
   const getStatus = (e) => fin[e.id]?.status || (e.ativo ? 'em_dia' : 'suspensa');
@@ -877,8 +881,16 @@ async function renderSaFinanceiro() {
 
 async function renderSaEscolas() {
   let escolas = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
-  try { window.__ATLAS_PLANOS_ADMIN__ = (await api.adminPlatform.planos()).filter(p => p.ativo); } catch { window.__ATLAS_PLANOS_ADMIN__ = []; }
+  try {
+    const [e, p] = await Promise.all([
+      api.adminPlatform.escolas(),
+      api.adminPlatform.planos()
+    ]);
+    escolas = e;
+    window.__ATLAS_PLANOS_ADMIN__ = p.filter(pl => pl.ativo);
+  } catch {
+    window.__ATLAS_PLANOS_ADMIN__ = [];
+  }
 
   setTimeout(() => {
     bindMasks();
@@ -1038,8 +1050,10 @@ function bindEscolaDetalhe() {
 async function renderSaUsuários() {
   let escolas = [], usuarios = [];
   try {
-    escolas = await api.adminPlatform.escolas();
-    usuarios = await api.adminPlatform.usuarios({});
+    [escolas, usuarios] = await Promise.all([
+      api.adminPlatform.escolas(),
+      api.adminPlatform.usuarios({})
+    ]);
   } catch {}
   const escolaOpts = escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
 

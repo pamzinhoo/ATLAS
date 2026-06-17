@@ -17,6 +17,7 @@ from utils.security import (
     hash_password,
     validate_email_domain,
 )
+from utils.planos import check_limite_plano
 
 router = APIRouter(tags=["Admin"])
 
@@ -97,6 +98,8 @@ def _create_school_professional(
     escola = db.query(Escola).filter(Escola.id == escola_id, Escola.ativo == True).first()
     if not escola:
         raise HTTPException(404, "Escola nao encontrada")
+    if perfil == "professor":
+        check_limite_plano(db, escola_id, "professores")
 
     user = Usuario(
         nome=nome,
@@ -185,6 +188,7 @@ def list_alunos(db: Session = Depends(get_db), current_user=Depends(academic_vie
 @router.post("/alunos", response_model=AlunoOut)
 def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
     eid = _eid(current_user)
+    check_limite_plano(db, eid, "alunos")
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
     if len(body.senha or "") < 6:
@@ -296,6 +300,7 @@ def list_professores(db: Session = Depends(get_db), current_user=Depends(require
 @router.post("/professores", response_model=ProfessorOut)
 def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
     eid = _eid(current_user)
+    check_limite_plano(db, eid, "professores")
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
     if len(body.senha or "") < 6:

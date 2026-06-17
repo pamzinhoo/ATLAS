@@ -19,8 +19,8 @@ def codigo_escolar_valido(codigo: str) -> bool:
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
-from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy import or_, func
+from sqlalchemy.orm import Session, selectinload
 
 from config import settings
 from database import DATABASE_URL, get_db, Base, engine
@@ -49,6 +49,7 @@ from models.models import (
 )
 from schemas.schemas import FinalizarSuporteRequest, SuporteEntrarRequest
 from utils.security import block_support_mode, create_access_token, decode_token, hash_password, require_perfil, validate_email_domain
+from utils.planos import check_limite_plano
 
 router = APIRouter(tags=["Admin"])
 admin_only = require_perfil("admin")
@@ -458,9 +459,33 @@ def _finalizar_suporte_e_restaurar_admin(
 def get_dashboard(db: Session = Depends(get_db), _=Depends(admin_only)):
     ontem = datetime.utcnow() - timedelta(days=1)
     escolas = db.query(Escola).order_by(Escola.nome).limit(50).all()
+
+    diretores_por_escola = {}
+    if escolas:
+        escola_ids = [e.id for e in escolas]
+
+        diretores_raw = (
+            db.query(Usuario)
+            .filter(Usuario.escola_id.in_(escola_ids), Usuario.perfil == PerfilEnum.diretor)
+            .all()
+        )
+        for diretor in diretores_raw:
+            if diretor.escola_id not in diretores_por_escola:
+                diretores_por_escola[diretor.escola_id] = diretor
+
+        if not diretores_por_escola:
+            coordenadores_raw = (
+                db.query(Usuario)
+                .filter(Usuario.escola_id.in_(escola_ids), Usuario.perfil == PerfilEnum.coordenador)
+                .all()
+            )
+            for coordenador in coordenadores_raw:
+                if coordenador.escola_id not in diretores_por_escola:
+                    diretores_por_escola[coordenador.escola_id] = coordenador
+
     escola_cards = []
     for escola in escolas:
-        diretor = _school_director(db, escola.id)
+        diretor = diretores_por_escola.get(escola.id)
         escola_cards.append({
             "id": escola.id,
             "nome": escola.nome,
@@ -482,16 +507,53 @@ def get_dashboard(db: Session = Depends(get_db), _=Depends(admin_only)):
 @router.get("/escolas")
 def list_escolas(db: Session = Depends(get_db), _=Depends(admin_only)):
     escolas = db.query(Escola).order_by(Escola.nome).all()
+
+    usuarios_por_escola = {}
+    alunos_por_escola = {}
+    diretores_por_escola = {}
+
+    if escolas:
+        escola_ids = [e.id for e in escolas]
+
+        usuarios_raw = (
+            db.query(Usuario.escola_id, func.count(Usuario.id))
+            .filter(Usuario.escola_id.in_(escola_ids), Usuario.perfil.in_(VISIBLE_USER_PERFIS))
+            .group_by(Usuario.escola_id)
+            .all()
+        )
+        usuarios_por_escola = {escola_id: count for escola_id, count in usuarios_raw}
+
+        alunos_raw = (
+            db.query(Usuario.escola_id, func.count(Aluno.id))
+            .join(Usuario, Aluno.usuario_id == Usuario.id)
+            .filter(Usuario.escola_id.in_(escola_ids))
+            .group_by(Usuario.escola_id)
+            .all()
+        )
+        alunos_por_escola = {escola_id: count for escola_id, count in alunos_raw}
+
+        diretores_raw = (
+            db.query(Usuario)
+            .filter(Usuario.escola_id.in_(escola_ids), Usuario.perfil == PerfilEnum.diretor)
+            .all()
+        )
+        for diretor in diretores_raw:
+            if diretor.escola_id not in diretores_por_escola:
+                diretores_por_escola[diretor.escola_id] = diretor
+
+        if not diretores_por_escola:
+            coordenadores_raw = (
+                db.query(Usuario)
+                .filter(Usuario.escola_id.in_(escola_ids), Usuario.perfil == PerfilEnum.coordenador)
+                .all()
+            )
+            for coordenador in coordenadores_raw:
+                if coordenador.escola_id not in diretores_por_escola:
+                    diretores_por_escola[coordenador.escola_id] = coordenador
+
     result = []
     for e in escolas:
-        total_u = db.query(Usuario).filter(Usuario.escola_id == e.id, Usuario.perfil.in_(VISIBLE_USER_PERFIS)).count()
-        total_a = (
-            db.query(Aluno)
-            .join(Usuario, Aluno.usuario_id == Usuario.id)
-            .filter(Usuario.escola_id == e.id)
-            .count()
-        )
-        diretor = _school_director(db, e.id)
+        diretor = diretores_por_escola.get(e.id)
         result.append({
             "id": e.id,
             "nome": e.nome,
@@ -506,8 +568,8 @@ def list_escolas(db: Session = Depends(get_db), _=Depends(admin_only)):
             "email_contato": e.email_contato,
             "telefone": e.telefone,
             "created_at": e.created_at,
-            "total_usuarios": total_u,
-            "total_alunos": total_a,
+            "total_usuarios": usuarios_por_escola.get(e.id, 0),
+            "total_alunos": alunos_por_escola.get(e.id, 0),
             "diretor_nome": diretor.nome if diretor else None,
             "diretor_email": diretor.email if diretor else None,
         })
@@ -846,6 +908,9 @@ def create_usuario(body: dict, db: Session = Depends(get_db), current_user: Usua
     escola_id = body.get("escola_id")
     if escola_id and not db.query(Escola).filter(Escola.id == escola_id).first():
         raise HTTPException(404, "Escola nao encontrada")
+    _tipo_limite = {"aluno": "alunos", "professor": "professores", "responsavel": "responsaveis"}.get(perfil_val)
+    if _tipo_limite:
+        check_limite_plano(db, escola_id, _tipo_limite)
 
     user = Usuario(
         nome=nome,

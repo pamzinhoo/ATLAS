@@ -26,6 +26,7 @@ from utils.security import (
     MFA_MANDATORY_PROFILES, encrypt_totp_secret, decrypt_totp_secret,
     generate_totp_secret, verify_totp, totp_provisioning_uri,
 )
+from utils.planos import check_limite_plano
 
 router = APIRouter(tags=["Autenticacao"])
 
@@ -792,6 +793,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
             raise HTTPException(status_code=404, detail="Codigo do aluno invalido.")
         if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id).first():
             raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
+        check_limite_plano(db, aluno.usuario.escola_id if aluno.usuario else None, "responsaveis")
 
     user = _create_default_user(
         db,
@@ -801,11 +803,19 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         perfil=PerfilEnum.responsavel if perfil == "responsavel" else PerfilEnum.aluno,
     )
     email_sent = None
-    if perfil == "responsavel":
-        token, _ = _create_email_verification(db, user, codigo)
-        email_sent = _send_or_audit_verification_email(db, user, token, request)
-    else:
-        user.email_verificado = True
+    # Verificador de e-mail desativado temporariamente (sem custom call para SMTP).
+    # Para reativar a exigencia de confirmacao por e-mail do responsavel, descomente o bloco abaixo
+    # e reative o check em get_user_access_status() (utils/security.py).
+    # if perfil == "responsavel":
+    #     token, _ = _create_email_verification(db, user, codigo)
+    #     email_sent = _send_or_audit_verification_email(db, user, token, request)
+    # else:
+    #     user.email_verificado = True
+    if perfil == "responsavel" and aluno:
+        responsavel = db.query(Responsavel).filter(Responsavel.usuario_id == user.id).first()
+        if responsavel:
+            responsavel.aluno_id = aluno.id
+    user.email_verificado = True
     log = Auditoria(
         usuario_id=user.id,
         acao="cadastro",

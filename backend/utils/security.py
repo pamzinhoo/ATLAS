@@ -271,8 +271,10 @@ def get_user_access_status(user) -> dict:
         if not user.escola_id:
             return {"status": "pending_school"}
     elif perfil == "responsavel":
-        if not getattr(user, "email_verificado", False):
-            return {"status": "pending_email_verification"}
+        # Verificador de e-mail desativado temporariamente. Para reativar a exigencia
+        # de confirmacao por e-mail antes de liberar o acesso do responsavel, descomente:
+        # if not getattr(user, "email_verificado", False):
+        #     return {"status": "pending_email_verification"}
         if not user.responsavel or not user.responsavel.aluno_id:
             return {"status": "pending_responsible"}
     return {"status": "ok"}
