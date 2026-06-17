@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.models import Auditoria, ChamadoSaude, Usuario
-from utils.security import get_current_user, require_perfil
+from schemas.schemas import ChamadoSaudeCreate
+from utils.security import get_current_user, require_perfil, clamp_pagination
 
 router = APIRouter(tags=["Saude"])
 
@@ -26,12 +27,12 @@ def _protocol(identifier: int) -> str:
 
 @router.post("/chamados")
 def criar_chamado_saude(
-    body: dict,
+    body: ChamadoSaudeCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("aluno", "responsavel")),
 ):
-    categoria = (body.get("categoria") or "").strip() or "acolhimento"
-    descricao = (body.get("descricao") or "").strip()
+    categoria = (body.categoria or "acolhimento").strip().lower()
+    descricao = (body.descricao or "").strip()
     if len(descricao) < 10:
         raise HTTPException(400, "Descreva brevemente o motivo do atendimento.")
 
@@ -61,6 +62,7 @@ def criar_chamado_saude(
 @router.get("/chamados")
 def listar_chamados_saude(
     limit: int = 50,
+    offset: int = 0,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
@@ -75,7 +77,8 @@ def listar_chamados_saude(
     elif perfil != "admin":
         raise HTTPException(403, "Acesso negado")
 
-    chamados = q.limit(max(1, min(limit, 200))).all()
+    limit, offset = clamp_pagination(limit, offset, 200)
+    chamados = q.offset(offset).limit(limit).all()
 
     if perfil in {"coordenador", "diretor"}:
         return [

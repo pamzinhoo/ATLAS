@@ -2,9 +2,8 @@ from datetime import datetime, timedelta
 from email.message import EmailMessage
 import hashlib
 import json
-import random
 import smtplib
-from secrets import token_urlsafe
+from secrets import token_urlsafe, choice
 from typing import Optional
 from urllib.parse import urlencode
 import uuid
@@ -18,14 +17,14 @@ from sqlalchemy.orm import Session
 from config import settings
 from database import get_db
 from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema, EmailVerificationToken, RefreshToken, MFABackupCode, PasswordResetToken, MagicLinkToken
-from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate, MfaCodeBody, MfaBackupBody, MfaDisableBody, PasswordResetRequestBody, PasswordResetConfirmBody, MagicLinkRequestBody, MagicLinkConfirmBody
+from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate, MfaCodeBody, MfaBackupBody, MfaDisableBody, PasswordResetRequestBody, PasswordResetConfirmBody, MagicLinkRequestBody, MagicLinkConfirmBody, CodigoEscolarRequest, CodigoResponsavelRequest
 from utils.security import (
     verify_password, hash_password, create_access_token, create_refresh_token,
     decode_token, validate_email_domain, get_current_user, require_perfil,
     get_user_access_status, hash_token,
     MFA_MANDATORY_PROFILES, encrypt_totp_secret, decrypt_totp_secret,
     generate_totp_secret, verify_totp, totp_provisioning_uri,
-    validate_nome_seguro, validate_email_formato, validate_senha_caracteres,
+    validate_nome_seguro, validate_email_formato, validate_senha_caracteres, validate_senha_forte,
 )
 from utils.planos import check_limite_plano
 
@@ -327,8 +326,8 @@ def _public_token_response(tokens: TokenResponse) -> TokenResponse:
 
 
 def gerar_codigo_responsavel() -> str:
-    bloco1 = "".join(random.choice(RESPONSAVEL_CODE_CHARS) for _ in range(4))
-    bloco2 = "".join(random.choice(RESPONSAVEL_CODE_CHARS) for _ in range(4))
+    bloco1 = "".join(choice(RESPONSAVEL_CODE_CHARS) for _ in range(4))
+    bloco2 = "".join(choice(RESPONSAVEL_CODE_CHARS) for _ in range(4))
     return f"ATL-{bloco1}-{bloco2}"
 
 
@@ -784,8 +783,8 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         raise HTTPException(status_code=400, detail="E-mail invalido.")
     if perfil != "responsavel" and not validate_email_domain(email):
         raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
-    if len(senha) < 6:
-        raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 6 caracteres.")
+    if not validate_senha_forte(senha):
+        raise HTTPException(status_code=400, detail="A senha do ATLAS deve ter pelo menos 8 caracteres e nao pode ser obvia.")
     if not validate_senha_caracteres(senha):
         raise HTTPException(status_code=400, detail="Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == email).first():
@@ -1142,12 +1141,12 @@ def get_me(
 
 @router.post("/aluno/vincular-escola-legado")
 def vincular_escola_aluno(
-    body: dict,
+    body: CodigoEscolarRequest,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("aluno")),
 ):
     from models.models import Escola
-    codigo = (body.get("codigo_escolar") or "").strip().upper()
+    codigo = (body.codigo_escolar or "").strip().upper()
     if not codigo:
         raise HTTPException(400, "Informe o código escolar.")
     escola = db.query(Escola).filter(Escola.codigo == codigo, Escola.ativo == True).first()
@@ -1189,13 +1188,13 @@ def get_escola_codigo(
 
 @router.post("/responsavel/vincular")
 def vincular_responsavel(
-    body: dict,
+    body: CodigoResponsavelRequest,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("responsavel")),
 ):
     if not current_user.email_verificado:
         raise HTTPException(status_code=403, detail="Confirme seu e-mail para continuar.")
-    codigo = (body.get("codigo") or "").strip().upper()
+    codigo = (body.codigo or "").strip().upper()
     if not codigo:
         raise HTTPException(status_code=400, detail="Informe o codigo de responsavel.")
     aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == codigo).first()
@@ -1225,7 +1224,7 @@ def vincular_responsavel(
 
 @router.post("/aluno/vincular-escola")
 def vincular_aluno_escola(
-    body: dict,
+    body: CodigoEscolarRequest,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("aluno")),
 ):
@@ -1235,7 +1234,7 @@ def vincular_aluno_escola(
     if current_user.escola_id:
         raise HTTPException(409, "Aluno ja vinculado a uma escola.")
 
-    codigo = (body.get("codigo_escolar") or "").strip().upper()
+    codigo = (body.codigo_escolar or "").strip().upper()
     if not codigo:
         raise HTTPException(400, detail="Informe o codigo escolar.")
 

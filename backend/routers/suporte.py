@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.models import Auditoria, TicketSuporte, Usuario
-from utils.security import get_current_user, require_perfil
+from schemas.schemas import TicketSuporteCreate, TicketSuporteUpdate
+from utils.security import get_current_user, require_perfil, clamp_pagination
 
 router = APIRouter(tags=["Suporte"])
 
@@ -26,14 +27,16 @@ def _build_protocol(prefix: str, identifier: int) -> str:
 
 @router.post("/tickets")
 def criar_ticket(
-    body: dict,
+    body: TicketSuporteCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    titulo = (body.get("titulo") or "").strip()
-    categoria = (body.get("categoria") or "").strip()
-    descricao = (body.get("descricao") or "").strip()
-    prioridade = (body.get("prioridade") or "media").strip().lower()
+    titulo = (body.titulo or "").strip()
+    categoria = (body.categoria or "").strip()
+    descricao = (body.descricao or "").strip()
+    prioridade = (body.prioridade or "media").strip().lower()
+    if prioridade not in {"baixa", "media", "alta", "urgente"}:
+        raise HTTPException(400, "Prioridade invalida")
     if not titulo or not categoria or len(descricao) < 10:
         raise HTTPException(400, "Titulo, categoria e descricao valida sao obrigatorios")
 
@@ -71,6 +74,8 @@ def criar_ticket(
 @router.get("/tickets")
 def listar_tickets(
     status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
@@ -86,7 +91,8 @@ def listar_tickets(
     else:
         q = q.filter(TicketSuporte.criador_id == current_user.id, TicketSuporte.status != "encerrado")
 
-    tickets = q.all()
+    limit, offset = clamp_pagination(limit, offset, 200)
+    tickets = q.offset(offset).limit(limit).all()
     return [
         {
             "id": item.id,
@@ -109,7 +115,7 @@ def listar_tickets(
 @router.put("/tickets/{ticket_id}")
 def atualizar_ticket(
     ticket_id: int,
-    body: dict,
+    body: TicketSuporteUpdate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("admin")),
 ):
@@ -117,8 +123,10 @@ def atualizar_ticket(
     if not ticket:
         raise HTTPException(404, "Ticket nao encontrado")
 
-    novo_status = (body.get("status") or ticket.status).strip().lower()
-    resposta = (body.get("resposta_admin") or ticket.resposta_admin or "").strip() or None
+    novo_status = (body.status or ticket.status).strip().lower()
+    if novo_status not in {"aberto", "em_andamento", "respondido", "encerrado"}:
+        raise HTTPException(400, "Status invalido")
+    resposta = (body.resposta_admin or ticket.resposta_admin or "").strip() or None
     ticket.status = novo_status
     ticket.resposta_admin = resposta
     ticket.encerrado_em = datetime.utcnow() if novo_status == "encerrado" else None

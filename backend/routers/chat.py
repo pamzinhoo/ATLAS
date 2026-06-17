@@ -1,6 +1,7 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List, Dict
+from datetime import datetime, timedelta
 from database import get_db, SessionLocal
 from models.models import ChatMensagem, Turma, Usuario
 from utils.security import decode_token, get_current_user
@@ -9,6 +10,9 @@ router = APIRouter(tags=["Chat"])
 
 # { turma_id: [WebSocket, ...] }
 active_connections: Dict[int, List[WebSocket]] = {}
+message_rate: Dict[int, List[datetime]] = {}
+MAX_CHAT_MESSAGE_LEN = 1000
+MAX_CHAT_MESSAGES_PER_MINUTE = 20
 
 
 def _user_pode_acessar_turma(user: Usuario, turma: Turma) -> bool:
@@ -36,6 +40,18 @@ async def broadcast(turma_id: int, message: dict):
                 dead.append(ws)
         for ws in dead:
             active_connections[turma_id].remove(ws)
+
+
+def _chat_rate_limited(user_id: int) -> bool:
+    now = datetime.utcnow()
+    window = now - timedelta(minutes=1)
+    hits = [t for t in message_rate.get(user_id, []) if t > window]
+    if len(hits) >= MAX_CHAT_MESSAGES_PER_MINUTE:
+        message_rate[user_id] = hits
+        return True
+    hits.append(now)
+    message_rate[user_id] = hits
+    return False
 
 
 @router.websocket("/ws/{turma_id}")
@@ -87,13 +103,22 @@ async def chat_ws(websocket: WebSocket, turma_id: int, token: str = ""):
             conteudo = data.get("conteudo", "").strip()
             if not conteudo:
                 continue
+            if len(conteudo) > MAX_CHAT_MESSAGE_LEN:
+                await websocket.send_json({"erro": "Mensagem muito longa."})
+                continue
+            if _chat_rate_limited(user_id):
+                await websocket.send_json({"erro": "Muitas mensagens em pouco tempo."})
+                continue
+            tipo = (data.get("tipo") or "texto").strip().lower()
+            if tipo not in {"texto"}:
+                tipo = "texto"
 
             with SessionLocal() as db:
                 msg = ChatMensagem(
                     turma_id=turma_id,
                     usuario_id=user_id,
                     conteudo=conteudo,
-                    tipo=data.get("tipo", "texto"),
+                    tipo=tipo,
                 )
                 db.add(msg)
                 db.commit()

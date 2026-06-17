@@ -1,6 +1,5 @@
-import random
 import re
-import random
+from secrets import choice
 from datetime import datetime, timedelta
 from typing import Optional
 from urllib.parse import urlparse
@@ -9,8 +8,8 @@ _ESCOLA_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 
 def gerar_codigo_escolar() -> str:
-    b1 = "".join(random.choice(_ESCOLA_CODE_CHARS) for _ in range(4))
-    b2 = "".join(random.choice(_ESCOLA_CODE_CHARS) for _ in range(4))
+    b1 = "".join(choice(_ESCOLA_CODE_CHARS) for _ in range(4))
+    b2 = "".join(choice(_ESCOLA_CODE_CHARS) for _ in range(4))
     return f"ES-{b1}-{b2}"
 
 
@@ -48,10 +47,10 @@ from models.models import (
     Comunicado,
     SuporteSessao,
 )
-from schemas.schemas import FinalizarSuporteRequest, SuporteEntrarRequest
+from schemas.schemas import FinalizarSuporteRequest, SuporteEntrarRequest, AdminUsuarioCreate, ResetSenhaRequest
 from utils.security import (
     block_support_mode, create_access_token, decode_token, hash_password, require_perfil,
-    validate_email_domain, validate_nome_seguro, validate_email_formato, validate_senha_caracteres,
+    validate_email_domain, validate_nome_seguro, validate_email_formato, validate_senha_caracteres, validate_senha_forte,
 )
 from utils.planos import check_limite_plano, planos_da_escola
 
@@ -135,7 +134,7 @@ def _plano_out(p: PlanoSistema) -> dict:
 def _clean_plano_payload(body: dict, partial: bool = False) -> dict:
     payload = {}
     if not partial or "nome" in body:
-        nome = (body.get("nome") or "").strip()
+        nome = (data.get("nome") or "").strip()
         if not nome:
             raise HTTPException(400, "Nome do plano e obrigatorio")
         payload["nome"] = nome
@@ -251,8 +250,8 @@ def _normalize_pacotes(raw_pacotes) -> list[str]:
 
 
 def gerar_codigo_escolar() -> str:
-    bloco1 = "".join(random.choice(SCHOOL_CODE_CHARS) for _ in range(4))
-    bloco2 = "".join(random.choice(SCHOOL_CODE_CHARS) for _ in range(4))
+    bloco1 = "".join(choice(SCHOOL_CODE_CHARS) for _ in range(4))
+    bloco2 = "".join(choice(SCHOOL_CODE_CHARS) for _ in range(4))
     return f"ES-{bloco1}-{bloco2}"
 
 
@@ -272,7 +271,7 @@ def _clean_escola_payload(body: dict, partial: bool = False) -> dict:
     payload = {}
 
     if not partial or "nome" in body:
-        nome = (body.get("nome") or "").strip()
+        nome = (data.get("nome") or "").strip()
         if not nome:
             raise HTTPException(400, "Nome da escola e obrigatorio")
         payload["nome"] = nome
@@ -942,11 +941,12 @@ def list_usuarios(
 
 
 @router.post("/usuarios")
-def create_usuario(body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
-    email = (body.get("email") or "").strip().lower()
-    nome = (body.get("nome") or "").strip()
-    senha = body.get("senha") or ""
-    perfil_val = body.get("perfil", "coordenador")
+def create_usuario(body: AdminUsuarioCreate, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    data = body.model_dump()
+    email = (data.get("email") or "").strip().lower()
+    nome = (data.get("nome") or "").strip()
+    senha = data.get("senha") or ""
+    perfil_val = data.get("perfil", "coordenador")
 
     if perfil_val == "admin":
         raise HTTPException(403, "Admin e um login de desenvolvimento e nao pode ser criado pelo painel")
@@ -960,14 +960,14 @@ def create_usuario(body: dict, db: Session = Depends(get_db), current_user: Usua
         raise HTTPException(400, "E-mail invalido.")
     if not validate_email_domain(email):
         raise HTTPException(400, "E-mail deve terminar com @escola.pr.gov.br")
-    if len(senha) < 6:
-        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if not validate_senha_forte(senha):
+        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres e nao pode ser obvia")
     if not validate_senha_caracteres(senha):
         raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(400, "E-mail ja cadastrado")
 
-    escola_id = body.get("escola_id")
+    escola_id = data.get("escola_id")
     if escola_id and not db.query(Escola).filter(Escola.id == escola_id).first():
         raise HTTPException(404, "Escola nao encontrada")
     _tipo_limite = {"aluno": "alunos", "professor": "professores", "responsavel": "responsaveis"}.get(perfil_val)
@@ -980,26 +980,26 @@ def create_usuario(body: dict, db: Session = Depends(get_db), current_user: Usua
         senha_hash=hash_password(senha),
         perfil=perfil_val,
         escola_id=escola_id,
-        telefone=body.get("telefone"),
+        telefone=data.get("telefone"),
     )
     db.add(user)
     db.flush()
 
     if perfil_val in ("coordenador", "diretor"):
         prefix = "DIR" if perfil_val == "diretor" else "COORD"
-        registro = body.get("registro") or f"{prefix}{user.id:04d}"
+        registro = data.get("registro") or f"{prefix}{user.id:04d}"
         db.add(Coordenador(usuario_id=user.id, registro=registro))
     elif perfil_val == "professor":
-        registro = body.get("registro") or f"PROF{user.id:04d}"
+        registro = data.get("registro") or f"PROF{user.id:04d}"
         db.add(Professor(usuario_id=user.id, registro=registro))
     elif perfil_val == "aluno":
         from routers.auth import _generate_unique_responsavel_code
-        matricula = body.get("matricula") or f"USR{user.id:06d}"
+        matricula = data.get("matricula") or f"USR{user.id:06d}"
         db.add(Aluno(
             usuario_id=user.id,
             matricula=matricula,
             codigo_responsavel=_generate_unique_responsavel_code(db),
-            turma_id=body.get("turma_id"),
+            turma_id=data.get("turma_id"),
         ))
     elif perfil_val == "responsavel":
         db.add(Responsavel(usuario_id=user.id))
@@ -1024,15 +1024,15 @@ def toggle_usuario(user_id: int, db: Session = Depends(get_db), current_user: Us
 
 
 @router.put("/usuarios/{user_id}/senha")
-def reset_senha(user_id: int, body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+def reset_senha(user_id: int, body: ResetSenhaRequest, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
     user = db.query(Usuario).filter(Usuario.id == user_id).first()
     if not user:
         raise HTTPException(404, "Usuario nao encontrado")
     if user.perfil == PerfilEnum.admin:
         raise HTTPException(403, "Admin nao pode ser gerenciado por esta tela")
-    nova = body.get("senha", "")
-    if len(nova) < 6:
-        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    nova = body.senha or ""
+    if not validate_senha_forte(nova):
+        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres e nao pode ser obvia")
     if not validate_senha_caracteres(nova):
         raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     user.senha_hash = hash_password(nova)
@@ -1048,7 +1048,7 @@ def atribuir_escola(user_id: int, body: dict, db: Session = Depends(get_db), cur
         raise HTTPException(404, "Usuario nao encontrado")
     if user.perfil == PerfilEnum.admin:
         raise HTTPException(403, "Admin nao pode ser vinculado a escola")
-    escola_id = body.get("escola_id")
+    escola_id = data.get("escola_id")
     if escola_id and not db.query(Escola).filter(Escola.id == escola_id).first():
         raise HTTPException(404, "Escola nao encontrada")
     user.escola_id = escola_id
@@ -1379,58 +1379,89 @@ def excluir_atualizacao(update_id: int, db: Session = Depends(get_db), current_u
 
 @router.post("/backups/manual")
 def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
+    """Gera backup real quando possível.
+
+    SQLite: copia o arquivo .db.
+    PostgreSQL/Supabase: tenta usar pg_dump se disponível no ambiente.
+    Em produção séria, mantenha também backup nativo/agendado do Supabase.
+    """
     from pathlib import Path
     import shutil
-    if not DATABASE_URL.startswith("sqlite:///"):
+    import subprocess
 
-        raise HTTPException(400, "Backup local SQLite indisponivel para PostgreSQL/Supabase. Use os backups do provedor.")
-    db_path = Path(DATABASE_URL.replace("sqlite:///", "")) if DATABASE_URL.startswith("sqlite:///") else Path(__file__).resolve().parents[2] / "atlas.db"
-    if not db_path.exists():
-        alt = Path(__file__).resolve().parents[2] / "atlas.db"
-        db_path = alt if alt.exists() else db_path
-
-        raise HTTPException(
-            status_code=501,
-            detail=(
-                "Backup manual por arquivo local so funciona com SQLite. "
-                "Em producao com Supabase/PostgreSQL, use os backups nativos do Supabase "
-                "ou um pg_dump agendado no servidor."
-            ),
-        )
-    db_path = Path(DATABASE_URL.replace("sqlite:///", ""))
-
-    if not db_path.exists():
-        raise HTTPException(404, "Arquivo do banco SQLite nao encontrado para backup")
     backups_dir = Path(__file__).resolve().parents[2] / "backups"
     backups_dir.mkdir(exist_ok=True)
-    nome = f"atlas-backup-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}.db"
-    destino = backups_dir / nome
-    shutil.copy2(db_path, destino)
-    return {"filename": nome, "size_bytes": destino.stat().st_size, "created_at": datetime.utcnow().isoformat() + "Z", "download_url": f"/admin-global/backups/download/{nome}"}
+    timestamp = datetime.utcnow().strftime('%Y%m%d-%H%M%S')
+
+    if DATABASE_URL.startswith("sqlite:///"):
+        db_path = Path(DATABASE_URL.replace("sqlite:///", ""))
+        if not db_path.is_absolute():
+            db_path = Path(__file__).resolve().parents[2] / db_path
+        if not db_path.exists():
+            raise HTTPException(404, "Arquivo do banco SQLite nao encontrado para backup")
+        nome = f"atlas-backup-{timestamp}.db"
+        destino = backups_dir / nome
+        shutil.copy2(db_path, destino)
+    else:
+        pg_dump = shutil.which("pg_dump")
+        if not pg_dump:
+            raise HTTPException(
+                status_code=501,
+                detail=(
+                    "pg_dump nao esta instalado no ambiente. Use backups nativos do Supabase "
+                    "ou instale pg_dump/rode backup agendado fora do Render."
+                ),
+            )
+        nome = f"atlas-backup-{timestamp}.dump"
+        destino = backups_dir / nome
+        result = subprocess.run(
+            [pg_dump, "--format=custom", "--no-owner", "--no-privileges", DATABASE_URL, "--file", str(destino)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=120,
+        )
+        if result.returncode != 0:
+            destino.unlink(missing_ok=True)
+            raise HTTPException(500, "Falha ao gerar backup PostgreSQL com pg_dump")
+
+    return {
+        "filename": nome,
+        "size_bytes": destino.stat().st_size,
+        "created_at": datetime.utcnow().isoformat() + "Z",
+        "download_url": f"/api/admin-global/backups/download/{nome}",
+    }
 
 
 @router.get("/backups")
 def listar_backups(_=Depends(admin_only)):
     from pathlib import Path
-    if not DATABASE_URL.startswith("sqlite:///"):
-        return {"items": [], "automatico": "Em PostgreSQL/Supabase, use os backups do provedor e nao arquivos .db locais."}
     backups_dir = Path(__file__).resolve().parents[2] / "backups"
     backups_dir.mkdir(exist_ok=True)
     items = []
-    for f in sorted(backups_dir.glob("*.db"), key=lambda x: x.stat().st_mtime, reverse=True):
-        items.append({"filename": f.name, "size_bytes": f.stat().st_size, "created_at": datetime.fromtimestamp(f.stat().st_mtime).isoformat()})
-    return {"items": items, "automatico": "O backend deixa a estrutura pronta; agende a chamada /admin-global/backups/manual a cada 24h no servidor."}
+    arquivos = list(backups_dir.glob("*.db")) + list(backups_dir.glob("*.dump")) + list(backups_dir.glob("*.sql"))
+    for f in sorted(arquivos, key=lambda x: x.stat().st_mtime, reverse=True):
+        items.append({
+            "filename": f.name,
+            "size_bytes": f.stat().st_size,
+            "created_at": datetime.fromtimestamp(f.stat().st_mtime).isoformat(),
+        })
+    return {
+        "items": items,
+        "automatico": "Configure backup nativo no Supabase e/ou agende /api/admin-global/backups/manual fora do horario de pico.",
+    }
 
 
 @router.get("/backups/download/{filename}")
 def baixar_backup(filename: str, _=Depends(admin_only)):
     from pathlib import Path
-    if not DATABASE_URL.startswith("sqlite:///"):
-        raise HTTPException(400, "Downloads de backup local existem apenas para SQLite.")
-    if "/" in filename or "\\" in filename:
+    if "/" in filename or "\\" in filename or ".." in filename:
         raise HTTPException(400, "Nome invalido")
-    path = Path(__file__).resolve().parents[2] / "backups" / filename
-    if not path.exists():
+    if not filename.endswith((".db", ".dump", ".sql")):
+        raise HTTPException(400, "Extensao invalida")
+    path = (Path(__file__).resolve().parents[2] / "backups" / filename).resolve()
+    backups_root = (Path(__file__).resolve().parents[2] / "backups").resolve()
+    if backups_root not in path.parents or not path.exists():
         raise HTTPException(404, "Backup nao encontrado")
     return FileResponse(str(path), filename=filename, media_type="application/octet-stream")
 

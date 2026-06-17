@@ -31,6 +31,15 @@ def _add_col_if_missing(conn, insp, table: str, col: str, definition: str):
             conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {definition}"))
 
 
+def _create_index_if_missing(conn, insp, table: str, index_name: str, columns: str):
+    if table not in insp.get_table_names():
+        return
+    existing = {idx["name"] for idx in insp.get_indexes(table)}
+    if index_name in existing:
+        return
+    conn.execute(text(f"CREATE INDEX {index_name} ON {table} ({columns})"))
+
+
 def _run_migrations():
     import random
     from routers.auth import gerar_codigo_responsavel
@@ -134,6 +143,19 @@ def _run_migrations():
             cols_j = [c["name"] for c in insp.get_columns("justificativas")]
             if "criado_por" not in cols_j:
                 conn.execute(text("ALTER TABLE justificativas ADD COLUMN criado_por INTEGER REFERENCES usuarios(id)"))
+
+        # Índices importantes para produção/multi-escola. Sem isso, listas grandes começam a travar.
+        _create_index_if_missing(conn, insp, "usuarios", "ix_usuarios_email_lookup", "email")
+        _create_index_if_missing(conn, insp, "usuarios", "ix_usuarios_escola_perfil", "escola_id, perfil")
+        _create_index_if_missing(conn, insp, "alunos", "ix_alunos_usuario_lookup", "usuario_id")
+        _create_index_if_missing(conn, insp, "alunos", "ix_alunos_turma_lookup", "turma_id")
+        _create_index_if_missing(conn, insp, "professores", "ix_professores_usuario_lookup", "usuario_id")
+        _create_index_if_missing(conn, insp, "documentos", "ix_documentos_escola_created", "escola_id, created_at")
+        _create_index_if_missing(conn, insp, "comunicados", "ix_comunicados_escola_created", "escola_id, created_at")
+        _create_index_if_missing(conn, insp, "notificacoes", "ix_notificacoes_usuario_created", "usuario_id, created_at")
+        _create_index_if_missing(conn, insp, "contract_leads", "ix_contract_leads_status_created", "status, created_at")
+        _create_index_if_missing(conn, insp, "auditoria", "ix_auditoria_usuario_created", "usuario_id, created_at")
+        _create_index_if_missing(conn, insp, "auditoria", "ix_auditoria_escola_created", "escola_id, created_at")
 
 _run_migrations()
 
@@ -370,7 +392,7 @@ from utils.security import require_perfil
 @app.post("/api/calendario/sync-seed", tags=["Calendário"])
 async def sync_seed_calendar(
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador", "aluno", "responsavel")),
+    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador")),
 ):
     from services.seed_calendar import get_seed_events
     _SEED_MARKER = "[SEED-PR]"
@@ -425,3 +447,9 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/health/db", include_in_schema=False)
+def health_db(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {"status": "ok", "database": "ok"}

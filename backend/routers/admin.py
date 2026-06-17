@@ -7,7 +7,7 @@ from models.models import Usuario, Aluno, Professor, Turma, Disciplina, Coordena
 from schemas.schemas import (
     AlunoCreate, AlunoOut, ProfessorCreate, ProfessorOut,
     TurmaCreate, TurmaOut, DisciplinaCreate, DisciplinaOut,
-    UsuarioOut, UsuarioUpdate
+    UsuarioOut, UsuarioUpdate, ProfissionalEscolaCreate
 )
 from utils.security import (
     get_current_user,
@@ -19,6 +19,7 @@ from utils.security import (
     validate_nome_seguro,
     validate_email_formato,
     validate_senha_caracteres,
+    validate_senha_forte,
 )
 from utils.planos import check_limite_plano
 
@@ -79,12 +80,13 @@ def _mask_codigo_responsavel(codigo: Optional[str]) -> Optional[str]:
 def _create_school_professional(
     db: Session,
     current_user: Usuario,
-    body: dict,
+    body: ProfissionalEscolaCreate,
 ):
-    nome = (body.get("nome") or "").strip()
-    email = (body.get("email") or "").strip().lower()
-    senha = body.get("senha") or ""
-    perfil = (body.get("perfil") or "coordenador").strip().lower()
+    data = body.model_dump() if hasattr(body, "model_dump") else body
+    nome = (data.get("nome") or "").strip()
+    email = (data.get("email") or "").strip().lower()
+    senha = data.get("senha") or ""
+    perfil = (data.get("perfil") or "coordenador").strip().lower()
 
     if perfil not in {"coordenador", "professor"}:
         raise HTTPException(400, "Perfil invalido para esta operacao")
@@ -96,14 +98,14 @@ def _create_school_professional(
         raise HTTPException(400, "E-mail invalido.")
     if not validate_email_domain(email):
         raise HTTPException(400, "E-mail deve terminar com @escola.pr.gov.br")
-    if len(senha) < 6:
-        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if not validate_senha_forte(senha):
+        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres e nao pode ser obvia")
     if not validate_senha_caracteres(senha):
         raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == email).first():
         raise HTTPException(400, "E-mail ja cadastrado")
 
-    escola_id = _require_school_id(current_user, body.get("escola_id"))
+    escola_id = _require_school_id(current_user, data.get("escola_id"))
     escola = db.query(Escola).filter(Escola.id == escola_id, Escola.ativo == True).first()
     if not escola:
         raise HTTPException(404, "Escola nao encontrada")
@@ -115,18 +117,18 @@ def _create_school_professional(
         email=email,
         senha_hash=hash_password(senha),
         perfil=perfil,
-        telefone=(body.get("telefone") or None),
+        telefone=(data.get("telefone") or None),
         escola_id=escola_id,
     )
     db.add(user)
     db.flush()
 
     if perfil == "coordenador":
-        registro = (body.get("registro") or f"COORD{user.id:04d}").strip()
+        registro = (data.get("registro") or f"COORD{user.id:04d}").strip()
         db.add(Coordenador(usuario_id=user.id, registro=registro))
     else:
-        registro = (body.get("registro") or f"PROF{user.id:04d}").strip()
-        formacao = (body.get("formacao") or None)
+        registro = (data.get("registro") or f"PROF{user.id:04d}").strip()
+        formacao = (data.get("formacao") or None)
         db.add(Professor(usuario_id=user.id, registro=registro, formacao=formacao))
 
     db.add(Auditoria(
@@ -204,8 +206,8 @@ def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=
         raise HTTPException(400, "E-mail invalido.")
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
-    if len(body.senha or "") < 6:
-        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if not validate_senha_forte(body.senha or ""):
+        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres e nao pode ser obvia")
     if not validate_senha_caracteres(body.senha):
         raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == body.email).first():
@@ -327,8 +329,8 @@ def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), curre
         raise HTTPException(400, "E-mail invalido.")
     if not validate_email_domain(body.email):
         raise HTTPException(400, "Domínio de e-mail não permitido")
-    if len(body.senha or "") < 6:
-        raise HTTPException(400, "Senha deve ter no minimo 6 caracteres")
+    if not validate_senha_forte(body.senha or ""):
+        raise HTTPException(400, "Senha deve ter no minimo 8 caracteres e nao pode ser obvia")
     if not validate_senha_caracteres(body.senha):
         raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     if db.query(Usuario).filter(Usuario.email == body.email).first():
@@ -512,7 +514,7 @@ def list_profissionais(
 
 @router.post("/profissionais")
 def create_profissional(
-    body: dict,
+    body: ProfissionalEscolaCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(director_manager),
 ):

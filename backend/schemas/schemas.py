@@ -134,6 +134,77 @@ class ContractLeadStatusUpdate(BaseModel):
     status: str
 
 
+
+# ── Segurança / payloads restritos ───────────────────────────────────────────
+class CodigoEscolarRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    codigo_escolar: str = Field(min_length=5, max_length=20)
+
+
+class CodigoResponsavelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    codigo: str = Field(min_length=5, max_length=20)
+
+
+class ProfissionalEscolaCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str = Field(min_length=3, max_length=200)
+    email: str = Field(min_length=5, max_length=200)
+    senha: str = Field(min_length=8, max_length=128)
+    perfil: str = Field(default="coordenador", max_length=20)
+    telefone: Optional[str] = Field(default=None, max_length=30)
+    registro: Optional[str] = Field(default=None, max_length=50)
+    formacao: Optional[str] = Field(default=None, max_length=200)
+    escola_id: Optional[int] = None
+
+
+class AdminUsuarioCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str = Field(min_length=3, max_length=200)
+    email: str = Field(min_length=5, max_length=200)
+    senha: str = Field(min_length=8, max_length=128)
+    perfil: str = Field(default="coordenador", max_length=20)
+    escola_id: Optional[int] = None
+    telefone: Optional[str] = Field(default=None, max_length=30)
+    registro: Optional[str] = Field(default=None, max_length=50)
+    formacao: Optional[str] = Field(default=None, max_length=200)
+    matricula: Optional[str] = Field(default=None, max_length=50)
+    turma_id: Optional[int] = None
+
+
+class ResetSenhaRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    senha: str = Field(min_length=8, max_length=128)
+
+
+class TicketSuporteCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    titulo: str = Field(min_length=3, max_length=200)
+    categoria: str = Field(min_length=2, max_length=100)
+    descricao: str = Field(min_length=10, max_length=3000)
+    prioridade: str = Field(default="media", max_length=20)
+
+
+class TicketSuporteUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Optional[str] = Field(default=None, max_length=20)
+    resposta_admin: Optional[str] = Field(default=None, max_length=3000)
+
+
+class ChamadoSaudeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    categoria: str = Field(default="acolhimento", max_length=100)
+    descricao: str = Field(min_length=10, max_length=3000)
+
+
 # ── Turma ─────────────────────────────────────────────────────────────────────
 class TurmaBase(BaseModel):
     nome: str

@@ -31,6 +31,14 @@ async def _validate_upload(arquivo: UploadFile) -> bytes:
     content = await arquivo.read()
     if len(content) > _MAX_SIZE:
         raise HTTPException(400, "Arquivo muito grande. Limite: 10 MB")
+    if ext == "pdf" and not content.startswith(b"%PDF"):
+        raise HTTPException(400, "PDF invalido")
+    if ext in {"jpg", "jpeg"} and not content.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(400, "Imagem JPEG invalida")
+    if ext == "png" and not content.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(400, "Imagem PNG invalida")
+    if ext in {"doc", "docx"} and b"<script" in content[:4096].lower():
+        raise HTTPException(400, "Documento invalido")
     return content
 
 

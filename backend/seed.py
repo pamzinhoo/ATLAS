@@ -6,11 +6,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 
+from config import settings
 from database import Base, SessionLocal, engine
 from models.models import Escola
 
 
 def reset_database():
+    if not settings.DEV_MODE and os.getenv("ALLOW_PROD_SEED_RESET") != "true":
+        raise RuntimeError("Reset de seed bloqueado em producao. Defina ALLOW_PROD_SEED_RESET=true apenas se tiver certeza.")
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
 

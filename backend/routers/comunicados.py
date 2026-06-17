@@ -152,6 +152,12 @@ async def upload_anexo(
     content = await file.read()
     if len(content) > _MAX_SIZE:
         raise HTTPException(400, "Arquivo muito grande. Limite: 5 MB")
+    if ext == "pdf" and not content.startswith(b"%PDF"):
+        raise HTTPException(400, "PDF invalido")
+    if ext in {"jpg", "jpeg"} and not content.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(400, "Imagem JPEG invalida")
+    if ext == "png" and not content.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(400, "Imagem PNG invalida")
 
     fname = f"{uuid.uuid4()}.{ext}"
     path = os.path.join(UPLOAD_DIR, fname)

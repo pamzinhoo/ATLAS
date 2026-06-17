@@ -1,12 +1,17 @@
-from fastapi import Request
-from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
 from collections import defaultdict
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+
 from config import settings
 
-login_attempts: dict = defaultdict(list)
+# Rate limit em memoria: suficiente para Render single instance.
+# Para varias instancias/produção maior, migrar para Redis/Upstash.
+rate_limit_hits: dict[str, list[datetime]] = defaultdict(list)
+login_attempts: dict[str, list[datetime]] = defaultdict(list)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -16,6 +21,12 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+        if not settings.DEV_MODE:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+            # CSP conservadora para API; não força política no frontend estático.
+            if request.url.path.startswith("/api"):
+                response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
         return response
 
 
@@ -27,9 +38,11 @@ class CsrfProtectionMiddleware(BaseHTTPMiddleware):
                 origin = request.headers.get("origin")
                 referer = request.headers.get("referer")
                 source = origin or referer
+                if not source and not settings.DEV_MODE:
+                    return JSONResponse(status_code=403, content={"detail": "Origem ausente"})
                 if source:
                     source_origin = _origin(source)
-                    allowed = {_origin(o) for o in settings.cors_origins() if o}
+                    allowed = {_origin(o) for o in settings.cors_origins() if o and o != "null"}
                     allowed.add(_origin(settings.BACKEND_URL))
                     if source_origin not in allowed:
                         return JSONResponse(status_code=403, content={"detail": "Origem CSRF invalida"})
@@ -43,22 +56,55 @@ def _origin(value: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",", 1)[0].strip() or "unknown"
+    return request.client.host if request.client else "unknown"
+
+
+def _prune(key: str, window_seconds: int) -> None:
+    now = datetime.utcnow()
+    window = now - timedelta(seconds=window_seconds)
+    rate_limit_hits[key] = [t for t in rate_limit_hits[key] if t > window]
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
+    # Endpoints caros/públicos. Login mantém lógica especial por falha.
+    STRICT_POST_PREFIXES = (
+        "/api/auth/cadastro",
+        "/api/auth/refresh",
+        "/api/auth/password-reset",
+        "/api/auth/magic-link",
+        "/api/contracts/public",
+        "/api/contracts/",
+        "/api/suporte/tickets",
+        "/api/saude/chamados",
+    )
+
     async def dispatch(self, request: Request, call_next):
-        if request.url.path == "/api/auth/login" and request.method == "POST":
-            ip = request.client.host if request.client else "unknown"
+        path = request.url.path.rstrip("/") or "/"
+        method = request.method.upper()
+        ip = _client_ip(request)
+
+        if path == "/api/auth/login" and method == "POST":
             now = datetime.utcnow()
             window = now - timedelta(seconds=settings.RATE_LIMIT_WINDOW_SECONDS)
             login_attempts[ip] = [t for t in login_attempts[ip] if t > window]
+            if len(login_attempts[ip]) >= settings.RATE_LIMIT_ATTEMPTS:
+                return JSONResponse(status_code=429, content={"detail": "Muitas tentativas de login. Aguarde alguns minutos."})
             response = await call_next(request)
             if response.status_code in (400, 401, 403):
                 login_attempts[ip].append(now)
-                if len(login_attempts[ip]) >= settings.RATE_LIMIT_ATTEMPTS:
-                    return JSONResponse(
-                        status_code=429,
-                        content={"detail": "Muitas tentativas de login. Aguarde 15 minutos."}
-                    )
             elif response.status_code < 400:
                 login_attempts.pop(ip, None)
             return response
+
+        if method == "POST" and any(path.startswith(prefix.rstrip("/")) for prefix in self.STRICT_POST_PREFIXES):
+            key = f"{ip}:{path}"
+            _prune(key, settings.RATE_LIMIT_WINDOW_SECONDS)
+            if len(rate_limit_hits[key]) >= settings.RATE_LIMIT_ATTEMPTS:
+                return JSONResponse(status_code=429, content={"detail": "Muitas requisicoes. Aguarde alguns minutos."})
+            rate_limit_hits[key].append(datetime.utcnow())
+
         return await call_next(request)

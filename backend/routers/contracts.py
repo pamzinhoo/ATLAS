@@ -6,11 +6,11 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.models import Auditoria, ContractLead, Usuario
 from schemas.schemas import ContractLeadPublicCreate, ContractLeadStatusUpdate
-from utils.security import require_perfil
+from utils.security import require_perfil, clamp_pagination
 
 router = APIRouter(tags=["Contracts"])
 admin_only = require_perfil("admin")
-ALLOWED_STATUS = {"novo", "em análise", "contatado", "fechado", "recusado"}
+ALLOWED_STATUS = {"novo", "em_contato", "reuniao_marcada", "proposta_enviada", "em_implantacao", "ativo", "perdido", "em análise", "contatado", "fechado", "recusado"}
 EMAIL_RE = re.compile(r"^[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}$", re.IGNORECASE)
 
 
@@ -42,9 +42,16 @@ def _clean_email(value: str) -> str:
 
 def _clean_status(value: str) -> str:
     status = (_clean_text(value, 20, required=True) or "").lower()
-    if status == "em analise":
-        return "em análise"
-    return status
+    aliases = {
+        "em analise": "em análise",
+        "em contato": "em_contato",
+        "reuniao marcada": "reuniao_marcada",
+        "reunião marcada": "reuniao_marcada",
+        "proposta enviada": "proposta_enviada",
+        "em implantacao": "em_implantacao",
+        "em implantação": "em_implantacao",
+    }
+    return aliases.get(status, status)
 
 
 def _create_contract_lead(body: ContractLeadPublicCreate, db: Session):
@@ -84,10 +91,17 @@ def create_contract_lead_public(body: ContractLeadPublicCreate, db: Session = De
 
 @router.get("/admin")
 def list_contract_leads(
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
     db: Session = Depends(get_db),
     _: Usuario = Depends(admin_only),
 ):
-    leads = db.query(ContractLead).order_by(ContractLead.created_at.desc(), ContractLead.id.desc()).all()
+    limit, offset = clamp_pagination(limit, offset, 200)
+    q = db.query(ContractLead)
+    if status:
+        q = q.filter(ContractLead.status == _clean_status(status))
+    leads = q.order_by(ContractLead.created_at.desc(), ContractLead.id.desc()).offset(offset).limit(limit).all()
     return [
         {
             "id": lead.id,

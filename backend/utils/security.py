@@ -39,6 +39,65 @@ def validate_senha_caracteres(senha: str) -> bool:
     return bool(senha) and bool(SENHA_REGEX.match(senha))
 
 
+
+SENHAS_FRACAS = {
+    "123456", "1234567", "12345678", "123456789", "1234567890",
+    "password", "password1", "senha", "senha123", "atlas", "atlas123",
+    "qwerty", "qwerty123", "admin", "admin123", "joao123",
+}
+
+
+def validate_senha_forte(senha: str) -> bool:
+    """Validação mínima para senha de conta escolar em produção.
+
+    Não exige regra absurda, mas bloqueia senhas curtas e senhas óbvias.
+    """
+    value = senha or ""
+    normalized = value.strip().lower()
+    if len(value) < 8:
+        return False
+    if normalized in SENHAS_FRACAS:
+        return False
+    if not validate_senha_caracteres(value):
+        return False
+    return True
+
+
+def normalizar_escola_id_usuario(user) -> int | None:
+    """Busca escola_id mesmo quando o vínculo está em aluno/responsável."""
+    if getattr(user, "escola_id", None):
+        return user.escola_id
+    aluno = getattr(user, "aluno", None)
+    if aluno and getattr(aluno, "usuario", None):
+        return aluno.usuario.escola_id
+    responsavel = getattr(user, "responsavel", None)
+    aluno_resp = responsavel.aluno if responsavel and getattr(responsavel, "aluno", None) else None
+    if aluno_resp and getattr(aluno_resp, "usuario", None):
+        return aluno_resp.usuario.escola_id
+    return None
+
+
+def require_same_school(current_user, escola_id: int | None) -> None:
+    """Bloqueia acesso entre escolas. Admin global continua com acesso global."""
+    perfil = getattr(getattr(current_user, "perfil", None), "value", str(getattr(current_user, "perfil", "")))
+    if perfil == "admin":
+        return
+    if not escola_id or normalizar_escola_id_usuario(current_user) != escola_id:
+        raise HTTPException(status_code=403, detail="Acesso negado para outra escola")
+
+
+def clamp_pagination(limit: int = 50, offset: int = 0, max_limit: int = 100) -> tuple[int, int]:
+    try:
+        limit = int(limit)
+    except Exception:
+        limit = 50
+    try:
+        offset = int(offset)
+    except Exception:
+        offset = 0
+    return max(1, min(limit, max_limit)), max(0, offset)
+
+
 def _fernet() -> Fernet:
     key = sha256(settings.SECRET_KEY.encode()).digest()
     return Fernet(base64.urlsafe_b64encode(key))
