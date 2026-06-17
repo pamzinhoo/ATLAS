@@ -1039,8 +1039,7 @@ async function renderSaUsuários() {
   let escolas = [], usuarios = [];
   try {
     escolas = await api.adminPlatform.escolas();
-    const todos = await api.adminPlatform.usuarios({});
-    usuarios = todos.filter(u => ['diretor','coordenador'].includes(String(u.perfil)));
+    usuarios = await api.adminPlatform.usuarios({});
   } catch {}
   const escolaOpts = escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
 
@@ -1050,8 +1049,7 @@ async function renderSaUsuários() {
       const escola = document.getElementById('sa-u-escola')?.value || '';
       const perfil = document.getElementById('sa-u-perfil')?.value || '';
       try {
-        const todos = await api.adminPlatform.usuarios({});
-        let filtrados = todos.filter(u => ['diretor','coordenador'].includes(String(u.perfil)));
+        let filtrados = await api.adminPlatform.usuarios({});
         if (q) filtrados = filtrados.filter(u => `${u.nome} ${u.email} ${u.id}`.toLowerCase().includes(q));
         if (escola) filtrados = filtrados.filter(u => String(u.escola_id || '') === String(escola));
         if (perfil) filtrados = filtrados.filter(u => String(u.perfil) === perfil);
@@ -1080,22 +1078,22 @@ async function renderSaUsuários() {
   }, 100);
 
   return `
-    <div class="page-header"><h2>Gestão de Diretores e Coordenadores</h2></div>
+    <div class="page-header"><h2>Gestão de Usuários</h2></div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px">
       ${filterInput('sa-u-busca')}
       <select id="sa-u-escola" style="${selStyle()}"><option value="">Todas as escolas</option>${escolaOpts}</select>
-      <select id="sa-u-perfil" style="${selStyle()}"><option value="">Diretores e Coordenadores</option><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option></select>
+      <select id="sa-u-perfil" style="${selStyle()}"><option value="">Todos os perfis</option><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option><option value="professor">Professor</option><option value="aluno">Aluno</option><option value="responsavel">Responsável</option></select>
       <button class="btn btn-primary" id="btn-sa-novo-user" style="margin-left:auto">+ Novo Usuário</button>
     </div>
     <div class="card" id="sa-users-wrap"><div class="loading"><div class="spinner"></div> Carregando...</div></div>
     <div class="modal-overlay" id="modal-sa-user">
       <div class="modal" style="max-width:500px">
-        <div class="modal-header"><h3>Novo Diretor/Coordenador</h3><button class="modal-close" id="modal-sa-user-close">x</button></div>
+        <div class="modal-header"><h3>Novo Usuário</h3><button class="modal-close" id="modal-sa-user-close">x</button></div>
         <div class="form-row">
           <div class="field" style="grid-column:1/-1"><label>Nome completo *</label><input type="text" id="sa-u-nome" maxlength="200"></div>
           <div class="field"><label>E-mail *</label><input type="email" id="sa-u-email" maxlength="200" placeholder="email@escola.pr.gov.br"></div>
           <div class="field"><label>Senha *</label><input type="password" id="sa-u-senha-new" placeholder="Minimo 6 caracteres"></div>
-          <div class="field"><label>Perfil</label><select id="sa-u-perfil-new"><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option></select></div>
+          <div class="field"><label>Perfil</label><select id="sa-u-perfil-new"><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option><option value="professor">Professor</option><option value="aluno">Aluno</option><option value="responsavel">Responsável</option></select></div>
           <div class="field"><label>Escola</label><select id="sa-u-escola-new"><option value="">Sem escola vinculada</option>${escolaOpts}</select></div>
         </div>
         <button class="btn btn-primary" id="btn-sa-salvar-user" style="margin-top:14px;width:100%">Criar Usuário</button>

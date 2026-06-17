@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./atlas.db"
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: int = 20
     ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES: int = 20
@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/google/callback"
     GOOGLE_ALLOWED_EMAIL_DOMAIN: str = "@escola.pr.gov.br"
+    MICROSOFT_CLIENT_ID: str = ""
+    MICROSOFT_CLIENT_SECRET: str = ""
+    MICROSOFT_REDIRECT_URI: str = "http://localhost:8000/api/auth/microsoft/callback"
+    MICROSOFT_TENANT_ID: str = "common"
+    MICROSOFT_ALLOWED_EMAIL_DOMAIN: str = ""
+    WEBAUTHN_RP_ID: str = "localhost"
+    WEBAUTHN_RP_NAME: str = "ATLAS"
+    # Magic Link: login alternativo sem senha para usuarios ja cadastrados
+    MAGIC_LINK_ENABLED: bool = True
     OPENAI_API_KEY: str = ""
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587

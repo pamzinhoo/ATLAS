@@ -44,6 +44,15 @@ class Usuario(Base):
     suporte_sessoes_admin = relationship("SuporteSessao", foreign_keys="SuporteSessao.admin_id", back_populates="admin")
     suporte_sessoes_usuario = relationship("SuporteSessao", foreign_keys="SuporteSessao.usuario_id", back_populates="usuario")
     email_verification_tokens = relationship("EmailVerificationToken", back_populates="usuario")
+    mfa_enabled = Column(Boolean, default=False)
+    mfa_secret_enc = Column(String(500), nullable=True)
+    provider = Column(String(50), nullable=True)
+    provider_sub = Column(String(500), nullable=True)
+    refresh_tokens = relationship("RefreshToken", back_populates="usuario", cascade="all, delete-orphan")
+    mfa_backup_codes = relationship("MFABackupCode", back_populates="usuario", cascade="all, delete-orphan")
+    password_reset_tokens = relationship("PasswordResetToken", back_populates="usuario", cascade="all, delete-orphan")
+    passkey_credentials = relationship("PasskeyCredential", back_populates="usuario", cascade="all, delete-orphan")
+    magic_link_tokens = relationship("MagicLinkToken", back_populates="usuario", cascade="all, delete-orphan")
 
 
 class EmailVerificationToken(Base):
@@ -57,6 +66,82 @@ class EmailVerificationToken(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     usuario = relationship("Usuario", back_populates="email_verification_tokens")
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    # SHA-256 do token bruto (64 hex chars). Nunca armazenar o token em texto puro.
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    # Agrupa toda a cadeia de rotações de uma mesma sessão de login.
+    family_id = Column(String(36), nullable=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    # Aponta para o token que substituiu este após rotação.
+    replaced_by_id = Column(Integer, nullable=True)
+    ip_address = Column(String(50), nullable=True)
+    user_agent = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario", back_populates="refresh_tokens")
+
+
+class MFABackupCode(Base):
+    __tablename__ = "mfa_backup_codes"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    code_hash = Column(String(64), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario", back_populates="mfa_backup_codes")
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    ip_address = Column(String(50), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario", back_populates="password_reset_tokens")
+
+
+class MagicLinkToken(Base):
+    __tablename__ = "magic_link_tokens"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    # SHA-256 hex of the raw token. Raw token is never persisted.
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    ip_address = Column(String(50), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario", back_populates="magic_link_tokens")
+
+
+class PasskeyCredential(Base):
+    __tablename__ = "passkey_credentials"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    # base64url-encoded credential ID from the authenticator (used as lookup key)
+    # Max WebAuthn credential ID is 1023 bytes → 1364 chars base64url
+    credential_id = Column(String(1366), unique=True, nullable=False, index=True)
+    # base64url-encoded COSE public key (never the private key)
+    public_key = Column(Text, nullable=False)
+    sign_count = Column(Integer, default=0, nullable=False)
+    # Authenticator AAGUID (identifies the authenticator model, not the user)
+    aaguid = Column(String(36), nullable=True)
+    name = Column(String(200), nullable=True)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario", back_populates="passkey_credentials")
 
 
 class Turma(Base):
@@ -442,6 +527,7 @@ class Notificacao(Base):
     tipo = Column(String(50), nullable=True)
     lida = Column(Boolean, default=False)
     link = Column(String(500), nullable=True)
+    comunicado_id = Column(Integer, ForeignKey("comunicados.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     usuario = relationship("Usuario", back_populates="notificacoes")

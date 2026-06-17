@@ -7,6 +7,7 @@ import smtplib
 from secrets import token_urlsafe
 from typing import Optional
 from urllib.parse import urlencode
+import uuid
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
@@ -16,12 +17,14 @@ from sqlalchemy.orm import Session
 
 from config import settings
 from database import get_db
-from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema, EmailVerificationToken
-from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate
+from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema, EmailVerificationToken, RefreshToken, MFABackupCode, PasswordResetToken, MagicLinkToken
+from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate, MfaCodeBody, MfaBackupBody, MfaDisableBody, PasswordResetRequestBody, PasswordResetConfirmBody, MagicLinkRequestBody, MagicLinkConfirmBody
 from utils.security import (
     verify_password, hash_password, create_access_token, create_refresh_token,
     decode_token, validate_email_domain, get_current_user, require_perfil,
-    get_user_access_status,
+    get_user_access_status, hash_token,
+    MFA_MANDATORY_PROFILES, encrypt_totp_secret, decrypt_totp_secret,
+    generate_totp_secret, verify_totp, totp_provisioning_uri,
 )
 
 router = APIRouter(tags=["Autenticacao"])
@@ -37,13 +40,36 @@ GOOGLE_PLACEHOLDER_VALUES = {
     "seu_google_client_secret",
     "sua-url-real-do-backend/api/auth/google/callback",
 }
+MICROSOFT_AUTH_URL = "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize"
+MICROSOFT_TOKEN_URL = "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"
+MICROSOFT_JWKS_URL = "https://login.microsoftonline.com/{tenant}/discovery/v2.0/keys"
+MICROSOFT_ISSUER_PREFIX = "https://login.microsoftonline.com/"
+MICROSOFT_PLACEHOLDER_VALUES = {"", "seu_microsoft_client_id", "seu_microsoft_client_secret"}
 RESPONSAVEL_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 login_failures: dict[str, dict] = {}
+mfa_failures: dict[str, dict] = {}
 LOGIN_LOCKS = ((8, 15), (5, 10), (3, 5))
+MFA_LOCKS = ((5, 15), (3, 5))
 ACCESS_COOKIE = "atlas_access"
 REFRESH_COOKIE = "atlas_refresh"
 SUPPORT_RETURN_COOKIE = "atlas_support_return"
+MFA_PENDING_COOKIE = "atlas_mfa_pending"
 EMAIL_VERIFICATION_EXPIRE_HOURS = 24
+MFA_PENDING_EXPIRE_MINUTES = 5
+MFA_BACKUP_CODE_COUNT = 8
+PASSWORD_RESET_EXPIRE_MINUTES = 20
+reset_request_attempts: dict[str, dict] = {}
+reset_confirm_attempts: dict[str, dict] = {}
+RESET_REQUEST_LOCKS = ((3, 15),)
+RESET_CONFIRM_LOCKS = ((10, 30), (5, 10))
+# Magic Link: login alternativo sem senha, escopo = usuarios ja cadastrados
+MAGIC_LINK_EXPIRE_MINUTES = 10
+magic_link_email_attempts: dict[str, dict] = {}
+magic_link_ip_attempts: dict[str, dict] = {}
+magic_link_confirm_attempts: dict[str, dict] = {}
+MAGIC_LINK_EMAIL_LOCKS = ((3, 15),)   # 3 por e-mail por 15 min
+MAGIC_LINK_IP_LOCKS = ((5, 15),)      # 5 por IP por 15 min
+MAGIC_LINK_CONFIRM_LOCKS = ((5, 10),) # 5 falhas por IP por 10 min
 
 
 def _cookie_secure() -> bool:
@@ -69,7 +95,7 @@ def _refresh_max_age_seconds(user: Optional[Usuario] = None) -> int:
     return settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
 
 
-def _set_auth_cookies(response: Response, tokens: TokenResponse, user: Optional[Usuario] = None) -> None:
+def _set_auth_cookies(response: Response, tokens: TokenResponse, user: Optional[Usuario] = None, lembrar: bool = True) -> None:
     cookie_base = {
         "httponly": True,
         "secure": _cookie_secure(),
@@ -82,10 +108,13 @@ def _set_auth_cookies(response: Response, tokens: TokenResponse, user: Optional[
         max_age=_access_max_age_seconds(user),
         **cookie_base,
     )
+    # lembrar=False → session cookie (sem max-age); fecha o browser, encerra a sessão.
+    # lembrar=True  → cookie persistente com max-age completo.
+    refresh_max_age = _refresh_max_age_seconds(user) if lembrar else None
     response.set_cookie(
         REFRESH_COOKIE,
         tokens.refresh_token or "",
-        max_age=_refresh_max_age_seconds(user),
+        max_age=refresh_max_age,
         **cookie_base,
     )
 
@@ -125,6 +154,154 @@ def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(REFRESH_COOKIE, **cookie_base)
     response.delete_cookie(SUPPORT_RETURN_COOKIE, **cookie_base)
 
+
+# ── Refresh token rotation helpers ───────────────────────────────────────────
+
+def _refresh_expires_at(user: Optional[Usuario] = None) -> datetime:
+    if _is_admin_user(user):
+        return datetime.utcnow() + timedelta(minutes=settings.ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES)
+    return datetime.utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+
+
+def _store_refresh_token(
+    db: Session,
+    user: Usuario,
+    token_value: str,
+    family_id: str,
+    *,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> RefreshToken:
+    rt = RefreshToken(
+        usuario_id=user.id,
+        token_hash=hash_token(token_value),
+        family_id=family_id,
+        expires_at=_refresh_expires_at(user),
+        ip_address=ip_address,
+        user_agent=(user_agent or "")[:500] or None,
+    )
+    db.add(rt)
+    return rt
+
+
+def _revoke_family(db: Session, family_id: str) -> None:
+    db.query(RefreshToken).filter(
+        RefreshToken.family_id == family_id,
+        RefreshToken.revoked_at.is_(None),
+    ).update({"revoked_at": datetime.utcnow()}, synchronize_session=False)
+
+
+def _audit(db: Session, user_id: int, acao: str, ip: Optional[str] = None, dados: Optional[dict] = None) -> None:
+    db.add(Auditoria(usuario_id=user_id, acao=acao, ip=ip, dados_novos=dados))
+
+
+# ── MFA helpers ──────────────────────────────────────────────────────────────
+
+def _create_mfa_pending_token(user_id: int, lembrar: bool) -> str:
+    now = datetime.utcnow()
+    payload = {
+        "sub": str(user_id),
+        "type": "mfa_pending",
+        "lembrar": lembrar,
+        "iat": now,
+        "exp": now + timedelta(minutes=MFA_PENDING_EXPIRE_MINUTES),
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def _set_mfa_pending_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        MFA_PENDING_COOKIE,
+        token,
+        max_age=MFA_PENDING_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=_cookie_secure(),
+        samesite=_cookie_samesite(),
+        path="/",
+    )
+
+
+def _clear_mfa_pending_cookie(response: Response) -> None:
+    response.delete_cookie(MFA_PENDING_COOKIE, path="/")
+
+
+def _validate_mfa_pending(request: Request) -> dict:
+    token = request.cookies.get(MFA_PENDING_COOKIE)
+    if not token:
+        raise HTTPException(status_code=401, detail="Sessao MFA expirada. Faca login novamente.")
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Sessao MFA invalida. Faca login novamente.")
+    if payload.get("type") != "mfa_pending":
+        raise HTTPException(status_code=401, detail="Token MFA invalido.")
+    return payload
+
+
+def _raise_if_mfa_locked(key: str) -> None:
+    state = mfa_failures.get(key)
+    if not state:
+        return
+    now = datetime.utcnow()
+    for threshold, minutes in MFA_LOCKS:
+        if state["attempts"] >= threshold:
+            locked_until = state["first_failure"] + timedelta(minutes=minutes)
+            if now < locked_until:
+                remaining = max(1, int((locked_until - now).total_seconds() // 60) + 1)
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Muitas tentativas incorretas de MFA. Tente novamente em {remaining} minuto(s).",
+                )
+            mfa_failures.pop(key, None)
+            return
+
+
+def _register_mfa_failure(key: str) -> None:
+    state = mfa_failures.setdefault(key, {"attempts": 0, "first_failure": datetime.utcnow()})
+    state["attempts"] += 1
+    for threshold, minutes in MFA_LOCKS:
+        if state["attempts"] >= threshold:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Muitas tentativas incorretas de MFA. Tente novamente em {minutes} minuto(s).",
+            )
+
+
+def _clear_mfa_failures(key: str) -> None:
+    mfa_failures.pop(key, None)
+
+
+def _generate_backup_codes(db: Session, user: Usuario) -> list[str]:
+    import string
+    from secrets import choice
+    db.query(MFABackupCode).filter(MFABackupCode.usuario_id == user.id).delete(synchronize_session=False)
+    alphabet = string.ascii_uppercase + string.digits
+    codes = []
+    for _ in range(MFA_BACKUP_CODE_COUNT):
+        raw = "".join(choice(alphabet) for _ in range(5)) + "-" + "".join(choice(alphabet) for _ in range(5))
+        db.add(MFABackupCode(usuario_id=user.id, code_hash=hash_token(raw)))
+        codes.append(raw)
+    return codes
+
+
+def _build_full_login_dict(db: Session, user: Usuario) -> dict:
+    access = get_user_access_status(user)
+    return {
+        "perfil": user.perfil.value,
+        "nome": user.nome,
+        "usuario_id": user.id,
+        "escola_id": user.escola_id,
+        "escola_nome": user.escola.nome if user.escola else None,
+        "pacotes": list(user.escola.pacotes or []) if user.escola else [],
+        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil),
+        "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
+        "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
+        "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
+        "escola_vinculada_em": user.escola_vinculada_em,
+        "email_verificado": bool(user.email_verificado),
+        "access_status": access["status"],
+        "access_token_responsavel": access.get("token"),
+    }
 
 
 def _links_do_plano(db: Session, escola: Optional[Escola], perfil: Optional[PerfilEnum] = None) -> dict | None:
@@ -349,22 +526,33 @@ def _create_default_user(
     return user
 
 
-def _create_google_state() -> str:
+def _create_oidc_state(provider: str) -> tuple[str, str]:
+    """Returns (state_jwt, oidc_nonce). The nonce is embedded in the JWT AND sent to the provider."""
+    oidc_nonce = token_urlsafe(24)
     payload = {
-        "type": "google_oauth_state",
-        "nonce": token_urlsafe(24),
+        "type": "oidc_state",
+        "provider": provider,
+        "nonce": oidc_nonce,
         "exp": datetime.utcnow() + timedelta(minutes=10),
     }
-    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM), oidc_nonce
 
 
-def _validate_google_state(state: str) -> None:
+def _validate_oidc_state(state: str, provider: str) -> str:
+    """Validates state JWT and returns the OIDC nonce (empty string for legacy Google states)."""
     try:
         payload = jwt.decode(state, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
     except JWTError:
-        raise HTTPException(status_code=400, detail="Login Google expirado. Tente novamente.")
-    if payload.get("type") != "google_oauth_state":
-        raise HTTPException(status_code=400, detail="Estado OAuth invalido.")
+        raise HTTPException(status_code=400, detail="Sessao de login expirada. Tente novamente.")
+    state_type = payload.get("type", "")
+    if state_type == "oidc_state":
+        if payload.get("provider") != provider:
+            raise HTTPException(status_code=400, detail="Estado OAuth invalido.")
+        return payload.get("nonce", "")
+    # Backward compat: old Google state JWT (pre-OIDC upgrade), no nonce in auth URL
+    if state_type == "google_oauth_state" and provider == "google":
+        return ""
+    raise HTTPException(status_code=400, detail="Estado OAuth invalido.")
 
 
 def _google_oauth_configured() -> bool:
@@ -374,6 +562,15 @@ def _google_oauth_configured() -> bool:
     if {client_id, client_secret, redirect_uri} & GOOGLE_PLACEHOLDER_VALUES:
         return False
     return client_id.endswith(".apps.googleusercontent.com") and redirect_uri.startswith(("http://", "https://"))
+
+
+def _microsoft_oauth_configured() -> bool:
+    client_id = (settings.MICROSOFT_CLIENT_ID or "").strip()
+    client_secret = (settings.MICROSOFT_CLIENT_SECRET or "").strip()
+    redirect_uri = (settings.MICROSOFT_REDIRECT_URI or "").strip()
+    if {client_id, client_secret} & MICROSOFT_PLACEHOLDER_VALUES:
+        return False
+    return bool(client_id) and redirect_uri.startswith(("http://", "https://"))
 
 
 async def _exchange_google_code(code: str) -> dict:
@@ -391,10 +588,19 @@ async def _exchange_google_code(code: str) -> dict:
     return res.json()
 
 
-async def _verify_google_id_token(id_token: str) -> dict:
+async def _verify_google_id_token(id_token: str, oidc_nonce: str = "") -> dict:
+    """Validates Google OIDC ID Token. Uses JWKS primary, tokeninfo as fallback."""
     if not id_token:
-        raise HTTPException(status_code=400, detail="Token Google ausente.")
-    jwt_error = None
+        raise HTTPException(status_code=400, detail="ID Token Google ausente.")
+
+    def _check_google_claims(claims: dict) -> None:
+        if claims.get("iss") not in GOOGLE_ISSUERS:
+            raise HTTPException(status_code=400, detail="Emissor Google invalido.")
+        if not claims.get("email_verified"):
+            raise HTTPException(status_code=403, detail="E-mail Google nao verificado pelo provedor.")
+        if oidc_nonce and claims.get("nonce") != oidc_nonce:
+            raise HTTPException(status_code=400, detail="Nonce do ID Token invalido. Possivel ataque de replay.")
+
     try:
         header = jwt.get_unverified_header(id_token)
     except JWTError:
@@ -406,43 +612,130 @@ async def _verify_google_id_token(id_token: str) -> dict:
                 certs_res = await client.get(GOOGLE_CERTS_URL)
             if certs_res.status_code >= 400:
                 raise HTTPException(status_code=503, detail="Nao foi possivel validar o login com o Google.")
-
             key = next((k for k in certs_res.json().get("keys", []) if k.get("kid") == header.get("kid")), None)
             if not key:
-                raise JWTError("Assinatura Google nao reconhecida.")
-
-            claims = jwt.decode(
-                id_token,
-                key,
-                algorithms=["RS256"],
-                audience=settings.GOOGLE_CLIENT_ID,
-            )
-        except JWTError as exc:
-            jwt_error = exc
+                raise JWTError("Chave Google nao encontrada.")
+            claims = jwt.decode(id_token, key, algorithms=["RS256"], audience=settings.GOOGLE_CLIENT_ID)
+        except (JWTError, HTTPException):
+            pass
         else:
-            if claims.get("iss") not in GOOGLE_ISSUERS:
-                raise HTTPException(status_code=400, detail="Emissor Google invalido.")
-            if not claims.get("email_verified"):
-                raise HTTPException(status_code=403, detail="E-mail Google nao verificado.")
+            _check_google_claims(claims)
             return claims
 
+    # Fallback: tokeninfo (Google-specific, validates remotely)
     async with httpx.AsyncClient(timeout=10) as client:
         info_res = await client.get(GOOGLE_TOKENINFO_URL, params={"id_token": id_token})
     if info_res.status_code >= 400:
-        raise HTTPException(status_code=400, detail="Token Google invalido ou expirado.")
-
+        raise HTTPException(status_code=400, detail="ID Token Google invalido ou expirado.")
     claims = info_res.json()
     if claims.get("aud") != settings.GOOGLE_CLIENT_ID:
-        raise HTTPException(status_code=400, detail="Token Google emitido para outro cliente OAuth.")
-
+        raise HTTPException(status_code=400, detail="ID Token Google emitido para outro cliente.")
+    if str(claims.get("email_verified", "")).lower() not in {"true", "1"}:
+        raise HTTPException(status_code=403, detail="E-mail Google nao verificado pelo provedor.")
+    if oidc_nonce and claims.get("nonce") != oidc_nonce:
+        raise HTTPException(status_code=400, detail="Nonce do ID Token invalido.")
     if claims.get("iss") not in GOOGLE_ISSUERS:
         raise HTTPException(status_code=400, detail="Emissor Google invalido.")
-    if str(claims.get("email_verified", "")).lower() not in {"true", "1"}:
-        raise HTTPException(status_code=403, detail="E-mail Google nao verificado.")
     return claims
 
 
-def _google_finish_html(user: Optional[Usuario] = None, error: Optional[str] = None) -> HTMLResponse:
+async def _exchange_microsoft_code(code: str) -> dict:
+    tenant = settings.MICROSOFT_TENANT_ID or "common"
+    data = {
+        "code": code,
+        "client_id": settings.MICROSOFT_CLIENT_ID,
+        "client_secret": settings.MICROSOFT_CLIENT_SECRET,
+        "redirect_uri": settings.MICROSOFT_REDIRECT_URI,
+        "grant_type": "authorization_code",
+    }
+    async with httpx.AsyncClient(timeout=10) as client:
+        res = await client.post(MICROSOFT_TOKEN_URL.format(tenant=tenant), data=data)
+    if res.status_code >= 400:
+        raise HTTPException(status_code=400, detail="Nao foi possivel confirmar o login com a Microsoft.")
+    return res.json()
+
+
+async def _verify_microsoft_id_token(id_token: str, oidc_nonce: str = "") -> dict:
+    """Validates Microsoft Azure AD OIDC ID Token via JWKS."""
+    if not id_token:
+        raise HTTPException(status_code=400, detail="ID Token Microsoft ausente.")
+    try:
+        header = jwt.get_unverified_header(id_token)
+    except JWTError:
+        raise HTTPException(status_code=400, detail="ID Token Microsoft malformado.")
+
+    tenant = settings.MICROSOFT_TENANT_ID or "common"
+    jwks_url = MICROSOFT_JWKS_URL.format(tenant=tenant)
+    async with httpx.AsyncClient(timeout=10) as client:
+        jwks_res = await client.get(jwks_url)
+    if jwks_res.status_code >= 400:
+        raise HTTPException(status_code=503, detail="Nao foi possivel obter chaves OIDC da Microsoft.")
+
+    kid = header.get("kid")
+    keys = jwks_res.json().get("keys", [])
+    key = next((k for k in keys if k.get("kid") == kid), None)
+    if not key:
+        raise HTTPException(status_code=400, detail="Chave de assinatura do ID Token nao encontrada.")
+
+    try:
+        claims = jwt.decode(id_token, key, algorithms=["RS256"], audience=settings.MICROSOFT_CLIENT_ID)
+    except ExpiredSignatureError:
+        raise HTTPException(status_code=400, detail="ID Token Microsoft expirado.")
+    except JWTError:
+        raise HTTPException(status_code=400, detail="Assinatura do ID Token Microsoft invalida.")
+
+    # Validate issuer: for "common" tenant use tid from the token; for single-tenant, expect configured tid
+    tid = claims.get("tid", "")
+    expected_issuer = f"{MICROSOFT_ISSUER_PREFIX}{tid}/v2.0"
+    if claims.get("iss") != expected_issuer:
+        raise HTTPException(status_code=400, detail="Emissor do ID Token Microsoft invalido.")
+    if tenant != "common" and tid != tenant:
+        raise HTTPException(status_code=403, detail="Tenant nao autorizado.")
+
+    # Validate sub is present (stable user identifier)
+    if not claims.get("sub"):
+        raise HTTPException(status_code=400, detail="ID Token Microsoft sem identificador de usuario.")
+
+    # Nonce validation
+    if oidc_nonce and claims.get("nonce") != oidc_nonce:
+        raise HTTPException(status_code=400, detail="Nonce do ID Token invalido. Possivel ataque de replay.")
+
+    # Note: Microsoft Azure AD org accounts don't include email_verified.
+    # The email domain restriction below enforces institutional access.
+    return claims
+
+
+def _oidc_get_or_link_user(
+    db: Session,
+    provider: str,
+    provider_sub: str,
+    email: str,
+) -> tuple[Optional[Usuario], bool]:
+    """Lookup user by (provider, sub) first, then email. Returns (user, is_new_link)."""
+    user = db.query(Usuario).filter(
+        Usuario.provider == provider,
+        Usuario.provider_sub == provider_sub,
+    ).first()
+    if user:
+        return user, False
+
+    user = db.query(Usuario).filter(Usuario.email == email).first()
+    if user:
+        user.provider = provider
+        user.provider_sub = provider_sub
+        return user, True
+
+    return None, False
+
+
+def _google_finish_html(
+    user: Optional[Usuario] = None,
+    error: Optional[str] = None,
+    *,
+    provider: str = "google",
+    db: Optional[Session] = None,
+    request: Optional[Request] = None,
+) -> HTMLResponse:
     token_data = None
     if user:
         # Monta dados completos como em /auth/me
@@ -490,6 +783,14 @@ window.location.replace(`${{frontendUrl}}#atlas_google=${{encoded}}`);
     if user:
         tokens = _build_token_response(user)
         _set_auth_cookies(html_response, tokens, user)
+        if db is not None:
+            family_id = str(uuid.uuid4())
+            _store_refresh_token(
+                db, user, tokens.refresh_token, family_id,
+                ip_address=request.client.host if request and request.client else None,
+                user_agent=request.headers.get("user-agent") if request else None,
+            )
+            db.commit()
     return html_response
 
 
@@ -519,31 +820,27 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     db.add(log)
     db.commit()
 
+    # MFA: if enabled, issue a short-lived pending token instead of a full session
+    if getattr(user, "mfa_enabled", False):
+        mfa_token = _create_mfa_pending_token(user.id, bool(body.lembrar))
+        _set_mfa_pending_cookie(response, mfa_token)
+        return {
+            "mfa_required": True,
+            "mfa_mandatory": user.perfil.value in MFA_MANDATORY_PROFILES,
+        }
+
     tokens = _build_token_response(user)
-    _set_auth_cookies(response, tokens, user)
-    
-    # Retorna dados completos como em /auth/me
-    responsavel_aluno = user.responsavel.aluno if user.responsavel and user.responsavel.aluno else None
-    aluno_turma = user.aluno.turma if user.aluno else None
-    responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
-    access = get_user_access_status(user)
-    
-    return {
-        "perfil": user.perfil.value,
-        "nome": user.nome,
-        "usuario_id": user.id,
-        "escola_id": user.escola_id,
-        "escola_nome": user.escola.nome if user.escola else None,
-        "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
-        "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
-        "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
-        "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
-        "escola_vinculada_em": user.escola_vinculada_em,
-        "email_verificado": bool(user.email_verificado),
-        "access_status": access["status"],
-        "access_token_responsavel": access.get("token"),
-    }
+    family_id = str(uuid.uuid4())
+    _store_refresh_token(
+        db, user, tokens.refresh_token, family_id,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    db.flush()
+    db.commit()
+    _set_auth_cookies(response, tokens, user, lembrar=bool(body.lembrar))
+
+    return _build_full_login_dict(db, user)
 
 
 @router.post("/cadastro", response_model=TokenResponse)
@@ -598,14 +895,21 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
     db.commit()
     db.refresh(user)
     tokens = _build_token_response(user)
-    _set_auth_cookies(response, tokens, user)
-    
+    family_id = str(uuid.uuid4())
+    _store_refresh_token(
+        db, user, tokens.refresh_token, family_id,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    db.commit()
+    _set_auth_cookies(response, tokens, user, lembrar=bool(body.lembrar))
+
     # Retorna dados completos como em /auth/me
     responsavel_aluno = user.responsavel.aluno if user.responsavel and user.responsavel.aluno else None
     aluno_turma = user.aluno.turma if user.aluno else None
     responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
     access = get_user_access_status(user)
-    
+
     return {
         "perfil": user.perfil.value,
         "nome": user.nome,
@@ -696,12 +1000,14 @@ def google_start():
     if not _google_oauth_configured():
         return _google_finish_html(error="Login Google nao configurado no servidor.")
 
+    state, oidc_nonce = _create_oidc_state("google")
     params = {
         "client_id": settings.GOOGLE_CLIENT_ID,
         "redirect_uri": settings.GOOGLE_REDIRECT_URI,
         "response_type": "code",
         "scope": "openid email profile",
-        "state": _create_google_state(),
+        "state": state,
+        "nonce": oidc_nonce,
         "prompt": "select_account",
         "hd": settings.GOOGLE_ALLOWED_EMAIL_DOMAIN.lstrip("@"),
     }
@@ -716,25 +1022,34 @@ async def google_callback(
     error: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
+    ip = request.client.host if request.client else None
     try:
         if error:
             raise HTTPException(status_code=400, detail="Login Google cancelado ou recusado.")
         if not code or not state:
             raise HTTPException(status_code=400, detail="Resposta Google incompleta.")
 
-        _validate_google_state(state)
+        oidc_nonce = _validate_oidc_state(state, "google")
         token_data = await _exchange_google_code(code)
-        claims = await _verify_google_id_token(token_data.get("id_token", ""))
+        claims = await _verify_google_id_token(token_data.get("id_token", ""), oidc_nonce)
 
         email = (claims.get("email") or "").strip().lower()
+        provider_sub = claims.get("sub", "")
+
         allowed_domain = settings.GOOGLE_ALLOWED_EMAIL_DOMAIN.lower()
-        if not email.endswith(allowed_domain):
+        if allowed_domain and not email.endswith(allowed_domain):
+            _audit(db, None, "login_externo_email_nao_autorizado", ip, {"provider": "google", "email": email})
+            db.commit()
             raise HTTPException(status_code=403, detail=f"Acesso permitido apenas para e-mails {allowed_domain}")
         if not validate_email_domain(email):
-            raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
+            _audit(db, None, "login_externo_email_nao_autorizado", ip, {"provider": "google", "email": email})
+            db.commit()
+            raise HTTPException(status_code=403, detail="Use um e-mail institucional autorizado.")
 
-        user = db.query(Usuario).filter(Usuario.email == email).first()
+        user, is_new_link = _oidc_get_or_link_user(db, "google", provider_sub, email)
         if not user:
+            _audit(db, None, "login_externo_conta_nao_cadastrada", ip, {"provider": "google", "email": email})
+            db.commit()
             raise HTTPException(status_code=403, detail="Conta nao cadastrada. Solicite seu cadastro antes de usar o Google.")
         if not user.ativo:
             raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
@@ -745,17 +1060,101 @@ async def google_callback(
         if picture and not user.foto_url:
             user.foto_url = picture
 
-        log = Auditoria(
-            usuario_id=user.id,
-            acao="login_google",
-            ip=request.client.host if request.client else None,
-        )
-        db.add(log)
+        acao = "login_google_vinculo_conta" if is_new_link else "login_google"
+        _audit(db, user.id, acao, ip, {"provider_sub": provider_sub} if is_new_link else None)
         db.commit()
         db.refresh(user)
 
-        return _google_finish_html(user)
+        return _google_finish_html(user, provider="google", db=db, request=request)
     except HTTPException as exc:
+        if "nao cadastrada" not in str(exc.detail) and "email" not in str(exc.detail).lower():
+            _audit(db, None, "login_externo_falha_validacao", ip, {"provider": "google", "detalhe": str(exc.detail)})
+            db.commit()
+        return _google_finish_html(error=str(exc.detail))
+
+
+@router.get("/microsoft/start")
+def microsoft_start():
+    if not _microsoft_oauth_configured():
+        return _google_finish_html(error="Login Microsoft nao configurado no servidor.")
+
+    tenant = settings.MICROSOFT_TENANT_ID or "common"
+    state, oidc_nonce = _create_oidc_state("microsoft")
+    allowed_domain = (settings.MICROSOFT_ALLOWED_EMAIL_DOMAIN or settings.GOOGLE_ALLOWED_EMAIL_DOMAIN or "").lstrip("@")
+    params: dict = {
+        "client_id": settings.MICROSOFT_CLIENT_ID,
+        "redirect_uri": settings.MICROSOFT_REDIRECT_URI,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "nonce": oidc_nonce,
+        "prompt": "select_account",
+        "response_mode": "query",
+    }
+    if allowed_domain:
+        params["domain_hint"] = allowed_domain
+    return RedirectResponse(MICROSOFT_AUTH_URL.format(tenant=tenant) + "?" + urlencode(params))
+
+
+@router.get("/microsoft/callback")
+async def microsoft_callback(
+    request: Request,
+    code: Optional[str] = None,
+    state: Optional[str] = None,
+    error: Optional[str] = None,
+    error_description: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    ip = request.client.host if request.client else None
+    try:
+        if error:
+            detail = error_description or "Login Microsoft cancelado ou recusado."
+            raise HTTPException(status_code=400, detail=detail)
+        if not code or not state:
+            raise HTTPException(status_code=400, detail="Resposta Microsoft incompleta.")
+
+        oidc_nonce = _validate_oidc_state(state, "microsoft")
+        token_data = await _exchange_microsoft_code(code)
+        claims = await _verify_microsoft_id_token(token_data.get("id_token", ""), oidc_nonce)
+
+        # Extract email: prefer 'email', fall back to 'preferred_username'
+        email = (claims.get("email") or claims.get("preferred_username") or "").strip().lower()
+        if not email or "@" not in email:
+            raise HTTPException(status_code=400, detail="E-mail nao presente no ID Token Microsoft.")
+
+        provider_sub = claims.get("sub", "")
+
+        allowed_domain = (settings.MICROSOFT_ALLOWED_EMAIL_DOMAIN or settings.GOOGLE_ALLOWED_EMAIL_DOMAIN or "").lower()
+        if allowed_domain and not email.endswith(allowed_domain):
+            _audit(db, None, "login_externo_email_nao_autorizado", ip, {"provider": "microsoft", "email": email})
+            db.commit()
+            raise HTTPException(status_code=403, detail=f"Acesso permitido apenas para e-mails {allowed_domain}")
+        if not validate_email_domain(email):
+            _audit(db, None, "login_externo_email_nao_autorizado", ip, {"provider": "microsoft", "email": email})
+            db.commit()
+            raise HTTPException(status_code=403, detail="Use um e-mail institucional autorizado.")
+
+        user, is_new_link = _oidc_get_or_link_user(db, "microsoft", provider_sub, email)
+        if not user:
+            _audit(db, None, "login_externo_conta_nao_cadastrada", ip, {"provider": "microsoft", "email": email})
+            db.commit()
+            raise HTTPException(status_code=403, detail="Conta nao cadastrada. Solicite seu cadastro antes de usar a conta Microsoft.")
+        if not user.ativo:
+            raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
+
+        _ensure_student_account(db, user)
+        _ensure_responsavel_account(db, user)
+
+        acao = "login_microsoft_vinculo_conta" if is_new_link else "login_microsoft"
+        _audit(db, user.id, acao, ip, {"provider_sub": provider_sub} if is_new_link else None)
+        db.commit()
+        db.refresh(user)
+
+        return _google_finish_html(user, provider="microsoft", db=db, request=request)
+    except HTTPException as exc:
+        if "nao cadastrada" not in str(exc.detail) and "email" not in str(exc.detail).lower():
+            _audit(db, None, "login_externo_falha_validacao", ip, {"provider": "microsoft", "detalhe": str(exc.detail)})
+            db.commit()
         return _google_finish_html(error=str(exc.detail))
 
 
@@ -769,21 +1168,63 @@ def refresh_token(
     refresh_value = (body.refresh_token if body else None) or request.cookies.get(REFRESH_COOKIE)
     if not refresh_value:
         raise HTTPException(status_code=401, detail="Token invalido")
+
+    # 1. Valida JWT (assinatura + expiração)
     payload = decode_token(refresh_value)
     if payload.get("type") != "refresh":
         raise HTTPException(status_code=401, detail="Token invalido")
-    user = db.query(Usuario).filter(Usuario.id == int(payload["sub"])).first()
+
+    user_id = int(payload.get("sub") or 0)
+    user = db.query(Usuario).filter(Usuario.id == user_id).first()
     if not user or not user.ativo:
         raise HTTPException(status_code=401, detail="Usuario nao encontrado")
-    tokens = _build_token_response(user)
-    _set_auth_cookies(response, tokens, user)
-    
+
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+
+    # 2. Busca registro no banco pelo hash
+    token_hash = hash_token(refresh_value)
+    db_token = db.query(RefreshToken).filter(RefreshToken.token_hash == token_hash).first()
+
+    if db_token is None:
+        # Token ainda não rastreado (sessão anterior à feature). Adota na primeira rotação.
+        _audit(db, user.id, "refresh_token_legado", ip)
+        db.commit()
+        new_family = str(uuid.uuid4())
+        tokens = _build_token_response(user)
+        _store_refresh_token(db, user, tokens.refresh_token, new_family, ip_address=ip, user_agent=ua)
+        db.commit()
+        _set_auth_cookies(response, tokens, user)
+
+    elif db_token.revoked_at is not None:
+        # REUSO DETECTADO — token já foi usado ou revogado. Invalida família inteira.
+        _revoke_family(db, db_token.family_id)
+        _audit(db, user.id, "refresh_token_reuso_detectado", ip,
+               {"family_id": db_token.family_id, "token_id": db_token.id})
+        db.commit()
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Token invalido")
+
+    else:
+        # Rotação normal: revoga o atual, emite novo na mesma família
+        db_token.revoked_at = datetime.utcnow()
+        tokens = _build_token_response(user)
+        new_rt = _store_refresh_token(
+            db, user, tokens.refresh_token, db_token.family_id,
+            ip_address=ip, user_agent=ua,
+        )
+        db.flush()
+        db_token.replaced_by_id = new_rt.id
+        _audit(db, user.id, "refresh", ip)
+        db.commit()
+        _set_auth_cookies(response, tokens, user)
+
     # Retorna dados completos como em /auth/me
     responsavel_aluno = user.responsavel.aluno if user.responsavel and user.responsavel.aluno else None
     aluno_turma = user.aluno.turma if user.aluno else None
     responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
     access = get_user_access_status(user)
-    
+
     return {
         "perfil": user.perfil.value,
         "nome": user.nome,
@@ -791,7 +1232,7 @@ def refresh_token(
         "escola_id": user.escola_id,
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
+        "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil),
         "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
@@ -837,6 +1278,8 @@ def get_me(current_user: Usuario = Depends(get_current_user)):
         "modo_suporte": bool(getattr(current_user, "modo_suporte", False)),
         "impersonated_by": getattr(current_user, "impersonated_by", None),
         "suporte_sessao_id": getattr(current_user, "suporte_sessao_id", None),
+        "mfa_enabled": bool(getattr(current_user, "mfa_enabled", False)),
+        "mfa_mandatory": current_user.perfil.value in MFA_MANDATORY_PROFILES,
     }
 
 
@@ -969,15 +1412,406 @@ def logout(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    log = Auditoria(
-        usuario_id=current_user.id,
-        acao="logout",
-        ip=request.client.host if request.client else None,
-    )
-    db.add(log)
+    # Revoga o refresh token atual no banco antes de limpar os cookies
+    refresh_value = request.cookies.get(REFRESH_COOKIE)
+    if refresh_value:
+        try:
+            rt = db.query(RefreshToken).filter(
+                RefreshToken.token_hash == hash_token(refresh_value),
+                RefreshToken.revoked_at.is_(None),
+            ).first()
+            if rt:
+                rt.revoked_at = datetime.utcnow()
+        except Exception:
+            pass
+
+    ip = request.client.host if request.client else None
+    _audit(db, current_user.id, "logout", ip)
     db.commit()
     _clear_auth_cookies(response)
     return {"message": "Logout realizado com sucesso"}
+
+
+@router.post("/logout-all")
+def logout_all(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Revoga todas as sessões ativas do usuário (todos os dispositivos)."""
+    db.query(RefreshToken).filter(
+        RefreshToken.usuario_id == current_user.id,
+        RefreshToken.revoked_at.is_(None),
+    ).update({"revoked_at": datetime.utcnow()}, synchronize_session=False)
+
+    ip = request.client.host if request.client else None
+    _audit(db, current_user.id, "logout_all", ip)
+    db.commit()
+    _clear_auth_cookies(response)
+    return {"message": "Todas as sessoes foram encerradas"}
+
+
+# ── MFA endpoints ────────────────────────────────────────────────────────────
+
+@router.post("/mfa/verify", response_model=dict)
+def mfa_verify(body: MfaCodeBody, request: Request, response: Response, db: Session = Depends(get_db)):
+    payload = _validate_mfa_pending(request)
+    user_id = int(payload["sub"])
+    lembrar = bool(payload.get("lembrar", False))
+    ip = request.client.host if request.client else None
+
+    mfa_key = f"mfa|{user_id}"
+    _raise_if_mfa_locked(mfa_key)
+
+    user = db.query(Usuario).filter(Usuario.id == user_id, Usuario.ativo == True).first()
+    if not user or not getattr(user, "mfa_enabled", False) or not user.mfa_secret_enc:
+        raise HTTPException(status_code=400, detail="MFA nao configurado para este usuario.")
+
+    secret = decrypt_totp_secret(user.mfa_secret_enc)
+    if not verify_totp(secret, body.totp_code):
+        _register_mfa_failure(mfa_key)
+        _audit(db, user_id, "mfa_codigo_incorreto", ip)
+        db.commit()
+        raise HTTPException(status_code=400, detail="Codigo MFA incorreto.")
+
+    _clear_mfa_failures(mfa_key)
+    _clear_mfa_pending_cookie(response)
+
+    tokens = _build_token_response(user)
+    family_id = str(uuid.uuid4())
+    _store_refresh_token(db, user, tokens.refresh_token, family_id, ip_address=ip, user_agent=request.headers.get("user-agent"))
+    db.flush()
+    _audit(db, user_id, "mfa_sucesso", ip)
+    db.commit()
+    _set_auth_cookies(response, tokens, user, lembrar=lembrar)
+
+    return _build_full_login_dict(db, user)
+
+
+@router.post("/mfa/backup-verify", response_model=dict)
+def mfa_backup_verify(body: MfaBackupBody, request: Request, response: Response, db: Session = Depends(get_db)):
+    payload = _validate_mfa_pending(request)
+    user_id = int(payload["sub"])
+    lembrar = bool(payload.get("lembrar", False))
+    ip = request.client.host if request.client else None
+
+    mfa_key = f"mfa|{user_id}"
+    _raise_if_mfa_locked(mfa_key)
+
+    user = db.query(Usuario).filter(Usuario.id == user_id, Usuario.ativo == True).first()
+    if not user or not getattr(user, "mfa_enabled", False):
+        raise HTTPException(status_code=400, detail="MFA nao configurado para este usuario.")
+
+    code = (body.backup_code or "").strip().upper()
+    code_hash = hash_token(code)
+    backup = db.query(MFABackupCode).filter(
+        MFABackupCode.usuario_id == user_id,
+        MFABackupCode.code_hash == code_hash,
+        MFABackupCode.used_at.is_(None),
+    ).first()
+    if not backup:
+        _register_mfa_failure(mfa_key)
+        _audit(db, user_id, "mfa_backup_incorreto", ip)
+        db.commit()
+        raise HTTPException(status_code=400, detail="Codigo de recuperacao invalido ou ja utilizado.")
+
+    backup.used_at = datetime.utcnow()
+    _clear_mfa_failures(mfa_key)
+    _clear_mfa_pending_cookie(response)
+
+    tokens = _build_token_response(user)
+    family_id = str(uuid.uuid4())
+    _store_refresh_token(db, user, tokens.refresh_token, family_id, ip_address=ip, user_agent=request.headers.get("user-agent"))
+    db.flush()
+    _audit(db, user_id, "mfa_backup_usado", ip)
+    db.commit()
+    _set_auth_cookies(response, tokens, user, lembrar=lembrar)
+
+    return _build_full_login_dict(db, user)
+
+
+@router.post("/mfa/setup", response_model=dict)
+def mfa_setup(db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    if getattr(current_user, "mfa_enabled", False):
+        raise HTTPException(status_code=400, detail="MFA ja esta ativado. Desative primeiro para reconfigurar.")
+
+    secret = generate_totp_secret()
+    current_user.mfa_secret_enc = encrypt_totp_secret(secret)
+    db.commit()
+
+    uri = totp_provisioning_uri(secret, current_user.email)
+    return {
+        "secret": secret,
+        "uri": uri,
+        "mfa_mandatory": current_user.perfil.value in MFA_MANDATORY_PROFILES,
+    }
+
+
+@router.post("/mfa/confirm", response_model=dict)
+def mfa_confirm(body: MfaCodeBody, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    if getattr(current_user, "mfa_enabled", False):
+        raise HTTPException(status_code=400, detail="MFA ja esta ativado.")
+    if not current_user.mfa_secret_enc:
+        raise HTTPException(status_code=400, detail="Inicie o setup do MFA antes de confirmar.")
+
+    secret = decrypt_totp_secret(current_user.mfa_secret_enc)
+    if not verify_totp(secret, body.totp_code):
+        raise HTTPException(status_code=400, detail="Codigo incorreto. Verifique o horario do dispositivo e tente novamente.")
+
+    current_user.mfa_enabled = True
+    codes = _generate_backup_codes(db, current_user)
+    db.flush()
+    _audit(db, current_user.id, "mfa_ativado")
+    db.commit()
+
+    return {
+        "message": "MFA ativado com sucesso.",
+        "backup_codes": codes,
+    }
+
+
+@router.post("/mfa/disable", response_model=dict)
+def mfa_disable(body: MfaDisableBody, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    if not getattr(current_user, "mfa_enabled", False):
+        raise HTTPException(status_code=400, detail="MFA nao esta ativado.")
+    if not verify_password(body.senha, current_user.senha_hash):
+        raise HTTPException(status_code=400, detail="Senha incorreta.")
+    if not current_user.mfa_secret_enc:
+        raise HTTPException(status_code=400, detail="Configuracao MFA ausente.")
+
+    secret = decrypt_totp_secret(current_user.mfa_secret_enc)
+    if not verify_totp(secret, body.totp_code):
+        raise HTTPException(status_code=400, detail="Codigo MFA incorreto.")
+
+    current_user.mfa_enabled = False
+    current_user.mfa_secret_enc = None
+    db.query(MFABackupCode).filter(MFABackupCode.usuario_id == current_user.id).delete(synchronize_session=False)
+    db.flush()
+    _audit(db, current_user.id, "mfa_desativado")
+    db.commit()
+
+    return {"message": "MFA desativado com sucesso."}
+
+
+@router.post("/mfa/backup-codes/regenerate", response_model=dict)
+def mfa_regenerate_backup_codes(body: MfaCodeBody, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    if not getattr(current_user, "mfa_enabled", False) or not current_user.mfa_secret_enc:
+        raise HTTPException(status_code=400, detail="MFA nao esta ativado.")
+
+    secret = decrypt_totp_secret(current_user.mfa_secret_enc)
+    if not verify_totp(secret, body.totp_code):
+        raise HTTPException(status_code=400, detail="Codigo MFA incorreto.")
+
+    codes = _generate_backup_codes(db, current_user)
+    db.flush()
+    _audit(db, current_user.id, "mfa_backup_regenerado")
+    db.commit()
+
+    return {"backup_codes": codes}
+
+
+@router.get("/mfa/status", response_model=dict)
+def mfa_status(db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    unused_count = 0
+    if getattr(current_user, "mfa_enabled", False):
+        unused_count = db.query(MFABackupCode).filter(
+            MFABackupCode.usuario_id == current_user.id,
+            MFABackupCode.used_at.is_(None),
+        ).count()
+    return {
+        "mfa_enabled": bool(getattr(current_user, "mfa_enabled", False)),
+        "mfa_mandatory": current_user.perfil.value in MFA_MANDATORY_PROFILES,
+        "backup_codes_remaining": unused_count,
+    }
+
+
+# ── Password reset helpers ───────────────────────────────────────────────────
+
+def _raise_if_reset_request_locked(ip: Optional[str]) -> None:
+    key = f"reset_req|{ip}"
+    state = reset_request_attempts.get(key)
+    if not state:
+        return
+    now = datetime.utcnow()
+    for threshold, minutes in RESET_REQUEST_LOCKS:
+        if state["attempts"] >= threshold:
+            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            if now < locked_until:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Muitas solicitacoes. Tente novamente mais tarde.",
+                )
+            reset_request_attempts.pop(key, None)
+            return
+
+
+def _register_reset_request(ip: Optional[str]) -> None:
+    key = f"reset_req|{ip}"
+    state = reset_request_attempts.setdefault(key, {"attempts": 0, "first_attempt": datetime.utcnow()})
+    state["attempts"] += 1
+
+
+def _raise_if_reset_confirm_locked(ip: Optional[str]) -> None:
+    key = f"reset_conf|{ip}"
+    state = reset_confirm_attempts.get(key)
+    if not state:
+        return
+    now = datetime.utcnow()
+    for threshold, minutes in RESET_CONFIRM_LOCKS:
+        if state["attempts"] >= threshold:
+            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            if now < locked_until:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Muitas tentativas. Tente novamente mais tarde.",
+                )
+            reset_confirm_attempts.pop(key, None)
+            return
+
+
+def _register_reset_confirm_failure(ip: Optional[str]) -> None:
+    key = f"reset_conf|{ip}"
+    state = reset_confirm_attempts.setdefault(key, {"attempts": 0, "first_attempt": datetime.utcnow()})
+    state["attempts"] += 1
+    for threshold, minutes in RESET_CONFIRM_LOCKS:
+        if state["attempts"] >= threshold:
+            raise HTTPException(
+                status_code=429,
+                detail="Muitas tentativas. Tente novamente mais tarde.",
+            )
+
+
+def _send_password_reset_email(email: str, token: str, frontend_url: str) -> bool:
+    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASS:
+        return False
+    link = f"{frontend_url.rstrip('/')}/#atlas_reset={token}"
+    from_email = (settings.SMTP_FROM_EMAIL or settings.SMTP_USER).strip()
+    from_name = (settings.SMTP_FROM_NAME or "ATLAS").strip()
+    msg = EmailMessage()
+    msg["Subject"] = "Redefinicao de senha - ATLAS"
+    msg["From"] = f"{from_name} <{from_email}>"
+    msg["To"] = email
+    msg.set_content(
+        "Voce solicitou a redefinicao de senha no ATLAS.\n\n"
+        f"Clique no link abaixo para criar uma nova senha:\n{link}\n\n"
+        f"Este link expira em {PASSWORD_RESET_EXPIRE_MINUTES} minutos e so pode ser usado uma vez.\n"
+        "Se voce nao solicitou esta redefinicao, ignore este e-mail com seguranca."
+    )
+    smtp_cls = smtplib.SMTP_SSL if int(settings.SMTP_PORT) == 465 else smtplib.SMTP
+    with smtp_cls(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
+        if int(settings.SMTP_PORT) != 465:
+            smtp.starttls()
+        smtp.login(settings.SMTP_USER, settings.SMTP_PASS)
+        smtp.send_message(msg)
+    return True
+
+
+# ── Password reset endpoints ─────────────────────────────────────────────────
+
+@router.post("/password-reset/request")
+def password_reset_request(body: PasswordResetRequestBody, request: Request, db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else None
+    _raise_if_reset_request_locked(ip)
+    _register_reset_request(ip)
+
+    email = (body.email or "").strip().lower()
+    user = db.query(Usuario).filter(Usuario.email == email, Usuario.ativo == True).first()
+
+    if user:
+        # Invalidate any pending tokens for this user to prevent multiple valid links
+        db.query(PasswordResetToken).filter(
+            PasswordResetToken.usuario_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        ).update({"used_at": datetime.utcnow()}, synchronize_session=False)
+
+        token_raw = token_urlsafe(48)
+        token_hash = hashlib.sha256(token_raw.encode()).hexdigest()
+        db.add(PasswordResetToken(
+            usuario_id=user.id,
+            token_hash=token_hash,
+            expires_at=datetime.utcnow() + timedelta(minutes=PASSWORD_RESET_EXPIRE_MINUTES),
+            ip_address=ip,
+        ))
+        _audit(db, user.id, "password_reset_solicitado", ip)
+        db.flush()
+        db.commit()
+
+        erro = None
+        try:
+            sent = _send_password_reset_email(user.email, token_raw, settings.FRONTEND_URL)
+        except Exception as exc:
+            sent = False
+            erro = exc.__class__.__name__
+        if not sent:
+            _audit(db, user.id, "password_reset_email_nao_enviado", ip, {"erro": erro or "smtp_nao_configurado"})
+            db.commit()
+
+    # Always return the same generic message regardless of whether the user exists
+    return {"message": "Se este e-mail existir, enviaremos instrucoes de recuperacao."}
+
+
+@router.post("/password-reset/confirm")
+def password_reset_confirm(body: PasswordResetConfirmBody, request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else None
+    _raise_if_reset_confirm_locked(ip)
+
+    token_raw = (body.token or "").strip()
+    nova_senha = body.nova_senha or ""
+
+    if not token_raw:
+        _register_reset_confirm_failure(ip)
+        raise HTTPException(status_code=400, detail="Token invalido ou expirado.")
+    if len(nova_senha) < 8:
+        raise HTTPException(status_code=400, detail="A nova senha deve ter pelo menos 8 caracteres.")
+
+    token_hash = hashlib.sha256(token_raw.encode()).hexdigest()
+    db_token = db.query(PasswordResetToken).filter(
+        PasswordResetToken.token_hash == token_hash,
+    ).first()
+
+    now = datetime.utcnow()
+
+    if not db_token:
+        _register_reset_confirm_failure(ip)
+        raise HTTPException(status_code=400, detail="Token invalido ou expirado.")
+
+    if db_token.used_at is not None:
+        _audit(db, db_token.usuario_id, "password_reset_token_reutilizado", ip)
+        db.commit()
+        _register_reset_confirm_failure(ip)
+        raise HTTPException(status_code=400, detail="Token invalido ou expirado.")
+
+    token_expires = db_token.expires_at
+    if token_expires.tzinfo is not None:
+        token_expires = token_expires.replace(tzinfo=None)
+    if token_expires < now:
+        _audit(db, db_token.usuario_id, "password_reset_token_expirado", ip)
+        db.commit()
+        _register_reset_confirm_failure(ip)
+        raise HTTPException(status_code=400, detail="Token invalido ou expirado.")
+
+    user = db_token.usuario
+    if not user or not user.ativo:
+        _register_reset_confirm_failure(ip)
+        raise HTTPException(status_code=400, detail="Token invalido ou expirado.")
+
+    user.senha_hash = hash_password(nova_senha)
+    db_token.used_at = now
+
+    # Revoke all active refresh tokens — forces re-authentication on all devices
+    db.query(RefreshToken).filter(
+        RefreshToken.usuario_id == user.id,
+        RefreshToken.revoked_at.is_(None),
+    ).update({"revoked_at": now}, synchronize_session=False)
+
+    _audit(db, user.id, "password_reset_concluido", ip)
+    db.commit()
+
+    # Clear any auth cookies on this response in case user is somehow logged in
+    _clear_auth_cookies(response)
+
+    return {"message": "Senha redefinida com sucesso. Faca login com a nova senha."}
 
 
 @router.put("/consentimento")
@@ -985,3 +1819,297 @@ def update_consentimento(body: ConsentimentoUpdate, db: Session = Depends(get_db
     current_user.consentimento_lgpd = body.consentimento
     db.commit()
     return {"message": "Consentimento atualizado"}
+
+
+# ── Magic Link — login alternativo sem senha ──────────────────────────────────
+#
+# Escopo: login alternativo para usuarios JA cadastrados e ativos.
+# NAO substitui senha+MFA. NAO cria contas. NAO recupera senha.
+# Se o usuario tiver MFA ativo, o magic link ainda exige o segundo fator.
+#
+# Protecao contra preview de e-mail:
+#   O link usa fragmento de URL (#atlas_magic=TOKEN). O fragmento nunca
+#   e enviado ao servidor pelo navegador — crawlers/previews seguem o link
+#   como GET e nao veem o token. Alem disso, o consumo exige um POST
+#   explicito via botao "Confirmar acesso", impossivel de simular por bots.
+
+def _ml_raise_if_email_locked(email: str) -> None:
+    state = magic_link_email_attempts.get(email)
+    if not state:
+        return
+    now = datetime.utcnow()
+    for threshold, minutes in MAGIC_LINK_EMAIL_LOCKS:
+        if state["attempts"] >= threshold:
+            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            if now < locked_until:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Muitas solicitacoes. Tente novamente em alguns minutos.",
+                )
+            magic_link_email_attempts.pop(email, None)
+            return
+
+
+def _ml_register_email_attempt(email: str) -> None:
+    state = magic_link_email_attempts.setdefault(
+        email, {"attempts": 0, "first_attempt": datetime.utcnow()}
+    )
+    state["attempts"] += 1
+
+
+def _ml_raise_if_ip_locked(ip: Optional[str]) -> None:
+    if not ip:
+        return
+    state = magic_link_ip_attempts.get(ip)
+    if not state:
+        return
+    now = datetime.utcnow()
+    for threshold, minutes in MAGIC_LINK_IP_LOCKS:
+        if state["attempts"] >= threshold:
+            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            if now < locked_until:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Muitas solicitacoes. Tente novamente em alguns minutos.",
+                )
+            magic_link_ip_attempts.pop(ip, None)
+            return
+
+
+def _ml_register_ip_attempt(ip: Optional[str]) -> None:
+    if not ip:
+        return
+    state = magic_link_ip_attempts.setdefault(
+        ip, {"attempts": 0, "first_attempt": datetime.utcnow()}
+    )
+    state["attempts"] += 1
+
+
+def _ml_raise_if_confirm_locked(ip: Optional[str]) -> None:
+    if not ip:
+        return
+    state = magic_link_confirm_attempts.get(ip)
+    if not state:
+        return
+    now = datetime.utcnow()
+    for threshold, minutes in MAGIC_LINK_CONFIRM_LOCKS:
+        if state["attempts"] >= threshold:
+            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            if now < locked_until:
+                remaining = max(1, int((locked_until - now).total_seconds() // 60) + 1)
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Muitas tentativas invalidas. Tente novamente em {remaining} minuto(s).",
+                )
+            magic_link_confirm_attempts.pop(ip, None)
+            return
+
+
+def _ml_register_confirm_failure(ip: Optional[str]) -> None:
+    if not ip:
+        return
+    state = magic_link_confirm_attempts.setdefault(
+        ip, {"attempts": 0, "first_attempt": datetime.utcnow()}
+    )
+    state["attempts"] += 1
+    for threshold, minutes in MAGIC_LINK_CONFIRM_LOCKS:
+        if state["attempts"] >= threshold:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Muitas tentativas invalidas. Tente novamente em {minutes} minuto(s).",
+            )
+
+
+def _send_magic_link_email(email: str, token_raw: str, nome: str) -> bool:
+    """Send the magic link email. Returns True on success, False if SMTP not configured."""
+    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASS:
+        return False
+    # Fragment (#) is never sent to the server by the browser — prevents crawlers
+    # from consuming the token via a simple GET request.
+    link = f"{settings.FRONTEND_URL.rstrip('/')}/#atlas_magic={token_raw}"
+    from_email = (settings.SMTP_FROM_EMAIL or settings.SMTP_USER).strip()
+    from_name = (settings.SMTP_FROM_NAME or "ATLAS").strip()
+    msg = EmailMessage()
+    msg["Subject"] = "Seu link de acesso ao ATLAS"
+    msg["From"] = f"{from_name} <{from_email}>"
+    msg["To"] = email
+    msg.set_content(
+        f"Ola, {nome}!\n\n"
+        "Voce solicitou acesso ao ATLAS sem senha.\n\n"
+        f"Clique no link abaixo para entrar:\n{link}\n\n"
+        f"Este link expira em {MAGIC_LINK_EXPIRE_MINUTES} minutos e so pode ser usado uma vez.\n"
+        "Ao clicar, voce vera um botao de confirmacao antes de ser autenticado.\n\n"
+        "Se voce nao solicitou este acesso, ignore este e-mail com seguranca.\n"
+        "Sua senha nao foi alterada."
+    )
+    smtp_cls = smtplib.SMTP_SSL if int(settings.SMTP_PORT) == 465 else smtplib.SMTP
+    with smtp_cls(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
+        if int(settings.SMTP_PORT) != 465:
+            smtp.starttls()
+        smtp.login(settings.SMTP_USER, settings.SMTP_PASS)
+        smtp.send_message(msg)
+    return True
+
+
+@router.post("/magic-link/request")
+def magic_link_request(
+    body: MagicLinkRequestBody,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """
+    Solicita um magic link de login para o e-mail informado.
+
+    Escopo: SOMENTE login alternativo para usuarios ja cadastrados.
+    Nao cria conta, nao redefine senha, nao sobrescreve MFA.
+    Retorno sempre generico para nao revelar se o e-mail existe.
+    """
+    if not settings.MAGIC_LINK_ENABLED:
+        raise HTTPException(status_code=404, detail="Recurso nao disponivel.")
+
+    ip = request.client.host if request.client else None
+
+    # Rate limit by IP first (fast, no DB hit needed)
+    _ml_raise_if_ip_locked(ip)
+    _ml_register_ip_attempt(ip)
+
+    email = (body.email or "").strip().lower()
+
+    # Rate limit by email after normalizing
+    _ml_raise_if_email_locked(email)
+    _ml_register_email_attempt(email)
+
+    # Lookup user — but never reveal existence in the response
+    user = db.query(Usuario).filter(
+        Usuario.email == email,
+        Usuario.ativo == True,
+    ).first()
+
+    if user:
+        # Invalidate all pending magic link tokens for this user
+        db.query(MagicLinkToken).filter(
+            MagicLinkToken.usuario_id == user.id,
+            MagicLinkToken.used_at.is_(None),
+        ).update({"used_at": datetime.utcnow()}, synchronize_session=False)
+
+        token_raw = token_urlsafe(48)
+        token_hash = hashlib.sha256(token_raw.encode()).hexdigest()
+        db.add(MagicLinkToken(
+            usuario_id=user.id,
+            token_hash=token_hash,
+            expires_at=datetime.utcnow() + timedelta(minutes=MAGIC_LINK_EXPIRE_MINUTES),
+            ip_address=ip,
+        ))
+        _audit(db, user.id, "magic_link_solicitado", ip)
+        db.flush()
+        db.commit()
+
+        # Send email — token_raw is NOT logged anywhere
+        erro = None
+        try:
+            sent = _send_magic_link_email(user.email, token_raw, user.nome)
+        except Exception as exc:
+            sent = False
+            erro = exc.__class__.__name__
+        if not sent:
+            _audit(db, user.id, "magic_link_email_nao_enviado", ip,
+                   {"erro": erro or "smtp_nao_configurado"})
+            db.commit()
+
+    # Always the same generic message — protects email enumeration
+    return {
+        "message": (
+            "Se este e-mail estiver cadastrado, voce receberá um link de acesso em instantes. "
+            "Verifique também o spam."
+        )
+    }
+
+
+@router.post("/magic-link/confirm")
+def magic_link_confirm(
+    body: MagicLinkConfirmBody,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """
+    Consome um magic link e emite uma sessao autenticada.
+
+    Este endpoint e chamado APENAS pelo frontend apos o usuario clicar
+    explicitamente no botao "Confirmar acesso" — nunca automaticamente.
+    Isso evita que crawlers de preview de e-mail consumam o token via GET.
+
+    Se o usuario tiver MFA ativo, emite token pendente de MFA em vez de sessao completa.
+    """
+    if not settings.MAGIC_LINK_ENABLED:
+        raise HTTPException(status_code=404, detail="Recurso nao disponivel.")
+
+    ip = request.client.host if request.client else None
+    _ml_raise_if_confirm_locked(ip)
+
+    token_raw = (body.token or "").strip()
+    if not token_raw:
+        _ml_register_confirm_failure(ip)
+        raise HTTPException(status_code=400, detail="Token invalido ou expirado.")
+
+    token_hash = hashlib.sha256(token_raw.encode()).hexdigest()
+    db_token = db.query(MagicLinkToken).filter(
+        MagicLinkToken.token_hash == token_hash,
+    ).first()
+
+    now = datetime.utcnow()
+
+    # Unified error for all failure cases — prevents oracle attacks
+    _INVALID = "Token invalido ou expirado."
+
+    if not db_token:
+        _ml_register_confirm_failure(ip)
+        _audit(db, None, "magic_link_token_invalido", ip)
+        db.commit()
+        raise HTTPException(status_code=400, detail=_INVALID)
+
+    if db_token.used_at is not None:
+        _ml_register_confirm_failure(ip)
+        _audit(db, db_token.usuario_id, "magic_link_token_ja_usado", ip)
+        db.commit()
+        raise HTTPException(status_code=400, detail=_INVALID)
+
+    if db_token.expires_at.replace(tzinfo=None) < now:
+        _ml_register_confirm_failure(ip)
+        _audit(db, db_token.usuario_id, "magic_link_token_expirado", ip)
+        db.commit()
+        raise HTTPException(status_code=400, detail=_INVALID)
+
+    user = db.query(Usuario).filter(
+        Usuario.id == db_token.usuario_id,
+        Usuario.ativo == True,
+    ).first()
+    if not user:
+        _ml_register_confirm_failure(ip)
+        raise HTTPException(status_code=400, detail=_INVALID)
+
+    # Mark as used — one-time-use enforced
+    db_token.used_at = now
+    magic_link_confirm_attempts.pop(ip or "", None)
+
+    # If MFA is enabled, do NOT bypass it — issue MFA pending token instead
+    if getattr(user, "mfa_enabled", False):
+        _audit(db, user.id, "magic_link_confirmado_mfa_pendente", ip)
+        db.commit()
+        mfa_token = _create_mfa_pending_token(user.id, lembrar=False)
+        _set_mfa_pending_cookie(response, mfa_token)
+        return {"mfa_required": True}
+
+    tokens = _build_token_response(user)
+    family_id = str(uuid.uuid4())
+    _store_refresh_token(
+        db, user, tokens.refresh_token, family_id,
+        ip_address=ip,
+        user_agent=request.headers.get("user-agent"),
+    )
+    _audit(db, user.id, "magic_link_confirmado", ip)
+    db.commit()
+    db.refresh(user)
+    _set_auth_cookies(response, tokens, user, lembrar=False)
+
+    return _build_full_login_dict(db, user)

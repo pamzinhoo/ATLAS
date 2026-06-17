@@ -28,8 +28,8 @@ async function request(method, path, body = null, isForm = false) {
     throw new Error('Sem conexão com o servidor. Verifique sua internet ou tente novamente.');
   }
 
-  // Rota de login nunca deve tentar refresh — 401 aqui = credenciais erradas
-  const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google');
+  // Estas rotas nunca devem tentar refresh automático em 401
+  const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google') || path.startsWith('/auth/mfa/verify') || path.startsWith('/auth/mfa/backup-verify') || path.startsWith('/auth/password-reset') || path.startsWith('/auth/magic-link') || path.startsWith('/auth/webauthn/login');
 
   if (res.status === 401 && !isAuthRoute) {
     const refreshed = await tryRefresh();
@@ -69,7 +69,9 @@ export const api = {
     cadastro: (nome, email, senha, lembrar, perfil = 'aluno', codigo_responsavel = null) =>
       request('POST', '/auth/cadastro', { nome, email, senha, lembrar, perfil, codigo_responsavel }),
     googleStartUrl: () => `${API_BASE}/auth/google/start`,
+    microsoftStartUrl: () => `${API_BASE}/auth/microsoft/start`,
     logout: () => request('POST', '/auth/logout'),
+    logoutAll: () => request('POST', '/auth/logout-all'),
     me: () => request('GET', '/auth/me'),
     resendVerification: () => request('POST', '/auth/resend-verification'),
     consentimento: (v) => request('PUT', '/auth/consentimento', { consentimento: v }),
@@ -77,6 +79,29 @@ export const api = {
     vincularAlunoEscola: (codigo_escolar) => request('POST', '/auth/aluno/vincular-escola', { codigo_escolar }),
     vincularEscola: (codigo_escolar) => request('POST', '/auth/aluno/vincular-escola', { codigo_escolar }),
     escolaCodigo: () => request('GET', '/auth/escola/codigo'),
+    passwordResetRequest: (email) => request('POST', '/auth/password-reset/request', { email }),
+    passwordResetConfirm: (token, nova_senha) => request('POST', '/auth/password-reset/confirm', { token, nova_senha }),
+    magicLinkRequest: (email) => request('POST', '/auth/magic-link/request', { email }),
+    magicLinkConfirm: (token) => request('POST', '/auth/magic-link/confirm', { token }),
+    mfa: {
+      verify: (totp_code) => request('POST', '/auth/mfa/verify', { totp_code }),
+      backupVerify: (backup_code) => request('POST', '/auth/mfa/backup-verify', { backup_code }),
+      setup: () => request('POST', '/auth/mfa/setup'),
+      confirm: (totp_code) => request('POST', '/auth/mfa/confirm', { totp_code }),
+      disable: (senha, totp_code) => request('POST', '/auth/mfa/disable', { senha, totp_code }),
+      regenerateBackupCodes: (totp_code) => request('POST', '/auth/mfa/backup-codes/regenerate', { totp_code }),
+      status: () => request('GET', '/auth/mfa/status'),
+    },
+    webauthn: {
+      registerBegin: () => request('POST', '/auth/webauthn/register/begin'),
+      registerComplete: (credential, challenge_jwt, name) =>
+        request('POST', '/auth/webauthn/register/complete', { credential, challenge_jwt, name }),
+      credentials: () => request('GET', '/auth/webauthn/credentials'),
+      removeCredential: (id) => request('DELETE', `/auth/webauthn/credentials/${id}`),
+      loginBegin: (email) => request('POST', '/auth/webauthn/login/begin', { email }),
+      loginComplete: (credential, challenge_jwt) =>
+        request('POST', '/auth/webauthn/login/complete', { credential, challenge_jwt }),
+    },
   },
   notas: {
     list: (params = {}) => request('GET', '/notas/?' + new URLSearchParams(params)),

@@ -123,6 +123,7 @@ def create_comunicado(
             mensagem=comunicado.conteudo,
             tipo="comunicado",
             link="#caixa-entrada",
+            comunicado_id=comunicado.id,
         ))
     db.commit()
     db.refresh(comunicado)
@@ -177,11 +178,63 @@ def delete_comunicado(
     return {"message": "Comunicado removido"}
 
 
+def _backfill_comunicado_notificacoes(db: Session, current_user: Usuario):
+    """Garante que comunicados ja existentes (publicados antes do usuario logar/existir)
+    gerem notificacao para ele, em vez de depender apenas do disparo no momento da criacao."""
+    if not current_user.escola_id:
+        return
+    q = db.query(Comunicado).filter(
+        Comunicado.escola_id == current_user.escola_id,
+        Comunicado.autor_id != current_user.id,
+    )
+    perfil = current_user.perfil.value
+    if perfil == "aluno":
+        turma_id_aluno = current_user.aluno.turma_id if current_user.aluno else None
+        q = q.filter(
+            (Comunicado.segmento == "geral") |
+            (Comunicado.segmento == "aluno") |
+            ((Comunicado.segmento == "turma") & (Comunicado.turma_id == turma_id_aluno))
+        )
+    elif perfil == "responsavel":
+        aluno = current_user.responsavel.aluno if current_user.responsavel else None
+        turma_id_aluno = aluno.turma_id if aluno else None
+        q = q.filter(
+            (Comunicado.segmento == "geral") |
+            (Comunicado.segmento == "responsavel") |
+            ((Comunicado.segmento == "turma") & (Comunicado.turma_id == turma_id_aluno))
+        )
+
+    comunicados = q.all()
+    if not comunicados:
+        return
+    com_ids = [c.id for c in comunicados]
+    ja_notificado = {
+        row[0] for row in db.query(Notificacao.comunicado_id).filter(
+            Notificacao.usuario_id == current_user.id,
+            Notificacao.comunicado_id.in_(com_ids),
+        ).all()
+    }
+    pendentes = [c for c in comunicados if c.id not in ja_notificado]
+    if not pendentes:
+        return
+    for c in pendentes:
+        db.add(Notificacao(
+            usuario_id=current_user.id,
+            titulo=c.titulo,
+            mensagem=c.conteudo,
+            tipo="comunicado_global" if c.segmento == "geral" else "comunicado",
+            link="#comunicados",
+            comunicado_id=c.id,
+        ))
+    db.commit()
+
+
 @router.get("/notificacoes")
 def get_notificacoes(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    _backfill_comunicado_notificacoes(db, current_user)
     notifs = db.query(Notificacao).filter(
         Notificacao.usuario_id == current_user.id
     ).order_by(Notificacao.created_at.desc()).limit(20).all()

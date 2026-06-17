@@ -1,7 +1,11 @@
+import base64
 from datetime import datetime, timedelta
+from hashlib import sha256
 from typing import Optional
 import bcrypt
-from jose import JWTError, jwt
+import pyotp
+from cryptography.fernet import Fernet
+from jose import JWTError, ExpiredSignatureError, jwt
 from fastapi import HTTPException, status, Depends, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
@@ -9,6 +13,44 @@ from config import settings
 from database import get_db
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+
+MFA_MANDATORY_PROFILES = frozenset({"admin", "diretor", "coordenador"})
+
+
+def _fernet() -> Fernet:
+    key = sha256(settings.SECRET_KEY.encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def encrypt_totp_secret(secret: str) -> str:
+    return _fernet().encrypt(secret.encode()).decode()
+
+
+def decrypt_totp_secret(enc: str) -> str:
+    return _fernet().decrypt(enc.encode()).decode()
+
+
+def generate_totp_secret() -> str:
+    return pyotp.random_base32()
+
+
+def verify_totp(secret: str, code: str) -> bool:
+    totp = pyotp.TOTP(secret)
+    return totp.verify((code or "").strip(), valid_window=1)
+
+
+def totp_provisioning_uri(secret: str, email: str) -> str:
+    return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="ATLAS")
+
+# Campos que nunca devem aparecer em um JWT — defesa contra vazamento acidental de dados sensíveis.
+_JWT_FORBIDDEN_KEYS = frozenset({
+    "senha", "senha_hash", "password", "hash",
+    "cpf", "rg",
+    "telefone", "celular", "phone",
+    "endereco", "address",
+    "token", "secret",
+})
+
 PENDING_ACCESS_ALLOWED_PATHS = {
     "/api/auth/me",
     "/api/auth/logout",
@@ -16,6 +58,16 @@ PENDING_ACCESS_ALLOWED_PATHS = {
     "/api/auth/resend-verification",
     "/api/auth/responsavel/vincular",
     "/api/auth/aluno/vincular-escola",
+    "/api/auth/mfa/setup",
+    "/api/auth/mfa/confirm",
+    "/api/auth/mfa/disable",
+    "/api/auth/mfa/status",
+    "/api/auth/mfa/backup-codes/regenerate",
+}
+
+# Path prefixes always accessible regardless of pending status (supports dynamic segments)
+PENDING_ACCESS_ALLOWED_PREFIXES = {
+    "/api/auth/webauthn/",
 }
 
 
@@ -30,25 +82,42 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
+def hash_token(raw: str) -> str:
+    """Retorna SHA-256 hex do token bruto. Use para armazenar refresh tokens no banco."""
+    return sha256(raw.encode()).hexdigest()
+
+
+def _assert_safe_payload(data: dict) -> None:
+    leaked = _JWT_FORBIDDEN_KEYS & set(data.keys())
+    if leaked:
+        raise ValueError(f"Campos sensiveis nao permitidos no payload JWT: {sorted(leaked)}")
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+    _assert_safe_payload(data)
+    now = datetime.utcnow()
+    expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
-    to_encode.update({"exp": expire, "type": "access"})
+    to_encode.update({"iat": now, "exp": expire, "type": "access"})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+    _assert_safe_payload(data)
+    now = datetime.utcnow()
+    expire = now + (expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
     to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
-    to_encode.update({"exp": expire, "type": "refresh"})
+    to_encode.update({"iat": now, "exp": expire, "type": "refresh"})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def decode_token(token: str) -> dict:
     try:
         return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    except ExpiredSignatureError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expirado")
     except JWTError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalido ou expirado")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalido")
 
 
 def validate_email_domain(email: str) -> bool:
@@ -81,14 +150,23 @@ def get_current_user(
     setattr(user, "suporte_sessao_id", int(payload["suporte_sessao_id"]) if payload.get("suporte_sessao_id") else None)
 
     access_status = get_user_access_status(user)
-    if access_status.get("status") != "ok" and request.url.path not in PENDING_ACCESS_ALLOWED_PATHS:
+    path = request.url.path
+    _pending_ok = path in PENDING_ACCESS_ALLOWED_PATHS or any(
+        path.startswith(p) for p in PENDING_ACCESS_ALLOWED_PREFIXES
+    )
+    if access_status.get("status") != "ok" and not _pending_ok:
         raise HTTPException(status_code=403, detail="Acesso bloqueado. Complemente seu cadastro.")
     return user
 
 
 def require_perfil(*perfis):
-    def dependency(current_user=Depends(get_current_user)):
+    def dependency(
+        request: Request,
+        current_user=Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ):
         if current_user.perfil.value not in perfis:
+            _log_acesso_negado(db, current_user, "acesso_negado_perfil", request)
             raise HTTPException(status_code=403, detail="Acesso negado para este perfil")
         return current_user
 
@@ -132,14 +210,24 @@ def can_access_director_features(user) -> bool:
     return is_diretor(user) or is_admin(user)
 
 
-def require_coord_features(current_user=Depends(get_current_user)):
+def require_coord_features(
+    request: Request,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     if not can_access_coord_features(current_user):
+        _log_acesso_negado(db, current_user, "acesso_negado_coord_features", request)
         raise HTTPException(status_code=403, detail="Acesso negado para este perfil")
     return current_user
 
 
-def require_director_features(current_user=Depends(get_current_user)):
+def require_director_features(
+    request: Request,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     if not can_access_director_features(current_user):
+        _log_acesso_negado(db, current_user, "acesso_negado_director_features", request)
         raise HTTPException(status_code=403, detail="Acesso negado para este perfil")
     return current_user
 
@@ -148,6 +236,26 @@ def block_support_mode(current_user=Depends(get_current_user)):
     if getattr(current_user, "modo_suporte", False):
         raise HTTPException(status_code=403, detail="Esta acao esta bloqueada durante o modo suporte")
     return current_user
+
+
+def _log_acesso_negado(db: Session, user, acao: str, request: Request) -> None:
+    from models.models import Auditoria
+    try:
+        ip = getattr(getattr(request, "client", None), "host", None)
+        path = str(request.url.path) if request else None
+        db.add(Auditoria(
+            escola_id=getattr(user, "escola_id", None),
+            usuario_id=getattr(user, "id", None),
+            acao=acao,
+            dados_novos={"path": path, "perfil": getattr(getattr(user, "perfil", None), "value", None)},
+            ip=ip,
+        ))
+        db.commit()
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
 
 
 def get_user_access_status(user) -> dict:

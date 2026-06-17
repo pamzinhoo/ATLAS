@@ -125,6 +125,9 @@ def create_entrada(
         raise HTTPException(400, "A disciplina nao pertence a escola da turma informada")
     if current_user.escola_id and turma.escola_id != current_user.escola_id:
         raise HTTPException(403, "Acesso negado para outra escola")
+    if current_user.perfil.value == "professor":
+        if not current_user.professor or disciplina.professor_id != current_user.professor.id:
+            raise HTTPException(403, "Professor nao vinculado a esta disciplina")
 
     existing_q = db.query(DiarioClasse).filter(
         DiarioClasse.disciplina_id == disciplina_id,

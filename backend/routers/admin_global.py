@@ -1127,6 +1127,7 @@ def enviar_comunicacao_global(body: dict, db: Session = Depends(get_db), current
     criados = 0
     notificacoes = 0
     for escola in escolas:
+        comunicado = None
         if canal.lower() == "interno":
             comunicado = Comunicado(
                 escola_id=escola.id,
@@ -1137,10 +1138,14 @@ def enviar_comunicacao_global(body: dict, db: Session = Depends(get_db), current
                 fixado=False,
             )
             db.add(comunicado)
+            db.flush()
             criados += 1
         usuarios = db.query(Usuario).filter(Usuario.escola_id == escola.id, Usuario.perfil.in_(VISIBLE_USER_PERFIS)).all()
         for usuario in usuarios:
-            db.add(Notificacao(usuario_id=usuario.id, titulo=titulo, mensagem=conteudo, tipo="comunicado_global", link="#comunicados"))
+            db.add(Notificacao(
+                usuario_id=usuario.id, titulo=titulo, mensagem=conteudo, tipo="comunicado_global",
+                link="#comunicados", comunicado_id=comunicado.id if comunicado else None,
+            ))
             notificacoes += 1
 
     _log(db, current_user, "publish", "comunicacao_global", None, {"titulo": titulo, "destino": destino, "canal": canal, "escolas": len(escolas)})

@@ -453,6 +453,9 @@ async function init() {
   const loginBtn = document.getElementById('btn-login-submit');
   const googleBtn = document.getElementById('btn-google-login');
   const googleCadastroBtn = document.getElementById('btn-google-cadastro');
+  const microsoftBtn = document.getElementById('btn-microsoft-login');
+  const microsoftCadastroBtn = document.getElementById('btn-microsoft-cadastro');
+  const passkeyBtn = document.getElementById('btn-passkey-login');
   const emailIn = document.getElementById('login-email');
   const senhaIn = document.getElementById('login-senha');
   const loginPassToggle = document.getElementById('btn-toggle-pass');
@@ -481,6 +484,8 @@ async function init() {
   initCookieConsent();
   ensureConfigExtraSections();
   bindConfigExtraSections();
+  _ensurePasskeySection();
+  _bindPasskeySection();
   loginPassToggle?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -524,6 +529,31 @@ async function init() {
     errorDiv.classList.add('visible');
   }
 
+  // Detect password reset link (#atlas_reset=<token>) — handle before auto-login check
+  const _resetHash = window.location.hash;
+  if (_resetHash.startsWith('#atlas_reset=')) {
+    const _resetToken = decodeURIComponent(_resetHash.slice('#atlas_reset='.length));
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    _showPasswordResetConfirmForm(_resetToken);
+  }
+
+  // Detect magic link (#atlas_magic=<token>) — never consumed automatically (only on button click)
+  if (_resetHash.startsWith('#atlas_magic=')) {
+    const _magicToken = decodeURIComponent(_resetHash.slice('#atlas_magic='.length));
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    _showMagicLinkConfirmStep(_magicToken);
+  }
+
+  document.getElementById('btn-forgot-password')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    _showPasswordResetRequestForm();
+  });
+
+  document.getElementById('btn-magic-link')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    _showMagicLinkRequestForm();
+  });
+
   const resetGoogleButtons = () => {
     if (googleBtn) {
       googleBtn.disabled = false;
@@ -546,6 +576,12 @@ async function init() {
     errorDiv.classList.remove('visible');
     try {
       const loginData = await auth.login(emailIn.value.trim(), senhaIn.value, lembrarIn?.checked);
+
+      if (loginData?.mfa_required) {
+        _showMfaStep();
+        return;
+      }
+
       let meFromLogin = normalizeUserPayload(loginData || {});
 
       // Confirma /me quando possivel. Se /me falhar, o login ainda continua usando o retorno do /login.
@@ -565,6 +601,308 @@ async function init() {
     }
   });
 
+  function _showMfaStep() {
+    const panel = document.querySelector('#auth-carousel .auth-carousel-track .login-form-box.auth-panel');
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="login-form-header">
+        <h2>Verificacao em dois fatores</h2>
+        <p>Digite o codigo de 6 digitos do seu autenticador</p>
+      </div>
+      <div class="form-group">
+        <label for="mfa-totp-input">Codigo de verificacao</label>
+        <input type="text" id="mfa-totp-input" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" style="font-size:22px;letter-spacing:6px;text-align:center">
+      </div>
+      <div id="mfa-totp-error" class="login-error"></div>
+      <button class="btn-login" id="mfa-totp-submit">Verificar</button>
+      <p class="login-lgpd" style="text-align:center;margin-top:14px">
+        <a href="#" id="mfa-use-backup-link">Usar codigo de recuperacao</a>
+      </p>
+    `;
+    const input = document.getElementById('mfa-totp-input');
+    const btn = document.getElementById('mfa-totp-submit');
+    const err = document.getElementById('mfa-totp-error');
+    input?.focus();
+    async function _submitMfa() {
+      btn.disabled = true;
+      btn.textContent = 'Verificando...';
+      err.classList.remove('visible');
+      try {
+        const result = await api.auth.mfa.verify(input.value.trim());
+        let me = normalizeUserPayload(result || {});
+        try { const fresh = await api.auth.me(); me = normalizeUserPayload(fresh || me); auth.updateFromMe(me); } catch {}
+        await showApp(me);
+      } catch (e) {
+        err.textContent = e.message || 'Codigo incorreto.';
+        err.classList.add('visible');
+        btn.disabled = false;
+        btn.textContent = 'Verificar';
+        input.value = '';
+        input.focus();
+      }
+    }
+    btn?.addEventListener('click', _submitMfa);
+    input?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _submitMfa(); });
+    document.getElementById('mfa-use-backup-link')?.addEventListener('click', (e) => { e.preventDefault(); _showBackupCodeStep(); });
+  }
+
+  function _showBackupCodeStep() {
+    const panel = document.querySelector('#auth-carousel .auth-carousel-track .login-form-box.auth-panel');
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="login-form-header">
+        <h2>Codigo de recuperacao</h2>
+        <p>Use um dos seus 8 codigos de backup</p>
+      </div>
+      <div class="form-group">
+        <label for="mfa-backup-input">Codigo de recuperacao</label>
+        <input type="text" id="mfa-backup-input" placeholder="XXXXX-XXXXX" maxlength="11" style="text-transform:uppercase;font-size:18px;letter-spacing:3px;text-align:center">
+      </div>
+      <div id="mfa-backup-error" class="login-error"></div>
+      <button class="btn-login" id="mfa-backup-submit">Usar codigo</button>
+    `;
+    const input = document.getElementById('mfa-backup-input');
+    const btn = document.getElementById('mfa-backup-submit');
+    const err = document.getElementById('mfa-backup-error');
+    input?.focus();
+    async function _submitBackup() {
+      btn.disabled = true;
+      btn.textContent = 'Verificando...';
+      err.classList.remove('visible');
+      try {
+        const result = await api.auth.mfa.backupVerify(input.value.trim());
+        let me = normalizeUserPayload(result || {});
+        try { const fresh = await api.auth.me(); me = normalizeUserPayload(fresh || me); auth.updateFromMe(me); } catch {}
+        await showApp(me);
+      } catch (e) {
+        err.textContent = e.message || 'Codigo invalido ou ja utilizado.';
+        err.classList.add('visible');
+        btn.disabled = false;
+        btn.textContent = 'Usar codigo';
+        input.value = '';
+        input.focus();
+      }
+    }
+    btn?.addEventListener('click', _submitBackup);
+    input?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _submitBackup(); });
+  }
+
+  function _loginPanel() {
+    return document.querySelector('#auth-carousel .auth-carousel-track .login-form-box.auth-panel');
+  }
+
+  function _showPasswordResetRequestForm() {
+    const panel = _loginPanel();
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="login-form-header">
+        <h2>Recuperar senha</h2>
+        <p>Informe seu e-mail e enviaremos instrucoes</p>
+      </div>
+      <div class="form-group">
+        <label for="reset-email-input">E-mail institucional</label>
+        <input type="email" id="reset-email-input" placeholder="nome@escola.pr.gov.br" autocomplete="email">
+      </div>
+      <div id="reset-request-msg" class="login-error" style="color:var(--success,#16a34a)"></div>
+      <div id="reset-request-error" class="login-error"></div>
+      <button class="btn-login" id="reset-request-submit">Enviar instrucoes</button>
+      <p class="login-lgpd" style="text-align:center;margin-top:12px">
+        <a href="#" id="reset-back-login">Voltar ao login</a>
+      </p>
+    `;
+    const input = document.getElementById('reset-email-input');
+    const btn = document.getElementById('reset-request-submit');
+    const msg = document.getElementById('reset-request-msg');
+    const err = document.getElementById('reset-request-error');
+    input?.focus();
+    document.getElementById('reset-back-login')?.addEventListener('click', (e) => { e.preventDefault(); location.reload(); });
+    async function _submit() {
+      btn.disabled = true;
+      btn.textContent = 'Enviando...';
+      msg.style.display = 'none';
+      err.classList.remove('visible');
+      try {
+        const result = await api.auth.passwordResetRequest(input.value.trim());
+        msg.style.display = 'block';
+        msg.textContent = result.message || 'Se este e-mail existir, enviaremos instrucoes.';
+        btn.style.display = 'none';
+        input.disabled = true;
+      } catch (e) {
+        err.textContent = e.message || 'Erro ao enviar. Tente novamente.';
+        err.classList.add('visible');
+        btn.disabled = false;
+        btn.textContent = 'Enviar instrucoes';
+      }
+    }
+    btn?.addEventListener('click', _submit);
+    input?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _submit(); });
+  }
+
+  function _showPasswordResetConfirmForm(token) {
+    const loginPage = document.getElementById('login-page');
+    if (loginPage) loginPage.classList.add('visible');
+    const panel = _loginPanel();
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="login-form-header">
+        <h2>Nova senha</h2>
+        <p>Crie uma nova senha segura para sua conta</p>
+      </div>
+      <div class="form-group">
+        <label for="reset-new-senha">Nova senha</label>
+        <div class="input-password-wrap">
+          <input type="password" id="reset-new-senha" placeholder="Minimo 8 caracteres" autocomplete="new-password">
+          <button type="button" class="btn-toggle-pass" id="reset-toggle-pass" tabindex="-1" aria-label="Mostrar senha">
+            <i class="ph ph-eye" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="reset-confirm-senha">Confirmar nova senha</label>
+        <input type="password" id="reset-confirm-senha" placeholder="Repita a nova senha" autocomplete="new-password">
+      </div>
+      <div id="reset-confirm-error" class="login-error"></div>
+      <button class="btn-login" id="reset-confirm-submit">Redefinir senha</button>
+    `;
+    const senhaIn = document.getElementById('reset-new-senha');
+    const confirmIn = document.getElementById('reset-confirm-senha');
+    const toggleBtn = document.getElementById('reset-toggle-pass');
+    const btn = document.getElementById('reset-confirm-submit');
+    const err = document.getElementById('reset-confirm-error');
+    senhaIn?.focus();
+    toggleBtn?.addEventListener('click', () => {
+      if (!senhaIn) return;
+      senhaIn.type = senhaIn.type === 'password' ? 'text' : 'password';
+      toggleBtn.innerHTML = senhaIn.type === 'password' ? '<i class="ph ph-eye" aria-hidden="true"></i>' : '<i class="ph ph-eye-slash" aria-hidden="true"></i>';
+    });
+    async function _submit() {
+      const senha = senhaIn?.value || '';
+      const confirmSenha = confirmIn?.value || '';
+      err.classList.remove('visible');
+      if (senha.length < 8) {
+        err.textContent = 'A senha deve ter pelo menos 8 caracteres.';
+        err.classList.add('visible');
+        return;
+      }
+      if (senha !== confirmSenha) {
+        err.textContent = 'As senhas nao coincidem.';
+        err.classList.add('visible');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Redefinindo...';
+      try {
+        const result = await api.auth.passwordResetConfirm(token, senha);
+        panel.innerHTML = `
+          <div class="login-form-header">
+            <h2>Senha redefinida!</h2>
+            <p>${result.message || 'Faca login com a nova senha.'}</p>
+          </div>
+          <button class="btn-login" id="reset-go-login">Ir para o login</button>
+        `;
+        document.getElementById('reset-go-login')?.addEventListener('click', () => location.reload());
+      } catch (e) {
+        err.textContent = e.message || 'Token invalido ou expirado.';
+        err.classList.add('visible');
+        btn.disabled = false;
+        btn.textContent = 'Redefinir senha';
+      }
+    }
+    btn?.addEventListener('click', _submit);
+    [senhaIn, confirmIn].forEach(el => el?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _submit(); }));
+  }
+
+  function _showMagicLinkRequestForm() {
+    const panel = _loginPanel();
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="login-form-header">
+        <h2>Entrar sem senha</h2>
+        <p>Enviaremos um link de acesso para seu e-mail</p>
+      </div>
+      <div class="form-group">
+        <label for="magic-email-input">E-mail institucional</label>
+        <input type="email" id="magic-email-input" placeholder="nome@escola.pr.gov.br" autocomplete="email">
+      </div>
+      <div id="magic-request-msg" class="login-error" style="color:var(--success,#16a34a);display:none"></div>
+      <div id="magic-request-error" class="login-error"></div>
+      <button class="btn-login" id="magic-request-submit">Enviar link de acesso</button>
+      <p class="login-lgpd" style="text-align:center;margin-top:12px">
+        <a href="#" id="magic-back-login">Voltar ao login</a>
+      </p>
+    `;
+    const input = document.getElementById('magic-email-input');
+    const btn = document.getElementById('magic-request-submit');
+    const msg = document.getElementById('magic-request-msg');
+    const err = document.getElementById('magic-request-error');
+    input?.focus();
+    document.getElementById('magic-back-login')?.addEventListener('click', (e) => { e.preventDefault(); location.reload(); });
+    async function _submit() {
+      btn.disabled = true;
+      btn.textContent = 'Enviando...';
+      msg.style.display = 'none';
+      err.classList.remove('visible');
+      try {
+        const result = await api.auth.magicLinkRequest(input.value.trim());
+        msg.style.display = 'block';
+        msg.textContent = result.message || 'Se este e-mail existir, enviaremos um link de acesso.';
+        btn.style.display = 'none';
+        input.disabled = true;
+      } catch (e) {
+        err.textContent = e.message || 'Erro ao enviar. Tente novamente.';
+        err.classList.add('visible');
+        btn.disabled = false;
+        btn.textContent = 'Enviar link de acesso';
+      }
+    }
+    btn?.addEventListener('click', _submit);
+    input?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _submit(); });
+  }
+
+  function _showMagicLinkConfirmStep(token) {
+    const loginPage = document.getElementById('login-page');
+    if (loginPage) loginPage.classList.add('visible');
+    const panel = _loginPanel();
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="login-form-header">
+        <h2>Confirmar acesso</h2>
+        <p>Clique no botao abaixo para entrar na sua conta</p>
+      </div>
+      <div id="magic-confirm-msg" class="login-error" style="color:var(--success,#16a34a);display:none"></div>
+      <div id="magic-confirm-error" class="login-error"></div>
+      <button class="btn-login" id="magic-confirm-submit">Confirmar acesso</button>
+      <p class="login-lgpd" style="text-align:center;margin-top:12px">
+        <a href="#" id="magic-confirm-back">Cancelar</a>
+      </p>
+    `;
+    const btn = document.getElementById('magic-confirm-submit');
+    const msg = document.getElementById('magic-confirm-msg');
+    const err = document.getElementById('magic-confirm-error');
+    document.getElementById('magic-confirm-back')?.addEventListener('click', (e) => { e.preventDefault(); location.reload(); });
+    btn?.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Verificando...';
+      err.classList.remove('visible');
+      try {
+        const result = await api.auth.magicLinkConfirm(token);
+        if (result.mfa_required) {
+          _showMfaStep();
+          return;
+        }
+        msg.style.display = 'block';
+        msg.textContent = 'Acesso confirmado! Entrando...';
+        btn.style.display = 'none';
+        setTimeout(() => location.reload(), 800);
+      } catch (e) {
+        err.textContent = e.message || 'Token invalido ou expirado.';
+        err.classList.add('visible');
+        btn.disabled = false;
+        btn.textContent = 'Confirmar acesso';
+      }
+    });
+  }
+
   googleBtn?.addEventListener('click', () => {
     if (errorDiv) errorDiv.classList.remove('visible');
     googleBtn.disabled = true;
@@ -577,6 +915,44 @@ async function init() {
     googleCadastroBtn.disabled = true;
     googleCadastroBtn.querySelector('span:last-child').textContent = 'Abrindo Google...';
     window.location.href = api.auth.googleStartUrl();
+  });
+
+  microsoftBtn?.addEventListener('click', () => {
+    if (errorDiv) errorDiv.classList.remove('visible');
+    microsoftBtn.disabled = true;
+    microsoftBtn.querySelector('span:last-child').textContent = 'Abrindo Microsoft...';
+    window.location.href = api.auth.microsoftStartUrl();
+  });
+
+  microsoftCadastroBtn?.addEventListener('click', () => {
+    if (cadastroErrorDiv) cadastroErrorDiv.classList.remove('visible');
+    microsoftCadastroBtn.disabled = true;
+    microsoftCadastroBtn.querySelector('span:last-child').textContent = 'Abrindo Microsoft...';
+    window.location.href = api.auth.microsoftStartUrl();
+  });
+
+  passkeyBtn?.addEventListener('click', async () => {
+    if (!window.PublicKeyCredential) {
+      if (errorDiv) { errorDiv.textContent = 'Seu navegador não suporta Passkeys.'; errorDiv.classList.add('visible'); }
+      return;
+    }
+    if (errorDiv) errorDiv.classList.remove('visible');
+    passkeyBtn.disabled = true;
+    passkeyBtn.querySelector('span:last-child').textContent = 'Aguardando dispositivo...';
+    try {
+      const email = emailIn?.value?.trim() || null;
+      const loginData = await _passkeyLogin(email);
+      if (loginData?.mfa_required) {
+        _showMfaStep(loginData);
+      } else if (loginData) {
+        await showApp(loginData);
+      }
+    } catch (e) {
+      if (errorDiv) { errorDiv.textContent = e.message || 'Falha ao usar passkey.'; errorDiv.classList.add('visible'); }
+    } finally {
+      passkeyBtn.disabled = false;
+      passkeyBtn.querySelector('span:last-child').textContent = 'Entrar com Passkey';
+    }
   });
 
   cadastroBtn?.addEventListener('click', async () => {
@@ -715,10 +1091,11 @@ async function init() {
     fillConfigExtraSections(auth.user || {});
     document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || '—');
 
-
     // Sincroniza controles com valores salvos
     syncAccessibilityControls();
     document.getElementById('modal-config').classList.add('open');
+    // Carrega lista de passkeys ao abrir
+    if (window.PublicKeyCredential) _loadPasskeyList();
   });
 
   document.getElementById('modal-config-close')?.addEventListener('click', () => {
@@ -1456,6 +1833,191 @@ function consumeGoogleLoginResult() {
 
 function capitalize(s) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+// ── WebAuthn / Passkey helpers ────────────────────────────────────────────────
+
+function _b64urlToBuffer(b64url) {
+  const base64 = (b64url + '===').slice(0, b64url.length + (4 - b64url.length % 4) % 4)
+    .replace(/-/g, '+').replace(/_/g, '/');
+  const binary = atob(base64);
+  return Uint8Array.from(binary, c => c.charCodeAt(0)).buffer;
+}
+
+function _bufferToB64url(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  bytes.forEach(b => binary += String.fromCharCode(b));
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+function _prepareGetOptions(options) {
+  const o = { ...options };
+  if (o.challenge) o.challenge = _b64urlToBuffer(o.challenge);
+  if (o.allowCredentials) {
+    o.allowCredentials = o.allowCredentials.map(c => ({ ...c, id: _b64urlToBuffer(c.id) }));
+  }
+  return o;
+}
+
+function _prepareCreateOptions(options) {
+  const o = { ...options };
+  if (o.challenge) o.challenge = _b64urlToBuffer(o.challenge);
+  if (o.user && o.user.id) o.user = { ...o.user, id: _b64urlToBuffer(o.user.id) };
+  if (o.excludeCredentials) {
+    o.excludeCredentials = o.excludeCredentials.map(c => ({ ...c, id: _b64urlToBuffer(c.id) }));
+  }
+  return o;
+}
+
+function _assertionToJSON(cred) {
+  return {
+    id: cred.id,
+    raw_id: _bufferToB64url(cred.rawId),
+    type: cred.type,
+    response: {
+      client_data_json: _bufferToB64url(cred.response.clientDataJSON),
+      authenticator_data: _bufferToB64url(cred.response.authenticatorData),
+      signature: _bufferToB64url(cred.response.signature),
+      user_handle: cred.response.userHandle ? _bufferToB64url(cred.response.userHandle) : null,
+    },
+  };
+}
+
+function _attestationToJSON(cred) {
+  return {
+    id: cred.id,
+    raw_id: _bufferToB64url(cred.rawId),
+    type: cred.type,
+    response: {
+      client_data_json: _bufferToB64url(cred.response.clientDataJSON),
+      attestation_object: _bufferToB64url(cred.response.attestationObject),
+    },
+  };
+}
+
+async function _passkeyLogin(email) {
+  const { options, challenge_jwt } = await api.auth.webauthn.loginBegin(email);
+  const pubKeyOptions = { publicKey: _prepareGetOptions(options) };
+  let cred;
+  try {
+    cred = await navigator.credentials.get(pubKeyOptions);
+  } catch (e) {
+    if (e.name === 'NotAllowedError') throw new Error('Uso da passkey cancelado.');
+    throw new Error('Passkey não disponível ou cancelada.');
+  }
+  if (!cred) throw new Error('Nenhuma passkey selecionada.');
+  return api.auth.webauthn.loginComplete(_assertionToJSON(cred), challenge_jwt);
+}
+
+async function _passkeyRegister(name) {
+  const { options, challenge_jwt } = await api.auth.webauthn.registerBegin();
+  const pubKeyOptions = { publicKey: _prepareCreateOptions(options) };
+  let cred;
+  try {
+    cred = await navigator.credentials.create(pubKeyOptions);
+  } catch (e) {
+    if (e.name === 'NotAllowedError') throw new Error('Cadastro de passkey cancelado.');
+    throw new Error('Não foi possível criar a passkey.');
+  }
+  if (!cred) throw new Error('Nenhuma passkey criada.');
+  return api.auth.webauthn.registerComplete(_attestationToJSON(cred), challenge_jwt, name);
+}
+
+// ── Passkey management section (injected into config modal) ───────────────────
+
+function _ensurePasskeySection() {
+  if (document.getElementById('config-passkey-section')) return;
+  const modal = document.querySelector('#modal-config .cfg-modal');
+  if (!modal) return;
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = `
+    <div class="cfg-section" id="config-passkey-section">
+      <div class="cfg-section-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" style="vertical-align:-3px;margin-right:6px"><circle cx="8" cy="8" r="4" stroke="currentColor" stroke-width="2"/><path d="M8 14c-4 0-6 2-6 3v1h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 14l1.5 1.5L20 12" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Passkeys</div>
+      <div class="cfg-row cfg-row-col">
+        <p style="font-size:13px;color:var(--text-secondary,#64748b);margin:0 0 8px">
+          Passkeys permitem login com biometria (digital, rosto) ou chave de segurança, sem senha.
+        </p>
+        <div id="passkey-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
+        <div id="passkey-add-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input type="text" id="passkey-name-input" placeholder="Nome (ex: iPhone, YubiKey)" maxlength="100" style="flex:1;min-width:140px">
+          <button class="btn btn-primary btn-sm" id="passkey-add-btn" type="button">Adicionar passkey</button>
+        </div>
+        <div id="passkey-add-error" class="login-error" style="margin-top:6px"></div>
+        <div id="passkey-add-success" style="display:none;color:#22c55e;font-size:13px;margin-top:6px"></div>
+      </div>
+    </div>`;
+  modal.appendChild(wrapper);
+}
+
+function _bindPasskeySection() {
+  document.getElementById('passkey-add-btn')?.addEventListener('click', async () => {
+    const nameInput = document.getElementById('passkey-name-input');
+    const btn = document.getElementById('passkey-add-btn');
+    const errEl = document.getElementById('passkey-add-error');
+    const okEl = document.getElementById('passkey-add-success');
+    if (errEl) errEl.classList.remove('visible');
+    if (okEl) okEl.style.display = 'none';
+    if (!window.PublicKeyCredential) {
+      if (errEl) { errEl.textContent = 'Seu navegador não suporta Passkeys.'; errEl.classList.add('visible'); }
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Aguardando dispositivo...';
+    try {
+      const name = nameInput?.value?.trim() || '';
+      const result = await _passkeyRegister(name);
+      if (okEl) { okEl.textContent = `Passkey "${result.name}" cadastrada com sucesso!`; okEl.style.display = ''; }
+      if (nameInput) nameInput.value = '';
+      await _loadPasskeyList();
+    } catch (e) {
+      if (errEl) { errEl.textContent = e.message || 'Erro ao cadastrar passkey.'; errEl.classList.add('visible'); }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Adicionar passkey';
+    }
+  });
+}
+
+async function _loadPasskeyList() {
+  const listEl = document.getElementById('passkey-list');
+  if (!listEl) return;
+  try {
+    const creds = await api.auth.webauthn.credentials();
+    if (!creds.length) {
+      listEl.innerHTML = '<p style="font-size:13px;color:var(--text-secondary,#64748b);margin:0">Nenhuma passkey cadastrada.</p>';
+      return;
+    }
+    listEl.innerHTML = creds.map(c => {
+      const date = c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—';
+      const lastUsed = c.last_used_at ? new Date(c.last_used_at).toLocaleDateString('pt-BR') : 'nunca';
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--bg-secondary,#f8fafc);border-radius:8px;border:1px solid var(--border,#e2e8f0)">
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.name || 'Passkey'}</div>
+            <div style="font-size:12px;color:var(--text-secondary,#64748b)">Criada em ${date} · Último uso: ${lastUsed}</div>
+          </div>
+          <button class="btn btn-secondary btn-sm passkey-remove-btn" data-id="${c.id}" type="button" style="flex-shrink:0">Remover</button>
+        </div>`;
+    }).join('');
+    listEl.querySelectorAll('.passkey-remove-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Remover esta passkey? Você não conseguirá mais usá-la para login.')) return;
+        btn.disabled = true;
+        btn.textContent = 'Removendo...';
+        try {
+          await api.auth.webauthn.removeCredential(btn.dataset.id);
+          await _loadPasskeyList();
+        } catch (e) {
+          btn.disabled = false;
+          btn.textContent = 'Remover';
+          alert(e.message || 'Erro ao remover passkey.');
+        }
+      });
+    });
+  } catch {
+    listEl.innerHTML = '<p style="font-size:13px;color:#ef4444;margin:0">Erro ao carregar passkeys.</p>';
+  }
 }
 
 function initCookieConsent() {

@@ -40,6 +40,36 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
+class MfaCodeBody(BaseModel):
+    totp_code: str
+
+
+class MfaBackupBody(BaseModel):
+    backup_code: str
+
+
+class MfaDisableBody(BaseModel):
+    senha: str
+    totp_code: str
+
+
+class PasswordResetRequestBody(BaseModel):
+    email: str
+
+
+class PasswordResetConfirmBody(BaseModel):
+    token: str
+    nova_senha: str
+
+
+class MagicLinkRequestBody(BaseModel):
+    email: str
+
+
+class MagicLinkConfirmBody(BaseModel):
+    token: str
+
+
 class SuporteEntrarRequest(BaseModel):
     motivo: Optional[str] = None
 

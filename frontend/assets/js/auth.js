@@ -16,11 +16,11 @@ export const auth = {
   },
 
   storeSession(data = {}, lembrar) {
+    // O JWT de autenticação trafega EXCLUSIVAMENTE via cookie httpOnly definido pelo servidor.
+    // Aqui guardamos apenas o perfil público do usuário para evitar flash de UI no reload.
+    // lembrar=true  → perfil persiste no localStorage (sessão entre abas/dias).
+    // lembrar=false → perfil fica em sessionStorage (some ao fechar o browser).
     const store = lembrar ? localStorage : sessionStorage;
-    localStorage.removeItem('atlas_token');
-    localStorage.removeItem('atlas_refresh');
-    sessionStorage.removeItem('atlas_token');
-    sessionStorage.removeItem('atlas_refresh');
     localStorage.removeItem('atlas_user');
     sessionStorage.removeItem('atlas_user');
     this.user = {
@@ -56,10 +56,10 @@ export const auth = {
 
   async logout() {
     try { await api.auth.logout(); } catch {}
-    ['atlas_token', 'atlas_refresh', 'atlas_user'].forEach(k => {
-      localStorage.removeItem(k);
-      sessionStorage.removeItem(k);
-    });
+    // O cookie httpOnly é apagado pelo backend no endpoint /auth/logout acima.
+    // Aqui limpamos apenas o cache de perfil local.
+    localStorage.removeItem('atlas_user');
+    sessionStorage.removeItem('atlas_user');
     this.user = null;
   },
 

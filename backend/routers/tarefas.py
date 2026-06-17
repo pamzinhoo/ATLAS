@@ -111,6 +111,9 @@ def list_tarefas(
         disc_ids = [d.id for d in current_user.professor.disciplinas]
         q = q.filter(Tarefa.disciplina_id.in_(disc_ids))
     else:
+        eid = _school_id(current_user)
+        if eid:
+            q = q.filter(Tarefa.escola_id == eid)
         if turma_id:
             q = q.filter(Tarefa.turma_id == turma_id)
         if disciplina_id:
@@ -257,9 +260,6 @@ async def entregar_tarefa(
     ).first()
     if existing:
         raise HTTPException(400, "Você já entregou esta tarefa")
-
-    disciplina = _ensure_disciplina_turma_access(db, disciplina_id, turma_id, current_user)
-    turma_id = turma_id or disciplina.turma_id
 
     arquivo_url = None
     if arquivo and arquivo.filename:

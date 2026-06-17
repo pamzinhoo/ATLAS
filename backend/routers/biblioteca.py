@@ -1,12 +1,27 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from database import get_db
 from models.models import Livro, Emprestimo, Aluno, Usuario
 from schemas.schemas import LivroCreate, LivroOut, EmprestimoCreate, EmprestimoOut
-from utils.security import get_current_user, require_perfil
+from utils.security import get_current_user, require_perfil, _log_acesso_negado
 
 router = APIRouter(tags=["Biblioteca"])
+
+
+def _eid(current_user: Usuario) -> Optional[int]:
+    if current_user.perfil.value == "admin":
+        return None
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    return current_user.escola_id
+
+
+def _check_livro_escola(livro: Livro, current_user: Usuario, request: Request, db: Session):
+    eid = _eid(current_user)
+    if eid is not None and livro.escola_id != eid:
+        _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
+        raise HTTPException(403, "Acesso negado")
 
 
 @router.get("/livros", response_model=List[LivroOut])
@@ -15,9 +30,12 @@ def list_livros(
     categoria: Optional[str] = None,
     disponivel: Optional[bool] = None,
     db: Session = Depends(get_db),
-    _=Depends(get_current_user),
+    current_user: Usuario = Depends(get_current_user),
 ):
     q = db.query(Livro)
+    eid = _eid(current_user)
+    if eid is not None:
+        q = q.filter(Livro.escola_id == eid)
     if busca:
         q = q.filter(
             (Livro.titulo.ilike(f"%{busca}%")) | (Livro.autor.ilike(f"%{busca}%"))
@@ -33,9 +51,14 @@ def list_livros(
 def create_livro(
     body: LivroCreate,
     db: Session = Depends(get_db),
-    _=Depends(require_perfil("admin", "coordenador")),
+    current_user: Usuario = Depends(require_perfil("admin", "coordenador")),
 ):
-    livro = Livro(**body.model_dump(), quantidade_disponivel=body.quantidade_total)
+    eid = _eid(current_user)
+    livro = Livro(
+        **body.model_dump(),
+        quantidade_disponivel=body.quantidade_total,
+        escola_id=eid,
+    )
     db.add(livro)
     db.commit()
     db.refresh(livro)
@@ -46,12 +69,14 @@ def create_livro(
 def update_livro(
     livro_id: int,
     body: LivroCreate,
+    request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_perfil("admin", "coordenador")),
+    current_user: Usuario = Depends(require_perfil("admin", "coordenador")),
 ):
     livro = db.query(Livro).filter(Livro.id == livro_id).first()
     if not livro:
         raise HTTPException(404, "Livro não encontrado")
+    _check_livro_escola(livro, current_user, request, db)
     for k, v in body.model_dump().items():
         setattr(livro, k, v)
     db.commit()
@@ -62,12 +87,14 @@ def update_livro(
 @router.delete("/livros/{livro_id}")
 def delete_livro(
     livro_id: int,
+    request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_perfil("admin")),
+    current_user: Usuario = Depends(require_perfil("admin")),
 ):
     livro = db.query(Livro).filter(Livro.id == livro_id).first()
     if not livro:
         raise HTTPException(404, "Livro não encontrado")
+    _check_livro_escola(livro, current_user, request, db)
     db.delete(livro)
     db.commit()
     return {"message": "Livro removido"}
@@ -83,8 +110,13 @@ def list_emprestimos(
     q = db.query(Emprestimo)
     if current_user.perfil.value == "aluno" and current_user.aluno:
         q = q.filter(Emprestimo.aluno_id == current_user.aluno.id)
-    elif aluno_id:
-        q = q.filter(Emprestimo.aluno_id == aluno_id)
+    else:
+        eid = _eid(current_user)
+        if eid is not None:
+            # Filtra empréstimos onde o aluno pertence à escola
+            q = q.join(Emprestimo.aluno).join(Aluno.usuario).filter(Usuario.escola_id == eid)
+        if aluno_id:
+            q = q.filter(Emprestimo.aluno_id == aluno_id)
     if status:
         q = q.filter(Emprestimo.status == status)
     return q.order_by(Emprestimo.created_at.desc()).all()
@@ -93,6 +125,7 @@ def list_emprestimos(
 @router.post("/emprestimos", response_model=EmprestimoOut)
 def create_emprestimo(
     body: EmprestimoCreate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
@@ -107,9 +140,21 @@ def create_emprestimo(
     elif not aluno_id:
         raise HTTPException(400, "Informe o aluno para registrar o emprestimo")
 
+    # Valida que o aluno pertence à mesma escola
+    aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
+    if not aluno:
+        raise HTTPException(404, "Aluno nao encontrado")
+    eid = _eid(current_user)
+    if eid is not None and (not aluno.usuario or aluno.usuario.escola_id != eid):
+        _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
+        raise HTTPException(403, "Aluno de outra escola")
+
     livro = db.query(Livro).filter(Livro.id == body.livro_id).first()
     if not livro:
         raise HTTPException(404, "Livro não encontrado")
+    if eid is not None and livro.escola_id != eid:
+        _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
+        raise HTTPException(403, "Livro de outra escola")
     if livro.quantidade_disponivel < 1:
         raise HTTPException(400, "Livro não disponível")
     emp = Emprestimo(
@@ -129,12 +174,17 @@ def create_emprestimo(
 def devolver(
     emp_id: int,
     data_real: str,
+    request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_perfil("admin", "coordenador")),
+    current_user: Usuario = Depends(require_perfil("admin", "coordenador")),
 ):
     emp = db.query(Emprestimo).filter(Emprestimo.id == emp_id).first()
     if not emp:
         raise HTTPException(404, "Empréstimo não encontrado")
+    eid = _eid(current_user)
+    if eid is not None and emp.aluno and emp.aluno.usuario and emp.aluno.usuario.escola_id != eid:
+        _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
+        raise HTTPException(403, "Acesso negado")
     emp.status = "devolvido"
     emp.data_devolucao_real = data_real
     emp.livro.quantidade_disponivel += 1
