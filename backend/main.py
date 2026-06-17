@@ -25,18 +25,40 @@ Base.metadata.create_all(bind=engine)
 
 # Migração segura: adiciona colunas ausentes sem destruir dados existentes
 def _add_col_if_missing(conn, insp, table: str, col: str, definition: str):
-    if table in insp.get_table_names():
-        existing = [c["name"] for c in insp.get_columns(table)]
+    # Use um inspector novo dentro da transacao. O inspector antigo pode ficar
+    # com cache de colunas/tabelas e causar ALTER duplicado em deploy.
+    current_insp = inspect(conn)
+    if table in current_insp.get_table_names():
+        existing = {c["name"] for c in current_insp.get_columns(table)}
         if col not in existing:
             conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {definition}"))
 
 
 def _create_index_if_missing(conn, insp, table: str, index_name: str, columns: str):
-    if table not in insp.get_table_names():
+    # Nunca deixe indice opcional derrubar o deploy. Bancos antigos podem nao ter
+    # todas as colunas esperadas pelos modelos atuais.
+    current_insp = inspect(conn)
+    if table not in current_insp.get_table_names():
         return
-    existing = {idx["name"] for idx in insp.get_indexes(table)}
+
+    existing = {idx["name"] for idx in current_insp.get_indexes(table)}
     if index_name in existing:
         return
+
+    table_cols = {c["name"] for c in current_insp.get_columns(table)}
+    requested_cols = [
+        col.strip().split()[0].strip('`"')
+        for col in columns.split(",")
+        if col.strip()
+    ]
+    missing_cols = [col for col in requested_cols if col not in table_cols]
+    if missing_cols:
+        print(
+            f"[migrations] Pulando indice {index_name}: "
+            f"coluna(s) ausente(s) em {table}: {', '.join(missing_cols)}"
+        )
+        return
+
     conn.execute(text(f"CREATE INDEX {index_name} ON {table} ({columns})"))
 
 
