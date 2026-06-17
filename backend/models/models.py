@@ -51,7 +51,6 @@ class Usuario(Base):
     refresh_tokens = relationship("RefreshToken", back_populates="usuario", cascade="all, delete-orphan")
     mfa_backup_codes = relationship("MFABackupCode", back_populates="usuario", cascade="all, delete-orphan")
     password_reset_tokens = relationship("PasswordResetToken", back_populates="usuario", cascade="all, delete-orphan")
-    passkey_credentials = relationship("PasskeyCredential", back_populates="usuario", cascade="all, delete-orphan")
     magic_link_tokens = relationship("MagicLinkToken", back_populates="usuario", cascade="all, delete-orphan")
 
 
@@ -125,23 +124,6 @@ class MagicLinkToken(Base):
     usuario = relationship("Usuario", back_populates="magic_link_tokens")
 
 
-class PasskeyCredential(Base):
-    __tablename__ = "passkey_credentials"
-    id = Column(Integer, primary_key=True, index=True)
-    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
-    # base64url-encoded credential ID from the authenticator (used as lookup key)
-    # Max WebAuthn credential ID is 1023 bytes → 1364 chars base64url
-    credential_id = Column(String(1366), unique=True, nullable=False, index=True)
-    # base64url-encoded COSE public key (never the private key)
-    public_key = Column(Text, nullable=False)
-    sign_count = Column(Integer, default=0, nullable=False)
-    # Authenticator AAGUID (identifies the authenticator model, not the user)
-    aaguid = Column(String(36), nullable=True)
-    name = Column(String(200), nullable=True)
-    last_used_at = Column(DateTime(timezone=True), nullable=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-
-    usuario = relationship("Usuario", back_populates="passkey_credentials")
 
 
 class Turma(Base):

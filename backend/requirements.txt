@@ -16,4 +16,3 @@ pdfplumber
 reportlab
 pypdf
 pyotp
-webauthn

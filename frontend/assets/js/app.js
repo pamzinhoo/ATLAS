@@ -453,9 +453,6 @@ async function init() {
   const loginBtn = document.getElementById('btn-login-submit');
   const googleBtn = document.getElementById('btn-google-login');
   const googleCadastroBtn = document.getElementById('btn-google-cadastro');
-  const microsoftBtn = document.getElementById('btn-microsoft-login');
-  const microsoftCadastroBtn = document.getElementById('btn-microsoft-cadastro');
-  const passkeyBtn = document.getElementById('btn-passkey-login');
   const emailIn = document.getElementById('login-email');
   const senhaIn = document.getElementById('login-senha');
   const loginPassToggle = document.getElementById('btn-toggle-pass');
@@ -484,8 +481,6 @@ async function init() {
   initCookieConsent();
   ensureConfigExtraSections();
   bindConfigExtraSections();
-  _ensurePasskeySection();
-  _bindPasskeySection();
   loginPassToggle?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -917,43 +912,6 @@ async function init() {
     window.location.href = api.auth.googleStartUrl();
   });
 
-  microsoftBtn?.addEventListener('click', () => {
-    if (errorDiv) errorDiv.classList.remove('visible');
-    microsoftBtn.disabled = true;
-    microsoftBtn.querySelector('span:last-child').textContent = 'Abrindo Microsoft...';
-    window.location.href = api.auth.microsoftStartUrl();
-  });
-
-  microsoftCadastroBtn?.addEventListener('click', () => {
-    if (cadastroErrorDiv) cadastroErrorDiv.classList.remove('visible');
-    microsoftCadastroBtn.disabled = true;
-    microsoftCadastroBtn.querySelector('span:last-child').textContent = 'Abrindo Microsoft...';
-    window.location.href = api.auth.microsoftStartUrl();
-  });
-
-  passkeyBtn?.addEventListener('click', async () => {
-    if (!window.PublicKeyCredential) {
-      if (errorDiv) { errorDiv.textContent = 'Seu navegador não suporta Passkeys.'; errorDiv.classList.add('visible'); }
-      return;
-    }
-    if (errorDiv) errorDiv.classList.remove('visible');
-    passkeyBtn.disabled = true;
-    passkeyBtn.querySelector('span:last-child').textContent = 'Aguardando dispositivo...';
-    try {
-      const email = emailIn?.value?.trim() || null;
-      const loginData = await _passkeyLogin(email);
-      if (loginData?.mfa_required) {
-        _showMfaStep(loginData);
-      } else if (loginData) {
-        await showApp(loginData);
-      }
-    } catch (e) {
-      if (errorDiv) { errorDiv.textContent = e.message || 'Falha ao usar passkey.'; errorDiv.classList.add('visible'); }
-    } finally {
-      passkeyBtn.disabled = false;
-      passkeyBtn.querySelector('span:last-child').textContent = 'Entrar com Passkey';
-    }
-  });
 
   cadastroBtn?.addEventListener('click', async () => {
     cadastroBtn.disabled = true;
@@ -1094,8 +1052,6 @@ async function init() {
     // Sincroniza controles com valores salvos
     syncAccessibilityControls();
     document.getElementById('modal-config').classList.add('open');
-    // Carrega lista de passkeys ao abrir
-    if (window.PublicKeyCredential) _loadPasskeyList();
   });
 
   document.getElementById('modal-config-close')?.addEventListener('click', () => {
@@ -1833,191 +1789,6 @@ function consumeGoogleLoginResult() {
 
 function capitalize(s) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
-}
-
-// ── WebAuthn / Passkey helpers ────────────────────────────────────────────────
-
-function _b64urlToBuffer(b64url) {
-  const base64 = (b64url + '===').slice(0, b64url.length + (4 - b64url.length % 4) % 4)
-    .replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(base64);
-  return Uint8Array.from(binary, c => c.charCodeAt(0)).buffer;
-}
-
-function _bufferToB64url(buffer) {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  bytes.forEach(b => binary += String.fromCharCode(b));
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-}
-
-function _prepareGetOptions(options) {
-  const o = { ...options };
-  if (o.challenge) o.challenge = _b64urlToBuffer(o.challenge);
-  if (o.allowCredentials) {
-    o.allowCredentials = o.allowCredentials.map(c => ({ ...c, id: _b64urlToBuffer(c.id) }));
-  }
-  return o;
-}
-
-function _prepareCreateOptions(options) {
-  const o = { ...options };
-  if (o.challenge) o.challenge = _b64urlToBuffer(o.challenge);
-  if (o.user && o.user.id) o.user = { ...o.user, id: _b64urlToBuffer(o.user.id) };
-  if (o.excludeCredentials) {
-    o.excludeCredentials = o.excludeCredentials.map(c => ({ ...c, id: _b64urlToBuffer(c.id) }));
-  }
-  return o;
-}
-
-function _assertionToJSON(cred) {
-  return {
-    id: cred.id,
-    raw_id: _bufferToB64url(cred.rawId),
-    type: cred.type,
-    response: {
-      client_data_json: _bufferToB64url(cred.response.clientDataJSON),
-      authenticator_data: _bufferToB64url(cred.response.authenticatorData),
-      signature: _bufferToB64url(cred.response.signature),
-      user_handle: cred.response.userHandle ? _bufferToB64url(cred.response.userHandle) : null,
-    },
-  };
-}
-
-function _attestationToJSON(cred) {
-  return {
-    id: cred.id,
-    raw_id: _bufferToB64url(cred.rawId),
-    type: cred.type,
-    response: {
-      client_data_json: _bufferToB64url(cred.response.clientDataJSON),
-      attestation_object: _bufferToB64url(cred.response.attestationObject),
-    },
-  };
-}
-
-async function _passkeyLogin(email) {
-  const { options, challenge_jwt } = await api.auth.webauthn.loginBegin(email);
-  const pubKeyOptions = { publicKey: _prepareGetOptions(options) };
-  let cred;
-  try {
-    cred = await navigator.credentials.get(pubKeyOptions);
-  } catch (e) {
-    if (e.name === 'NotAllowedError') throw new Error('Uso da passkey cancelado.');
-    throw new Error('Passkey não disponível ou cancelada.');
-  }
-  if (!cred) throw new Error('Nenhuma passkey selecionada.');
-  return api.auth.webauthn.loginComplete(_assertionToJSON(cred), challenge_jwt);
-}
-
-async function _passkeyRegister(name) {
-  const { options, challenge_jwt } = await api.auth.webauthn.registerBegin();
-  const pubKeyOptions = { publicKey: _prepareCreateOptions(options) };
-  let cred;
-  try {
-    cred = await navigator.credentials.create(pubKeyOptions);
-  } catch (e) {
-    if (e.name === 'NotAllowedError') throw new Error('Cadastro de passkey cancelado.');
-    throw new Error('Não foi possível criar a passkey.');
-  }
-  if (!cred) throw new Error('Nenhuma passkey criada.');
-  return api.auth.webauthn.registerComplete(_attestationToJSON(cred), challenge_jwt, name);
-}
-
-// ── Passkey management section (injected into config modal) ───────────────────
-
-function _ensurePasskeySection() {
-  if (document.getElementById('config-passkey-section')) return;
-  const modal = document.querySelector('#modal-config .cfg-modal');
-  if (!modal) return;
-  const wrapper = document.createElement('div');
-  wrapper.innerHTML = `
-    <div class="cfg-section" id="config-passkey-section">
-      <div class="cfg-section-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" style="vertical-align:-3px;margin-right:6px"><circle cx="8" cy="8" r="4" stroke="currentColor" stroke-width="2"/><path d="M8 14c-4 0-6 2-6 3v1h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 14l1.5 1.5L20 12" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Passkeys</div>
-      <div class="cfg-row cfg-row-col">
-        <p style="font-size:13px;color:var(--text-secondary,#64748b);margin:0 0 8px">
-          Passkeys permitem login com biometria (digital, rosto) ou chave de segurança, sem senha.
-        </p>
-        <div id="passkey-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
-        <div id="passkey-add-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <input type="text" id="passkey-name-input" placeholder="Nome (ex: iPhone, YubiKey)" maxlength="100" style="flex:1;min-width:140px">
-          <button class="btn btn-primary btn-sm" id="passkey-add-btn" type="button">Adicionar passkey</button>
-        </div>
-        <div id="passkey-add-error" class="login-error" style="margin-top:6px"></div>
-        <div id="passkey-add-success" style="display:none;color:#22c55e;font-size:13px;margin-top:6px"></div>
-      </div>
-    </div>`;
-  modal.appendChild(wrapper);
-}
-
-function _bindPasskeySection() {
-  document.getElementById('passkey-add-btn')?.addEventListener('click', async () => {
-    const nameInput = document.getElementById('passkey-name-input');
-    const btn = document.getElementById('passkey-add-btn');
-    const errEl = document.getElementById('passkey-add-error');
-    const okEl = document.getElementById('passkey-add-success');
-    if (errEl) errEl.classList.remove('visible');
-    if (okEl) okEl.style.display = 'none';
-    if (!window.PublicKeyCredential) {
-      if (errEl) { errEl.textContent = 'Seu navegador não suporta Passkeys.'; errEl.classList.add('visible'); }
-      return;
-    }
-    btn.disabled = true;
-    btn.textContent = 'Aguardando dispositivo...';
-    try {
-      const name = nameInput?.value?.trim() || '';
-      const result = await _passkeyRegister(name);
-      if (okEl) { okEl.textContent = `Passkey "${result.name}" cadastrada com sucesso!`; okEl.style.display = ''; }
-      if (nameInput) nameInput.value = '';
-      await _loadPasskeyList();
-    } catch (e) {
-      if (errEl) { errEl.textContent = e.message || 'Erro ao cadastrar passkey.'; errEl.classList.add('visible'); }
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Adicionar passkey';
-    }
-  });
-}
-
-async function _loadPasskeyList() {
-  const listEl = document.getElementById('passkey-list');
-  if (!listEl) return;
-  try {
-    const creds = await api.auth.webauthn.credentials();
-    if (!creds.length) {
-      listEl.innerHTML = '<p style="font-size:13px;color:var(--text-secondary,#64748b);margin:0">Nenhuma passkey cadastrada.</p>';
-      return;
-    }
-    listEl.innerHTML = creds.map(c => {
-      const date = c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—';
-      const lastUsed = c.last_used_at ? new Date(c.last_used_at).toLocaleDateString('pt-BR') : 'nunca';
-      return `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--bg-secondary,#f8fafc);border-radius:8px;border:1px solid var(--border,#e2e8f0)">
-          <div style="flex:1;min-width:0">
-            <div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.name || 'Passkey'}</div>
-            <div style="font-size:12px;color:var(--text-secondary,#64748b)">Criada em ${date} · Último uso: ${lastUsed}</div>
-          </div>
-          <button class="btn btn-secondary btn-sm passkey-remove-btn" data-id="${c.id}" type="button" style="flex-shrink:0">Remover</button>
-        </div>`;
-    }).join('');
-    listEl.querySelectorAll('.passkey-remove-btn').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('Remover esta passkey? Você não conseguirá mais usá-la para login.')) return;
-        btn.disabled = true;
-        btn.textContent = 'Removendo...';
-        try {
-          await api.auth.webauthn.removeCredential(btn.dataset.id);
-          await _loadPasskeyList();
-        } catch (e) {
-          btn.disabled = false;
-          btn.textContent = 'Remover';
-          alert(e.message || 'Erro ao remover passkey.');
-        }
-      });
-    });
-  } catch {
-    listEl.innerHTML = '<p style="font-size:13px;color:#ef4444;margin:0">Erro ao carregar passkeys.</p>';
-  }
 }
 
 function initCookieConsent() {

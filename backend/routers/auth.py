@@ -40,11 +40,6 @@ GOOGLE_PLACEHOLDER_VALUES = {
     "seu_google_client_secret",
     "sua-url-real-do-backend/api/auth/google/callback",
 }
-MICROSOFT_AUTH_URL = "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize"
-MICROSOFT_TOKEN_URL = "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"
-MICROSOFT_JWKS_URL = "https://login.microsoftonline.com/{tenant}/discovery/v2.0/keys"
-MICROSOFT_ISSUER_PREFIX = "https://login.microsoftonline.com/"
-MICROSOFT_PLACEHOLDER_VALUES = {"", "seu_microsoft_client_id", "seu_microsoft_client_secret"}
 RESPONSAVEL_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 login_failures: dict[str, dict] = {}
 mfa_failures: dict[str, dict] = {}
@@ -564,15 +559,6 @@ def _google_oauth_configured() -> bool:
     return client_id.endswith(".apps.googleusercontent.com") and redirect_uri.startswith(("http://", "https://"))
 
 
-def _microsoft_oauth_configured() -> bool:
-    client_id = (settings.MICROSOFT_CLIENT_ID or "").strip()
-    client_secret = (settings.MICROSOFT_CLIENT_SECRET or "").strip()
-    redirect_uri = (settings.MICROSOFT_REDIRECT_URI or "").strip()
-    if {client_id, client_secret} & MICROSOFT_PLACEHOLDER_VALUES:
-        return False
-    return bool(client_id) and redirect_uri.startswith(("http://", "https://"))
-
-
 async def _exchange_google_code(code: str) -> dict:
     data = {
         "code": code,
@@ -636,72 +622,6 @@ async def _verify_google_id_token(id_token: str, oidc_nonce: str = "") -> dict:
         raise HTTPException(status_code=400, detail="Nonce do ID Token invalido.")
     if claims.get("iss") not in GOOGLE_ISSUERS:
         raise HTTPException(status_code=400, detail="Emissor Google invalido.")
-    return claims
-
-
-async def _exchange_microsoft_code(code: str) -> dict:
-    tenant = settings.MICROSOFT_TENANT_ID or "common"
-    data = {
-        "code": code,
-        "client_id": settings.MICROSOFT_CLIENT_ID,
-        "client_secret": settings.MICROSOFT_CLIENT_SECRET,
-        "redirect_uri": settings.MICROSOFT_REDIRECT_URI,
-        "grant_type": "authorization_code",
-    }
-    async with httpx.AsyncClient(timeout=10) as client:
-        res = await client.post(MICROSOFT_TOKEN_URL.format(tenant=tenant), data=data)
-    if res.status_code >= 400:
-        raise HTTPException(status_code=400, detail="Nao foi possivel confirmar o login com a Microsoft.")
-    return res.json()
-
-
-async def _verify_microsoft_id_token(id_token: str, oidc_nonce: str = "") -> dict:
-    """Validates Microsoft Azure AD OIDC ID Token via JWKS."""
-    if not id_token:
-        raise HTTPException(status_code=400, detail="ID Token Microsoft ausente.")
-    try:
-        header = jwt.get_unverified_header(id_token)
-    except JWTError:
-        raise HTTPException(status_code=400, detail="ID Token Microsoft malformado.")
-
-    tenant = settings.MICROSOFT_TENANT_ID or "common"
-    jwks_url = MICROSOFT_JWKS_URL.format(tenant=tenant)
-    async with httpx.AsyncClient(timeout=10) as client:
-        jwks_res = await client.get(jwks_url)
-    if jwks_res.status_code >= 400:
-        raise HTTPException(status_code=503, detail="Nao foi possivel obter chaves OIDC da Microsoft.")
-
-    kid = header.get("kid")
-    keys = jwks_res.json().get("keys", [])
-    key = next((k for k in keys if k.get("kid") == kid), None)
-    if not key:
-        raise HTTPException(status_code=400, detail="Chave de assinatura do ID Token nao encontrada.")
-
-    try:
-        claims = jwt.decode(id_token, key, algorithms=["RS256"], audience=settings.MICROSOFT_CLIENT_ID)
-    except ExpiredSignatureError:
-        raise HTTPException(status_code=400, detail="ID Token Microsoft expirado.")
-    except JWTError:
-        raise HTTPException(status_code=400, detail="Assinatura do ID Token Microsoft invalida.")
-
-    # Validate issuer: for "common" tenant use tid from the token; for single-tenant, expect configured tid
-    tid = claims.get("tid", "")
-    expected_issuer = f"{MICROSOFT_ISSUER_PREFIX}{tid}/v2.0"
-    if claims.get("iss") != expected_issuer:
-        raise HTTPException(status_code=400, detail="Emissor do ID Token Microsoft invalido.")
-    if tenant != "common" and tid != tenant:
-        raise HTTPException(status_code=403, detail="Tenant nao autorizado.")
-
-    # Validate sub is present (stable user identifier)
-    if not claims.get("sub"):
-        raise HTTPException(status_code=400, detail="ID Token Microsoft sem identificador de usuario.")
-
-    # Nonce validation
-    if oidc_nonce and claims.get("nonce") != oidc_nonce:
-        raise HTTPException(status_code=400, detail="Nonce do ID Token invalido. Possivel ataque de replay.")
-
-    # Note: Microsoft Azure AD org accounts don't include email_verified.
-    # The email domain restriction below enforces institutional access.
     return claims
 
 
@@ -1069,91 +989,6 @@ async def google_callback(
     except HTTPException as exc:
         if "nao cadastrada" not in str(exc.detail) and "email" not in str(exc.detail).lower():
             _audit(db, None, "login_externo_falha_validacao", ip, {"provider": "google", "detalhe": str(exc.detail)})
-            db.commit()
-        return _google_finish_html(error=str(exc.detail))
-
-
-@router.get("/microsoft/start")
-def microsoft_start():
-    if not _microsoft_oauth_configured():
-        return _google_finish_html(error="Login Microsoft nao configurado no servidor.")
-
-    tenant = settings.MICROSOFT_TENANT_ID or "common"
-    state, oidc_nonce = _create_oidc_state("microsoft")
-    allowed_domain = (settings.MICROSOFT_ALLOWED_EMAIL_DOMAIN or settings.GOOGLE_ALLOWED_EMAIL_DOMAIN or "").lstrip("@")
-    params: dict = {
-        "client_id": settings.MICROSOFT_CLIENT_ID,
-        "redirect_uri": settings.MICROSOFT_REDIRECT_URI,
-        "response_type": "code",
-        "scope": "openid email profile",
-        "state": state,
-        "nonce": oidc_nonce,
-        "prompt": "select_account",
-        "response_mode": "query",
-    }
-    if allowed_domain:
-        params["domain_hint"] = allowed_domain
-    return RedirectResponse(MICROSOFT_AUTH_URL.format(tenant=tenant) + "?" + urlencode(params))
-
-
-@router.get("/microsoft/callback")
-async def microsoft_callback(
-    request: Request,
-    code: Optional[str] = None,
-    state: Optional[str] = None,
-    error: Optional[str] = None,
-    error_description: Optional[str] = None,
-    db: Session = Depends(get_db),
-):
-    ip = request.client.host if request.client else None
-    try:
-        if error:
-            detail = error_description or "Login Microsoft cancelado ou recusado."
-            raise HTTPException(status_code=400, detail=detail)
-        if not code or not state:
-            raise HTTPException(status_code=400, detail="Resposta Microsoft incompleta.")
-
-        oidc_nonce = _validate_oidc_state(state, "microsoft")
-        token_data = await _exchange_microsoft_code(code)
-        claims = await _verify_microsoft_id_token(token_data.get("id_token", ""), oidc_nonce)
-
-        # Extract email: prefer 'email', fall back to 'preferred_username'
-        email = (claims.get("email") or claims.get("preferred_username") or "").strip().lower()
-        if not email or "@" not in email:
-            raise HTTPException(status_code=400, detail="E-mail nao presente no ID Token Microsoft.")
-
-        provider_sub = claims.get("sub", "")
-
-        allowed_domain = (settings.MICROSOFT_ALLOWED_EMAIL_DOMAIN or settings.GOOGLE_ALLOWED_EMAIL_DOMAIN or "").lower()
-        if allowed_domain and not email.endswith(allowed_domain):
-            _audit(db, None, "login_externo_email_nao_autorizado", ip, {"provider": "microsoft", "email": email})
-            db.commit()
-            raise HTTPException(status_code=403, detail=f"Acesso permitido apenas para e-mails {allowed_domain}")
-        if not validate_email_domain(email):
-            _audit(db, None, "login_externo_email_nao_autorizado", ip, {"provider": "microsoft", "email": email})
-            db.commit()
-            raise HTTPException(status_code=403, detail="Use um e-mail institucional autorizado.")
-
-        user, is_new_link = _oidc_get_or_link_user(db, "microsoft", provider_sub, email)
-        if not user:
-            _audit(db, None, "login_externo_conta_nao_cadastrada", ip, {"provider": "microsoft", "email": email})
-            db.commit()
-            raise HTTPException(status_code=403, detail="Conta nao cadastrada. Solicite seu cadastro antes de usar a conta Microsoft.")
-        if not user.ativo:
-            raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
-
-        _ensure_student_account(db, user)
-        _ensure_responsavel_account(db, user)
-
-        acao = "login_microsoft_vinculo_conta" if is_new_link else "login_microsoft"
-        _audit(db, user.id, acao, ip, {"provider_sub": provider_sub} if is_new_link else None)
-        db.commit()
-        db.refresh(user)
-
-        return _google_finish_html(user, provider="microsoft", db=db, request=request)
-    except HTTPException as exc:
-        if "nao cadastrada" not in str(exc.detail) and "email" not in str(exc.detail).lower():
-            _audit(db, None, "login_externo_falha_validacao", ip, {"provider": "microsoft", "detalhe": str(exc.detail)})
             db.commit()
         return _google_finish_html(error=str(exc.detail))
 

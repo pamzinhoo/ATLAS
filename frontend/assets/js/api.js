@@ -29,7 +29,7 @@ async function request(method, path, body = null, isForm = false) {
   }
 
   // Estas rotas nunca devem tentar refresh automático em 401
-  const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google') || path.startsWith('/auth/mfa/verify') || path.startsWith('/auth/mfa/backup-verify') || path.startsWith('/auth/password-reset') || path.startsWith('/auth/magic-link') || path.startsWith('/auth/webauthn/login');
+  const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google') || path.startsWith('/auth/mfa/verify') || path.startsWith('/auth/mfa/backup-verify') || path.startsWith('/auth/password-reset') || path.startsWith('/auth/magic-link');
 
   if (res.status === 401 && !isAuthRoute) {
     const refreshed = await tryRefresh();
@@ -69,7 +69,6 @@ export const api = {
     cadastro: (nome, email, senha, lembrar, perfil = 'aluno', codigo_responsavel = null) =>
       request('POST', '/auth/cadastro', { nome, email, senha, lembrar, perfil, codigo_responsavel }),
     googleStartUrl: () => `${API_BASE}/auth/google/start`,
-    microsoftStartUrl: () => `${API_BASE}/auth/microsoft/start`,
     logout: () => request('POST', '/auth/logout'),
     logoutAll: () => request('POST', '/auth/logout-all'),
     me: () => request('GET', '/auth/me'),
@@ -91,16 +90,6 @@ export const api = {
       disable: (senha, totp_code) => request('POST', '/auth/mfa/disable', { senha, totp_code }),
       regenerateBackupCodes: (totp_code) => request('POST', '/auth/mfa/backup-codes/regenerate', { totp_code }),
       status: () => request('GET', '/auth/mfa/status'),
-    },
-    webauthn: {
-      registerBegin: () => request('POST', '/auth/webauthn/register/begin'),
-      registerComplete: (credential, challenge_jwt, name) =>
-        request('POST', '/auth/webauthn/register/complete', { credential, challenge_jwt, name }),
-      credentials: () => request('GET', '/auth/webauthn/credentials'),
-      removeCredential: (id) => request('DELETE', `/auth/webauthn/credentials/${id}`),
-      loginBegin: (email) => request('POST', '/auth/webauthn/login/begin', { email }),
-      loginComplete: (credential, challenge_jwt) =>
-        request('POST', '/auth/webauthn/login/complete', { credential, challenge_jwt }),
     },
   },
   notas: {

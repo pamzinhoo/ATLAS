@@ -8,9 +8,8 @@ from sqlalchemy.orm import Session
 from config import settings
 from database import engine, Base, get_db
 from middleware.security import CsrfProtectionMiddleware, SecurityHeadersMiddleware, RateLimitMiddleware
-from models.models import ContractLead, EmailVerificationToken, MFABackupCode, PasswordResetToken, PasskeyCredential, MagicLinkToken, RefreshToken, Usuario
+from models.models import ContractLead, EmailVerificationToken, MFABackupCode, PasswordResetToken, MagicLinkToken, RefreshToken, Usuario
 from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, atlas_ai, contracts
-from routers import webauthn as webauthn_router
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte
 from utils.security import get_current_user
@@ -86,8 +85,6 @@ def _run_migrations():
             MFABackupCode.__table__.create(bind=engine)
         if "password_reset_tokens" not in insp.get_table_names():
             PasswordResetToken.__table__.create(bind=engine)
-        if "passkey_credentials" not in insp.get_table_names():
-            PasskeyCredential.__table__.create(bind=engine)
         if "magic_link_tokens" not in insp.get_table_names():
             MagicLinkToken.__table__.create(bind=engine)
 
@@ -354,7 +351,6 @@ def private_upload(
     return FileResponse(_upload_file_path(file_path))
 
 app.include_router(auth.router,               prefix="/api/auth")
-app.include_router(webauthn_router.router,    prefix="/api/auth")
 app.include_router(notas.router,        prefix="/api/notas")
 app.include_router(frequencia.router,   prefix="/api/frequencia")
 app.include_router(comunicados.router,  prefix="/api/comunicados")

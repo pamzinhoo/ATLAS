@@ -66,9 +66,7 @@ PENDING_ACCESS_ALLOWED_PATHS = {
 }
 
 # Path prefixes always accessible regardless of pending status (supports dynamic segments)
-PENDING_ACCESS_ALLOWED_PREFIXES = {
-    "/api/auth/webauthn/",
-}
+PENDING_ACCESS_ALLOWED_PREFIXES: set[str] = set()
 
 
 def hash_password(password: str) -> str:
