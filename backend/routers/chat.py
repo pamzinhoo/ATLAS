@@ -40,42 +40,46 @@ async def broadcast(turma_id: int, message: dict):
 
 @router.websocket("/ws/{turma_id}")
 async def chat_ws(websocket: WebSocket, turma_id: int, token: str = ""):
-    db = SessionLocal()
+    """WebSocket do chat sem segurar conexão do banco durante toda a sessão."""
     try:
         token = token or websocket.cookies.get("atlas_access") or ""
         payload = decode_token(token)
         user_id = int(payload.get("sub", 0))
-        user = db.query(Usuario).filter(Usuario.id == user_id).first()
-        if not user:
-            await websocket.close(code=1008)
-            return
 
-        # V-02: valida vínculo com turma/escola
-        turma = db.query(Turma).filter(Turma.id == turma_id).first()
-        if not turma or not _user_pode_acessar_turma(user, turma):
-            await websocket.close(code=1008)
-            return
+        with SessionLocal() as db:
+            user = db.query(Usuario).filter(Usuario.id == user_id).first()
+            if not user:
+                await websocket.close(code=1008)
+                return
+
+            turma = db.query(Turma).filter(Turma.id == turma_id).first()
+            if not turma or not _user_pode_acessar_turma(user, turma):
+                await websocket.close(code=1008)
+                return
+
+            user_nome = user.nome
+            history = []
+            msgs = db.query(ChatMensagem).filter(
+                ChatMensagem.turma_id == turma_id
+            ).order_by(ChatMensagem.created_at.desc()).limit(50).all()
+            for m in reversed(msgs):
+                history.append({
+                    "id": m.id,
+                    "usuario_id": m.usuario_id,
+                    "nome": m.usuario.nome if m.usuario else "Desconhecido",
+                    "conteudo": m.conteudo,
+                    "tipo": m.tipo,
+                    "created_at": m.created_at.isoformat() if m.created_at else "",
+                })
     except Exception:
         await websocket.close(code=1008)
-        db.close()
         return
 
     await websocket.accept()
-    if turma_id not in active_connections:
-        active_connections[turma_id] = []
-    active_connections[turma_id].append(websocket)
+    active_connections.setdefault(turma_id, []).append(websocket)
 
-    # Send history
-    msgs = db.query(ChatMensagem).filter(
-        ChatMensagem.turma_id == turma_id
-    ).order_by(ChatMensagem.created_at.desc()).limit(50).all()
-    for m in reversed(msgs):
-        await websocket.send_json({
-            "id": m.id, "usuario_id": m.usuario_id,
-            "nome": m.usuario.nome if m.usuario else "Desconhecido",
-            "conteudo": m.conteudo, "tipo": m.tipo,
-            "created_at": m.created_at.isoformat() if m.created_at else "",
-        })
+    for item in history:
+        await websocket.send_json(item)
 
     try:
         while True:
@@ -83,27 +87,34 @@ async def chat_ws(websocket: WebSocket, turma_id: int, token: str = ""):
             conteudo = data.get("conteudo", "").strip()
             if not conteudo:
                 continue
-            msg = ChatMensagem(
-                turma_id=turma_id,
-                usuario_id=user.id,
-                conteudo=conteudo,
-                tipo=data.get("tipo", "texto"),
-            )
-            db.add(msg)
-            db.commit()
-            db.refresh(msg)
-            await broadcast(turma_id, {
-                "id": msg.id,
-                "usuario_id": user.id,
-                "nome": user.nome,
-                "conteudo": msg.conteudo,
-                "tipo": msg.tipo,
-                "created_at": msg.created_at.isoformat() if msg.created_at else "",
-            })
+
+            with SessionLocal() as db:
+                msg = ChatMensagem(
+                    turma_id=turma_id,
+                    usuario_id=user_id,
+                    conteudo=conteudo,
+                    tipo=data.get("tipo", "texto"),
+                )
+                db.add(msg)
+                db.commit()
+                db.refresh(msg)
+                payload = {
+                    "id": msg.id,
+                    "usuario_id": user_id,
+                    "nome": user_nome,
+                    "conteudo": msg.conteudo,
+                    "tipo": msg.tipo,
+                    "created_at": msg.created_at.isoformat() if msg.created_at else "",
+                }
+
+            await broadcast(turma_id, payload)
     except WebSocketDisconnect:
-        active_connections[turma_id].remove(websocket)
+        pass
     finally:
-        db.close()
+        if turma_id in active_connections and websocket in active_connections[turma_id]:
+            active_connections[turma_id].remove(websocket)
+        if turma_id in active_connections and not active_connections[turma_id]:
+            active_connections.pop(turma_id, None)
 
 
 @router.get("/historico/{turma_id}")

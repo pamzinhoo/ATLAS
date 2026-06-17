@@ -1,0 +1,1104 @@
+ATLAS - MAPA DO CSS ATUAL PARA REACT
+Gerado em: 16/06/2026
+
+Arquivos analisados:
+- frontend/assets/css/main.css
+- frontend/index.html
+- frontend/assets/js/*.js
+
+Objetivo:
+Replicar no React a mesma aparência visual do ATLAS atual, sem redesenhar o sistema.
+
+============================================================
+DECISÃO CORRETA PARA MIGRAR O CSS PARA REACT
+============================================================
+
+Não comece usando CSS Modules para tudo.
+O CSS atual é global, dependente de:
+- IDs fixos: #app, #header, #sidebar, #content-panel, #quick-bar, #content-area, #page-content.
+- Classes globais: .card, .btn, .field, .modal, .dash-card, .badge, .nav-item.
+- Classes no body: .dark-mode, .high-contrast, .underline-links, .sidebar-collapsed, .app-mobile-sidebar-open.
+- CSS variables em :root.
+
+Para deixar idêntico no React:
+1. Mantenha um CSS global principal: src/styles/atlas.css.
+2. Importe esse CSS uma vez no App.jsx/main.jsx.
+3. Preserve nomes de classes e IDs do shell.
+4. Só depois separe CSS por componente, se não quebrar visual.
+
+Import recomendado no React:
+
+import "./styles/atlas.css";
+
+============================================================
+TOKENS VISUAIS PRINCIPAIS
+============================================================
+
+Use estes tokens no :root:
+
+:root {
+  --primary: #1A3557;
+  --primary-dark: #0f2035;
+  --primary-light: #2E6DA4;
+  --accent: #4A90D9;
+  --bg: #f0f2f7;
+  --bg-card: #ffffff;
+  --text: #1e293b;
+  --text-light: #64748b;
+  --border: #e2e8f0;
+  --sidebar-w: 220px;
+  --header-h: 130px;
+  --radius: 14px;
+  --shadow: 0 2px 16px rgba(0,0,0,.08);
+  --transition: .2s ease;
+  color-scheme: light;
+}
+
+Fonte base:
+- font-family: 'Segoe UI', Arial, sans-serif.
+- Body usa background var(--bg).
+- Texto padrão usa var(--text).
+
+Não troque a paleta se o objetivo é ficar igual.
+O visual atual é azul institucional, SaaS escolar, com fundo cinza claro e cards brancos.
+
+============================================================
+ESTRUTURA REACT OBRIGATÓRIA DO SHELL
+============================================================
+
+Para o CSS funcionar igual, o React precisa renderizar esta hierarquia:
+
+<div id="app">
+  <div id="header">
+    <div className="header-logo">
+      <div className="logo-text">ATLAS</div>
+      <div className="logo-sub">...</div>
+    </div>
+
+    <div className="header-banner" id="header-social-zone">
+      ...
+    </div>
+
+    <div className="header-actions">
+      <button className="header-action-btn">...</button>
+      <button className="header-action-btn">...</button>
+      <button className="header-action-btn">...</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <nav id="sidebar">
+      <div className="sidebar-hamburger" id="sidebar-toggle">☰</div>
+      <div id="nav-items">...</div>
+      <div className="sidebar-spacer"></div>
+      <div className="sidebar-footer">...</div>
+    </nav>
+
+    <div id="content-panel">
+      <div id="quick-bar">
+        <button className="quick-btn">E-MAIL</button>
+        <button className="quick-btn">CALENDÁRIO</button>
+        <button className="quick-btn">CRONOGRAMAS</button>
+        <button className="quick-btn">WI-FI</button>
+      </div>
+
+      <div id="content-area">
+        <div className="card">
+          <div className="card-corner"></div>
+          <div id="page-content">
+            {/* rotas React */}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+Se mudar esses IDs, metade do CSS atual perde efeito.
+
+============================================================
+LAYOUT PRINCIPAL
+============================================================
+
+#app:
+- display flex.
+- flex-direction column.
+- height 100vh.
+
+#header:
+- height var(--header-h).
+- background var(--primary).
+- display flex.
+- z-index 100.
+
+#main:
+- display flex.
+- flex 1.
+- overflow hidden.
+
+#sidebar:
+- width var(--sidebar-w).
+- background var(--primary).
+- flex column.
+- overflow-y auto.
+- transição de largura.
+
+#content-panel:
+- flex 1.
+- display flex.
+- flex-direction column.
+- background var(--bg).
+- overflow hidden.
+
+#content-area:
+- área rolável.
+- padding interno.
+- scrollbar customizada.
+
+#page-content:
+- container real das telas.
+- deve receber todas as rotas React.
+
+============================================================
+SIDEBAR
+============================================================
+
+Classes obrigatórias:
+- #sidebar
+- #sidebar.collapsed
+- .sidebar-hamburger
+- .nav-item
+- .nav-icon
+- .nav-label
+- .nav-arrow
+- .nav-submenu
+- .nav-submenu.open
+- .nav-subitem
+- .sidebar-spacer
+- .sidebar-footer
+
+Estado recolhido:
+- Adicionar .collapsed no #sidebar.
+- Adicionar .sidebar-collapsed no body.
+- Sidebar fica com 60px.
+- Texto some.
+- Ícones centralizam.
+- Tooltip aparece no hover usando attr(data-label).
+
+React:
+- Cada item do menu deve renderizar:
+
+<div className={`nav-item ${active ? "active" : ""}`} data-label="Dashboard">
+  <span className="nav-icon">...</span>
+  <span className="nav-label">Dashboard</span>
+</div>
+
+Submenu:
+
+<div className={`nav-item ${open ? "open" : ""}`}>
+  <span className="nav-icon">...</span>
+  <span className="nav-label">Turmas</span>
+  <span className="nav-arrow">...</span>
+</div>
+<div className={`nav-submenu ${open ? "open" : ""}`}>
+  <div className="nav-subitem">Notas</div>
+</div>
+
+Não inventar nova estrutura para menu.
+
+============================================================
+HEADER
+============================================================
+
+Classes obrigatórias:
+- .header-logo
+- .logo-text
+- .logo-sub
+- .header-banner
+- .header-actions
+- .header-action-btn
+- .icon
+- .notif-badge
+
+Visual:
+- Header azul escuro.
+- Logo à esquerda com largura igual à sidebar.
+- Banner central com borda arredondada.
+- Ações à direita em botões verticais com ícone e texto.
+
+React:
+- Header deve ficar fora da área de rotas.
+- Não renderizar header dentro de cada página.
+- Notificações usam .notif-badge.
+
+============================================================
+QUICK BAR
+============================================================
+
+Classes:
+- #quick-bar
+- .quick-btn
+- .quick-btn.active
+
+Visual atual:
+- Barra horizontal no topo do content-panel.
+- Botões pequenos.
+- No CSS final, o quick-bar foi endurecido com estilo mais limpo:
+  - borda discreta.
+  - fundo claro no light mode.
+  - fundo escuro no dark mode.
+  - hover sem deslocamento exagerado.
+
+React:
+- QuickBar deve ser componente fixo dentro de ContentPanel.
+- Usar .quick-btn para todos os atalhos.
+
+============================================================
+CARDS E SEÇÕES
+============================================================
+
+Classes principais:
+- .card
+- .card-corner
+- .section-title
+- .page-header
+- .dash-grid
+- .dash-card
+- .dc-icon
+- .dc-value
+- .dc-label
+
+.card:
+- Fundo var(--bg-card).
+- border-radius var(--radius).
+- box-shadow var(--shadow).
+- padding padrão.
+- texto herdado.
+
+.section-title:
+- Título de seção com fundo azul.
+- Texto branco.
+- Caixa compacta.
+- Muito usada nas páginas.
+
+.page-header:
+- Cabeçalho interno de tela.
+- Usado com h2/h3 e ações.
+
+.dash-grid:
+- Grid responsivo de cards.
+
+.dash-card:
+- Card de métrica.
+- Hover com translateY(-3px).
+- Valor grande em var(--primary).
+
+React:
+- Crie componentes reutilizáveis:
+  - <Card>
+  - <SectionTitle>
+  - <PageHeader>
+  - <MetricCard>
+- Mas mantenha exatamente as classes antigas.
+
+Exemplo:
+
+function Card({ children, className = "" }) {
+  return <div className={`card ${className}`}>{children}</div>;
+}
+
+============================================================
+BOTÕES
+============================================================
+
+Classes:
+- .btn
+- .btn-primary
+- .btn-secondary
+- .btn-danger
+- .btn-success
+- .btn-sm
+
+Padrão:
+- border none.
+- border-radius 8px.
+- padding 10px 16px.
+- font-weight 700.
+- display inline-flex.
+- gap entre ícone e texto.
+
+Cores:
+- Primary: var(--primary), texto branco.
+- Secondary: #e2e8f0, texto var(--text).
+- Danger: #ef4444.
+- Success: #22c55e.
+
+React:
+
+<button className="btn btn-primary">Salvar</button>
+<button className="btn btn-secondary btn-sm">Cancelar</button>
+
+Não criar Button novo com classes diferentes.
+
+============================================================
+FORMULÁRIOS
+============================================================
+
+Classes:
+- .form-row
+- .field
+- .field label
+- .field input
+- .field select
+- .field textarea
+- .field-hint
+
+.form-row:
+- display grid.
+- repeat(auto-fill, minmax(200px, 1fr)).
+- gap 14px.
+
+.field:
+- flex column.
+- gap 5px.
+
+Inputs:
+- background var(--bg-card).
+- border 1.5px solid var(--border).
+- border-radius 8px.
+- padding 10px 12px.
+- foco com border-color var(--primary).
+
+React:
+- Todo formulário deve usar:
+
+<div className="form-row">
+  <div className="field">
+    <label>Nome</label>
+    <input />
+  </div>
+</div>
+
+Não usar form-control, input-group, etc., se quiser visual idêntico.
+
+============================================================
+TABELAS
+============================================================
+
+Classes:
+- .table-wrap
+- table
+- thead
+- th
+- td
+
+Padrão:
+- .table-wrap tem overflow-x auto.
+- table width 100%.
+- th com fundo azul.
+- th texto branco.
+- linhas com bordas discretas.
+- Em mobile, table ganha min-width para rolagem horizontal.
+
+React:
+- Sempre envolver tabela com:
+
+<div className="table-wrap">
+  <table>...</table>
+</div>
+
+Sem isso, mobile quebra.
+
+============================================================
+BADGES
+============================================================
+
+Classes:
+- .badge
+- .badge-green
+- .badge-red
+- .badge-yellow
+- .badge-blue
+- .badge-mid
+- .badge-gray
+
+Uso:
+- Status.
+- Risco.
+- Situação de documento.
+- Notificações.
+- Tags.
+
+Cores principais:
+- green: sucesso/aprovado/ativo.
+- red: erro/falta/risco alto.
+- yellow: pendente/atenção.
+- blue: informativo.
+
+React:
+
+<span className="badge badge-green">Ativo</span>
+
+============================================================
+MODAIS
+============================================================
+
+Classes:
+- .modal-overlay
+- .modal-overlay.open
+- .modal
+- .modal-header
+- .modal-close
+- .cfg-modal
+
+Padrão:
+- Overlay fixo em tela inteira.
+- Fundo escurecido.
+- Modal centralizado.
+- Modal com background var(--bg-card), border-radius, shadow.
+- .open controla display flex.
+
+React:
+- Renderizar modal condicionalmente ou usar classe .open.
+- Se renderizar condicionalmente, manter .modal-overlay e .modal.
+
+Exemplo:
+
+{open && (
+  <div className="modal-overlay open">
+    <div className="modal">
+      <div className="modal-header">
+        <h3>Título</h3>
+        <button className="modal-close">x</button>
+      </div>
+    </div>
+  </div>
+)}
+
+============================================================
+LOGIN
+============================================================
+
+IDs/classes:
+- #login-page
+- #login-page.visible
+- .login-theme-toggle
+- .login-left
+- .login-left-inner
+- .login-brand
+- .login-tagline
+- .login-divider
+- .login-features-title
+- .login-features
+- .lf-icon
+- .login-right
+- .auth-carousel
+- .auth-carousel-viewport
+- .auth-carousel-track
+- .auth-carousel.show-register
+- .auth-panel
+- .auth-arrow
+- .login-form-box
+- .login-form-header
+- .form-group
+- .input-password-wrap
+- .btn-toggle-pass
+- .login-remember
+- .btn-login
+- .btn-google
+- .google-mark
+- .login-separator
+- .login-error
+- .login-error.visible
+- .login-domains
+- .login-lgpd
+
+Visual:
+- Tela dividida em duas colunas no desktop.
+- Lado esquerdo institucional azul.
+- Lado direito com formulário.
+- Formulário em card branco.
+- Botão principal azul.
+- Google button secundário.
+- Carrossel alterna login/cadastro com transform.
+
+React:
+- Manter LoginPage separado do AppShell.
+- Alternar login/cadastro com estado:
+  - className={`auth-carousel ${showRegister ? "show-register" : ""}`}
+- Dark mode precisa aplicar body.dark-mode antes de renderizar para evitar flash.
+
+============================================================
+DASHBOARD NOVO
+============================================================
+
+Classes:
+- .atlas-dash
+- .atlas-dash-topbar
+- .atlas-dash-eyebrow
+- .atlas-dash-search
+- .atlas-dash-search-results
+- .atlas-dash-hero
+- .atlas-dash-hero-panel
+- .atlas-dash-status
+- .atlas-dash-grid
+- .atlas-dash-card
+- .atlas-dash-icon
+- .atlas-dash-section-title
+- .atlas-dash-quick-grid
+- .atlas-dash-quick
+- .atlas-dash-content-grid
+- .atlas-dash-panel
+- .atlas-dash-item
+- .atlas-dash-pill
+- .atlas-dash-chart
+- .atlas-dash-bar
+- .atlas-dash-bar-fill
+
+Importante:
+- O dashboard tem CSS próprio dentro do mesmo main.css.
+- Há várias camadas de overrides no final do arquivo.
+- O visual final é o que está mais abaixo no CSS, não o primeiro bloco.
+
+Visual:
+- Layout SaaS escuro/sofisticado nos dashboards.
+- Cards com borda discreta.
+- Ícones em caixas pequenas.
+- Grid responsivo.
+- Busca no topo.
+- Hero operacional.
+- Painéis de resumo.
+
+React:
+- Criar componentes:
+  - DashboardShell
+  - DashboardMetric
+  - DashboardQuickAction
+  - DashboardPanel
+  - DashboardStatusItem
+- Preservar classes atlas-dash-*.
+
+============================================================
+BIBLIOTECA
+============================================================
+
+Classes:
+- .biblio-head
+- .biblio-actions
+- .biblio-summary
+- .biblio-toolbar
+- .biblio-grid
+- .biblio-book
+- .biblio-book-icon
+- .biblio-book-title
+- .biblio-book-author
+- .biblio-book-stock
+
+Visual:
+- Cabeçalho com ações.
+- Resumo em cards pequenos.
+- Toolbar com busca/filtro.
+- Grid de livros.
+- Card de livro branco com borda.
+
+React:
+- Mantenha esses nomes.
+- Não troque .biblio-book por card genérico se quiser aparência igual.
+
+============================================================
+CANTINA
+============================================================
+
+Classes:
+- .cantina-page
+- .cantina-hero
+- .cantina-kicker
+- .cantina-legal
+- .cantina-layout
+- .cantina-panel
+- .cantina-balance
+- .cantina-form
+- .cantina-note
+- .cantina-history
+- .cantina-history-row
+- .cantina-menu-section
+- .cantina-section-head
+- .cantina-menu-grid
+- .cantina-item
+- .cantina-item.is-highlight
+- .cantina-day
+
+Visual:
+- Hero em gradiente institucional.
+- Painel lateral de saldo/tickets.
+- Cardápio em seções.
+- Itens destacados por dia.
+- Histórico de movimentos.
+
+React:
+- Separar em:
+  - CantinaPage
+  - CantinaHero
+  - CantinaAccountPanel
+  - CantinaMenuSection
+  - CantinaMenuItem
+- Manter classes.
+
+============================================================
+CALENDÁRIO
+============================================================
+
+Classes:
+- .cal-wrap
+- .cal-main
+- .cal-legend
+- .cal-nav
+- .cal-grid
+- .cal-day-header
+- .cal-day
+- .cal-day.other-month
+- .cal-day.today
+- .event-dot
+- .cal-dias-letivos
+- .cal-legend-item
+- .legend-color
+- .cal-anotacoes
+
+Visual:
+- Calendário em grid 7 colunas.
+- Borda arredondada.
+- Legenda lateral.
+- Eventos com bolinhas coloridas.
+- Hoje destacado.
+- Mobile empilha legenda abaixo.
+
+React:
+- Não renderizar calendário sem .cal-wrap e .cal-grid.
+- Cada dia deve usar .cal-day.
+
+============================================================
+CRONOGRAMA
+============================================================
+
+Classes:
+- .schedule-grid
+- .sched-col
+- .sched-col-header
+- .sched-cell
+- .sched-cell.has-aula
+- .sched-input
+
+Visual:
+- Grade por dias da semana.
+- Colunas com header azul.
+- Células com horários/aulas.
+- Aula preenchida ganha destaque.
+
+============================================================
+AVISOS / COMUNICADOS
+============================================================
+
+Classes:
+- .aviso-card
+- .aviso-card.fixado
+- .aviso-card.can-delete
+- .btn-del-comunicado
+- .aviso-title
+- .aviso-meta
+- .aviso-body
+
+Visual:
+- Card branco com borda esquerda azul.
+- Fixado troca borda para amarelo.
+- Botão de excluir aparece em cards gerenciáveis.
+
+React:
+- Use .aviso-card para comunicados, notícias e cards informativos semelhantes.
+
+============================================================
+CHAT
+============================================================
+
+Classes:
+- .chat-wrap
+- .chat-header
+- .chat-messages
+- .chat-msg
+- .chat-msg.mine
+- .chat-msg.other
+- .chat-bubble
+- .chat-meta
+- .chat-input-row
+- .chat-input
+- .chat-send
+
+Visual:
+- Layout vertical.
+- Mensagens próprias alinhadas à direita.
+- Mensagens de outros à esquerda.
+- Bolha própria azul.
+- Input com borda arredondada.
+
+============================================================
+CONFIGURAÇÕES / ACESSIBILIDADE
+============================================================
+
+Classes:
+- #modal-config
+- .cfg-modal
+- .cfg-section
+- .cfg-section-title
+- .cfg-row
+- .cfg-row-col
+- .cfg-label
+- .cfg-value
+- .cfg-badge
+- .cfg-toggle
+- .cfg-toggle-track
+- .cfg-toggle-thumb
+- .cfg-slider
+
+Body classes:
+- body.dark-mode
+- body.high-contrast
+- body.underline-links
+
+Estado deve ficar no React e refletir no body:
+
+document.body.classList.toggle("dark-mode", darkMode);
+document.body.classList.toggle("high-contrast", highContrast);
+document.body.classList.toggle("underline-links", underlineLinks);
+
+Persistência atual:
+- localStorage key: atlas_a11y.
+
+Estrutura esperada:
+{
+  fontSize: 14,
+  saturation: 100,
+  contrast: false,
+  underline: false,
+  darkMode: false
+}
+
+No React:
+- Aplicar fontSize no #sidebar, #content-panel e modal.
+- Aplicar saturate/contrast no #content-panel.
+- Aplicar body.dark-mode.
+
+============================================================
+DARK MODE
+============================================================
+
+O dark mode atual é global e funciona por body.dark-mode.
+
+Tokens finais importantes:
+
+body.dark-mode {
+  --bg: #0d1117;
+  --bg-card: #172231;
+  --text: #eef5fc;
+  --text-light: #a9b7c8;
+  --border: #2d3a4d;
+  --primary: #79bff2;
+  --primary-dark: #174f8a;
+  --primary-light: #8dcbf5;
+  --accent: #79bff2;
+  --shadow: none;
+}
+
+Há overrides específicos para:
+- cards
+- modais
+- dashboard
+- quick-bar
+- header
+- sidebar
+- inputs
+- badges
+- calendário
+- páginas estáticas
+
+React:
+- Nunca implemente dark mode por prop em cada componente.
+- Use body.dark-mode e CSS variables.
+- Isso mantém o visual igual e reduz duplicação.
+
+============================================================
+RESPONSIVIDADE
+============================================================
+
+Breakpoints usados:
+- 1100px
+- 820px
+- 768px
+- 560px
+- 480px
+
+Regras principais:
+
+Até 1100px:
+- Header pode quebrar linha.
+- Banner vai para baixo.
+- Conteúdo reduz padding.
+
+Até 820px:
+- Login vira layout mobile.
+- Lado esquerdo some.
+- Formulário centraliza.
+
+Até 768px:
+- Body volta a permitir scroll vertical.
+- Header vira grid.
+- Sidebar vira painel móvel/recolhido.
+- Content ocupa largura toda.
+- Cards e modais reduzem radius.
+- Tabelas rolam horizontalmente.
+- Dashboard vira uma coluna.
+
+Até 480px:
+- Header empilha.
+- Ações do header distribuem.
+- Banner reduz.
+- Sidebar usa até 88vw.
+- Tabelas mantêm min-width.
+
+React:
+- Não usar CSS-in-JS para responsividade se quiser preservar.
+- Copie os media queries atuais para atlas.css.
+
+============================================================
+ÍCONES
+============================================================
+
+Atual:
+- Phosphor Icons via CDN:
+  <script src="https://unpkg.com/@phosphor-icons/web@2.1.1" defer></script>
+
+Classes usadas:
+- ph
+- ph-house
+- ph-bell
+- ph-calendar
+- etc.
+
+Também existe fallback:
+- .atlas-svg-icon
+
+React recomendado:
+1. Melhor opção: usar @phosphor-icons/react se aceitar dependência.
+2. Se quiser idêntico e sem mexer no CSS, manter classes Phosphor:
+   <i className="ph ph-house" />
+
+Como o projeto evita dependências externas, a opção mais fiel é manter o CDN ou migrar fallback local.
+
+============================================================
+ORDEM RECOMENDADA DO CSS NO REACT
+============================================================
+
+Arquivo: src/styles/atlas.css
+
+Ordem:
+1. :root tokens
+2. reset
+3. layout shell
+4. header
+5. sidebar
+6. content panel / quick bar
+7. card / section / table / badges / buttons / forms
+8. login
+9. dashboard atlas-dash
+10. módulos específicos:
+    - biblioteca
+    - cantina
+    - calendário
+    - cronograma
+    - comunicados
+    - chat
+    - ranking
+    - configurações
+11. dark mode
+12. acessibilidade
+13. responsivo
+14. correções finais globais
+
+O CSS atual tem várias correções no final com !important.
+Na migração, mantenha a ordem final ou o visual muda.
+
+============================================================
+MAPA DE COMPONENTES REACT
+============================================================
+
+App.jsx:
+- Controla login/app.
+- Aplica tema no body.
+- Renderiza LoginPage ou AppShell.
+
+AppShell.jsx:
+- Renderiza #app.
+- Header.
+- Sidebar.
+- QuickBar.
+- ContentPanel.
+- ModalConfig.
+- NotificationPopup.
+
+Header.jsx:
+- .header-logo
+- .header-banner
+- .header-actions
+- .header-action-btn
+- .notif-badge
+
+Sidebar.jsx:
+- #sidebar
+- .sidebar-hamburger
+- .nav-item
+- .nav-submenu
+- .nav-subitem
+- .sidebar-footer
+
+QuickBar.jsx:
+- #quick-bar
+- .quick-btn
+
+ContentPanel.jsx:
+- #content-panel
+- #content-area
+- .card
+- #page-content
+
+UI comuns:
+- Button.jsx -> .btn
+- Card.jsx -> .card
+- SectionTitle.jsx -> .section-title
+- PageHeader.jsx -> .page-header
+- Badge.jsx -> .badge
+- Modal.jsx -> .modal-overlay/.modal
+- Field.jsx -> .field
+- Table.jsx -> .table-wrap
+- MetricCard.jsx -> .dash-card
+
+Páginas:
+- Dashboard usa .atlas-dash*
+- Login usa .login-*
+- Biblioteca usa .biblio-*
+- Cantina usa .cantina-*
+- Calendário usa .cal-*
+- Comunicados usa .aviso-*
+- Cronograma usa .sched-*
+
+============================================================
+EXEMPLO DE APP REACT COMPATÍVEL
+============================================================
+
+function App() {
+  const [darkMode, setDarkMode] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    document.body.classList.toggle("dark-mode", darkMode);
+  }, [darkMode]);
+
+  useEffect(() => {
+    document.body.classList.toggle("sidebar-collapsed", sidebarCollapsed);
+  }, [sidebarCollapsed]);
+
+  return (
+    <div id="app">
+      <Header />
+      <div id="main">
+        <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(v => !v)} />
+        <div id="content-panel">
+          <QuickBar />
+          <div id="content-area">
+            <div className="card">
+              <div className="card-corner" />
+              <div id="page-content">
+                <Outlet />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ConfigModal />
+    </div>
+  );
+}
+
+function Sidebar({ collapsed, onToggle }) {
+  return (
+    <nav id="sidebar" className={collapsed ? "collapsed" : ""}>
+      <div className="sidebar-hamburger" id="sidebar-toggle" onClick={onToggle}>☰</div>
+      <div id="nav-items">
+        <div className="nav-item active" data-label="Dashboard">
+          <span className="nav-icon"><i className="ph ph-house" /></span>
+          <span className="nav-label">Dashboard</span>
+        </div>
+      </div>
+      <div className="sidebar-spacer" />
+      <div className="sidebar-footer">...</div>
+    </nav>
+  );
+}
+
+============================================================
+O QUE NÃO FAZER
+============================================================
+
+Não fazer:
+- Trocar IDs principais por classes aleatórias.
+- Remover body.dark-mode.
+- Transformar tudo em CSS Module logo no início.
+- Criar novo design system antes de portar o existente.
+- Trocar .card, .btn, .badge, .field por nomes novos.
+- Usar Tailwind para reescrever visual agora.
+- Mudar border-radius/paleta/tipografia.
+- Tirar .table-wrap das tabelas.
+- Renderizar páginas fora de #page-content.
+- Colocar overflow no lugar errado e matar scroll do sistema.
+
+Se fizer isso, o React não vai ficar idêntico.
+
+============================================================
+CHECKLIST DE PORTABILIDADE PARA REACT
+============================================================
+
+1. Copiar main.css para src/styles/atlas.css.
+2. Corrigir encoding para UTF-8.
+3. Importar atlas.css no main.jsx.
+4. Renderizar #app, #header, #main, #sidebar, #content-panel, #quick-bar, #content-area e #page-content.
+5. Manter classes atuais dos componentes.
+6. Controlar tema com body.dark-mode.
+7. Controlar sidebar com #sidebar.collapsed e body.sidebar-collapsed.
+8. Controlar mobile sidebar com body.app-mobile-sidebar-open.
+9. Criar componentes React sem mudar os className.
+10. Testar:
+    - login desktop
+    - login mobile
+    - dashboard
+    - sidebar aberta
+    - sidebar recolhida
+    - dark mode
+    - tabela em mobile
+    - modal em mobile
+    - calendário
+    - cantina
+    - biblioteca
+
+============================================================
+RESUMO BRUTALMENTE DIRETO
+============================================================
+
+Para ficar igual:
+- Use CSS global.
+- Preserve IDs.
+- Preserve className.
+- Preserve body classes.
+- Preserve CSS variables.
+- Preserve media queries.
+- Componentize o HTML, não o visual.
+
+O React deve nascer obedecendo o CSS atual.
+Se tentar "melhorar" junto com a migração, vai virar outro sistema visual.
+

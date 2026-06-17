@@ -10,6 +10,13 @@ def _split_csv(value: str) -> list[str]:
 
 class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./atlas.db"
+    # Pool do SQLAlchemy. Padrão seguro para Supabase session pooler atual: 10 + 5 = 15 conexões.
+    # Para mais tráfego, aumente no Render apenas depois de usar Transaction Pooler no Supabase.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 5
+    DB_POOL_TIMEOUT: int = 30
+    DB_POOL_RECYCLE: int = 1800
+    DB_POOL_PRE_PING: bool = True
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15

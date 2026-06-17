@@ -1098,7 +1098,10 @@ def refresh_token(
 
 
 @router.get("/me")
-def get_me(current_user: Usuario = Depends(get_current_user)):
+def get_me(
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     responsavel_aluno = current_user.responsavel.aluno if current_user.responsavel and current_user.responsavel.aluno else None
     aluno_turma = current_user.aluno.turma if current_user.aluno else None
     responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
@@ -1111,7 +1114,7 @@ def get_me(current_user: Usuario = Depends(get_current_user)):
         "escola_id": current_user.escola_id,
         "escola_nome": current_user.escola.nome if current_user.escola else None,
         "pacotes": list(current_user.escola.pacotes or []) if current_user.escola else [],
-        "pacote_redes_sociais_links": _links_do_plano(next(get_db()), current_user.escola, current_user.perfil) if current_user.escola else None,
+        "pacote_redes_sociais_links": _links_do_plano(db, current_user.escola, current_user.perfil) if current_user.escola else None,
         "foto_url": current_user.foto_url,
         "consentimento_lgpd": current_user.consentimento_lgpd,
         "aluno_id": current_user.aluno.id if current_user.aluno else None,

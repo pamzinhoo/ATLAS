@@ -1,0 +1,1217 @@
+ATLAS - FUNCIONALIDADES POR LOGIN
+Gerado em: 16/06/2026
+Base analisada:
+- frontend/assets/js/app.js
+- frontend/assets/js/dashboard.js
+- frontend/assets/js/admin.js
+- frontend/assets/js/academic.js
+- frontend/assets/js/coordenador.js
+- frontend/assets/js/notas.js
+- frontend/assets/js/frequencia.js
+- frontend/assets/js/tarefas.js
+- frontend/assets/js/mural.js
+- frontend/assets/js/comunicados.js
+- frontend/assets/js/calendario.js
+- frontend/assets/js/biblioteca.js
+- frontend/assets/js/cantina.js
+- frontend/assets/js/laboratorios.js
+- frontend/assets/js/reunioes.js
+- frontend/assets/js/diario.js
+- frontend/assets/js/documentos.js
+- frontend/assets/js/risco.js
+- frontend/assets/js/prompt3.js
+- backend/routers/*.py
+
+============================================================
+VISÃO GERAL DO SISTEMA
+============================================================
+
+O ATLAS possui seis perfis principais:
+- admin
+- diretor
+- coordenador
+- professor
+- responsavel
+- aluno
+
+O sistema separa a experiência em duas camadas:
+- Barra lateral do frontend: define o que aparece para cada perfil.
+- Permissões do backend: define o que realmente pode ser executado na API.
+
+Funções globais disponíveis para usuários autenticados:
+- Login por e-mail e senha.
+- Cadastro com perfil.
+- Login Google quando configurado.
+- Renovação de sessão via refresh.
+- Logout.
+- Consulta de usuário logado.
+- Consentimento LGPD.
+- Configurações visuais/acessibilidade.
+- Tema escuro.
+- Controle de tamanho de fonte.
+- Controle de saturação/contraste.
+- Sidebar recolhível.
+- Notificações.
+- Caixa de entrada.
+- PWA/service worker.
+
+Regras de vínculo:
+- Aluno pode precisar vincular escola por código escolar.
+- Aluno pode precisar aguardar vínculo com responsável.
+- Responsável precisa informar código ATL do aluno para liberar acesso completo.
+- Diretor pode visualizar/copiar o código da escola.
+- Admin gerencia escolas e usuários globalmente.
+
+============================================================
+LOGIN: ADMIN
+============================================================
+
+Perfil:
+Admin global/plataforma. É o perfil mais amplo do sistema. Atua sobre escolas, usuários, planos, contratos, auditoria, suporte, backups, atualizações e monitoramento.
+
+Barra lateral do admin:
+
+1. Dashboard Global
+Função:
+- Exibe visão geral da operação do ATLAS.
+- Mostra escolas cadastradas e ativas.
+- Mostra alunos, usuários e contratos.
+- Mostra ações recentes de auditoria.
+- Mostra status operacional da API.
+- Oferece atalhos para escolas, usuários, contratos, auditoria e backups.
+
+2. Caixa de Entrada
+Função:
+- Lista notificações recebidas.
+- Marca notificações como lidas automaticamente.
+- Permite abrir o destino da notificação.
+
+3. Gestão de Escolas
+Função:
+- Lista escolas.
+- Cria nova escola.
+- Edita dados da escola.
+- Ativa/desativa escola.
+- Abre detalhe da escola.
+- Mostra plano, limite de alunos e status.
+- Permite configurar pacotes/links sociais.
+- Permite criar usuários vinculados a uma escola.
+- Mostra usuários daquela escola.
+- Permite redefinir senha de usuários.
+- Permite ativar/desativar usuários.
+- Permite remover usuário da escola.
+
+4. Gestão de Usuários
+Função:
+- Lista diretores e coordenadores.
+- Filtra por escola.
+- Filtra por perfil.
+- Busca por nome, e-mail ou ID.
+- Cria diretor.
+- Cria coordenador.
+- Vincula usuário a escola.
+- Redefine senha.
+- Ativa/desativa usuário.
+
+5. Financeiro
+Função:
+- Área administrativa financeira.
+- Usa escolas e planos cadastrados.
+- Exibe estrutura para controle comercial/financeiro da plataforma.
+
+6. Contratos
+Função:
+- Lista solicitações comerciais/contratos.
+- Mostra escola, contato, cargo, e-mail, telefone, plano de interesse e quantidade de alunos.
+- Filtra por termo.
+- Filtra por status.
+- Altera status do contrato: novo, em análise, contatado, fechado, recusado.
+
+7. Gestão de Planos
+Função:
+- Lista planos.
+- Cria plano.
+- Edita plano.
+- Duplica plano.
+- Ativa/desativa plano.
+- Exclui plano.
+- Controla valor mensal/anual.
+- Controla limites de alunos, professores, responsáveis e armazenamento.
+- Controla recursos do plano.
+- Controla links sociais e posições de exibição.
+
+8. Suporte
+Função:
+- Lista tickets de suporte.
+- Permite responder ticket.
+- Permite alterar status: aberto, andamento, resolvido, encerrado.
+- Visualiza protocolo, título, descrição, categoria e prioridade.
+
+9. Comunicação Global
+Função:
+- Envia comunicado global.
+- Escolhe destino/canal.
+- Usa escolas cadastradas como base de envio.
+
+10. Analytics Educacional
+Função:
+- Área de indicadores educacionais globais.
+- Consolida visão de escolas e dados da plataforma.
+
+11. Gestão de Módulos
+Função:
+- Área reservada para módulos do sistema.
+- Estrutura para controle de recursos por escola/plano.
+
+12. Feature Flags
+Função:
+- Área de controle de flags/recursos.
+- Estrutura para ativar/desativar funcionalidades.
+
+13. Segurança e Auditoria
+Função:
+- Lista logs de auditoria.
+- Filtra por escola.
+- Filtra por ação.
+- Define limite de registros.
+- Exibe data/hora, escola, usuário, ação e IP.
+- Foco atual: login, logout e login Google de diretores/coordenadores.
+
+14. Monitoramento Técnico
+Função:
+- Mostra status da API.
+- Mostra contagem por tabela.
+- Mostra resumo de escolas, diretores, coordenadores, alunos, professores e usuários.
+- Mostra timestamp e versão.
+- Possui ação crítica de limpar banco geral em ambiente permitido.
+
+15. Backups
+Função:
+- Lista backups.
+- Gera backup manual.
+
+16. Central de Atualizações
+Função:
+- Publica aviso de atualização.
+- Lista atualizações publicadas.
+- Exclui atualização.
+- Campos: versão, título, descrição e data de implementação.
+
+17. Modo Suporte
+Função:
+- Lista usuários por escola/perfil/busca.
+- Permite entrar como outro usuário para suporte.
+- Registra sessão de suporte com motivo.
+- Impede entrar como outro admin.
+- Permite finalizar modo suporte.
+
+Funções acadêmicas também permitidas ao admin pelo backend:
+- Listar alunos.
+- Criar aluno.
+- Editar aluno.
+- Desativar aluno.
+- Listar professores.
+- Criar professor.
+- Desativar professor.
+- Listar turmas.
+- Criar turma.
+- Editar turma.
+- Excluir turma.
+- Listar disciplinas.
+- Criar disciplina.
+- Excluir disciplina.
+- Listar responsáveis vinculados.
+- Lançar/editar notas.
+- Registrar frequência.
+- Criar justificativa.
+- Avaliar justificativa.
+- Criar tarefas.
+- Excluir tarefas.
+- Ver entregas.
+- Corrigir entregas.
+- Criar comunicados.
+- Excluir comunicados.
+- Criar eventos.
+- Editar eventos.
+- Excluir eventos.
+- Gerenciar documentos.
+- Assinar documentos.
+- Consultar/registrar diário.
+- Excluir entradas de diário.
+- Gerar PDF do diário.
+- Gerenciar cronograma.
+- Consultar analytics de risco.
+- Gerenciar reservas/laboratórios.
+
+Limitações reais:
+- Admin não pode ser gerenciado por telas comuns.
+- Admin não pode ser criado pelo painel de usuários.
+- Modo suporte bloqueia entrada em outro admin.
+- Reset total é bloqueado em produção se a flag permitir isso.
+
+============================================================
+LOGIN: DIRETOR
+============================================================
+
+Perfil:
+Diretor da escola. É o principal gestor escolar. Tem visão executiva, gestão de pessoas, alunos, turmas, indicadores, documentos, comunicação, cronograma e configurações da escola.
+
+Barra lateral do diretor:
+
+1. Dashboard
+Função:
+- Exibe visão executiva da escola.
+- Mostra alunos em risco alto/médio.
+- Mostra alunos monitorados.
+- Mostra atalhos para alunos, central pedagógica, turmas, diário e comunicados.
+- Mostra leitura rápida de risco acadêmico.
+
+2. Alunos
+Função:
+- Lista alunos ativos da escola.
+- Busca por nome ou matrícula.
+- Filtra por turma.
+- Abre ficha do aluno.
+- Mostra e-mail, matrícula, turma, frequência geral, média geral e responsável vinculado.
+- Permite transferir/designar turma.
+
+3. Central Pedagógica
+Função:
+- Mostra cards de decisão pedagógica.
+- Lista alunos em risco.
+- Lista professores com pendências.
+- Lista justificativas pendentes.
+- Lista reservas aguardando aprovação.
+- Lista responsáveis não vinculados.
+- Possui atalhos para alunos e turmas.
+
+4. Cantina / Comprovantes
+Função:
+- Exibe cardápio.
+- Exibe sistema de tickets/créditos.
+- No diretor, funciona como visão operacional do módulo de cantina/comprovantes.
+
+5. Gestão de Pessoas
+Função:
+- Exclusiva do diretor no frontend.
+- Cria acesso de coordenador.
+- Cria acesso de professor.
+- Lista profissionais da escola.
+- Mostra nome, e-mail, perfil, status e data de criação.
+- Desativa profissional.
+- Profissional criado já fica vinculado à escola do diretor.
+
+6. Configurações da Escola
+Função:
+- Exibe código escolar.
+- Permite copiar o código.
+- Código é usado para alunos vincularem conta à escola.
+- Apenas diretor acessa esta tela no frontend.
+
+7. Relatórios Executivos
+Função:
+- Abre analytics de risco de reprovação.
+- Mostra risco alto, risco médio e situação normal.
+- Filtra por turma.
+- Gera relatório de desempenho por turma.
+
+8. Avisos
+Função:
+- Lista avisos/comunicados visíveis para o diretor.
+- Mostra título, segmento, data, conteúdo e anexos.
+
+9. Caixa de Entrada
+Função:
+- Lista notificações.
+- Marca como lidas.
+- Abre rota relacionada à notificação.
+
+10. Frequência
+Função:
+- Registra frequência por turma, data e disciplina.
+- Carrega alunos da turma.
+- Marca presença/falta individualmente.
+- Marca todos presentes.
+- Marca todos falta.
+- Adiciona observação por aluno.
+- Salva frequência em lote.
+
+11. Turmas
+Função:
+- Lista turmas da escola.
+- Busca por nome/série.
+- Filtra por turno.
+- Filtra por série.
+- Mostra sala, disciplinas, professores vinculados e cronograma.
+- Diretor pode abrir gestão de estrutura.
+
+Subitem: Notas
+Função:
+- Lança notas por turma, bimestre, ano e disciplina.
+- Carrega alunos da turma.
+- Registra nota 1, nota 2, recuperação e observação.
+- Salva por aluno ou todas de uma vez.
+
+Subitem: Fazer justificativa
+Função:
+- Cria justificativa para aluno.
+- Seleciona aluno.
+- Informa descrição.
+- Envia justificativa para análise administrativa.
+
+Subitem: Criar turma
+Função:
+- Cria turma com nome, série, turno, ano letivo e sala.
+- Backend permite diretor/admin.
+
+12. Administração
+Subitem: Log de Justificativas
+Função:
+- Lista justificativas.
+- Mostra aluno, descrição, status e data.
+- Aprova justificativa.
+- Rejeita justificativa.
+
+Subitem: Responsáveis vinculados
+Função:
+- Lista responsáveis vinculados a alunos.
+- Mostra responsável, e-mail, aluno vinculado, matrícula e código.
+
+Subitem: Designar aluno
+Função:
+- Busca aluno por nome.
+- Mostra turma atual.
+- Seleciona nova turma.
+- Salva turma do aluno.
+- Pode desativar aluno.
+
+Subitem: Designar Professor
+Função:
+- Lista turmas.
+- Seleciona turma.
+- Lista disciplinas.
+- Cria nova disciplina.
+- Atribui professor à disciplina.
+- Remove disciplina.
+- Pode excluir turma.
+
+Subitem: Cronograma de aula
+Função:
+- Consulta cronograma por turma/ano.
+- Salva grade de aulas.
+- Define dia da semana, número da aula, horário, disciplina e professor.
+
+Subitem: Diário de Classe
+Função:
+- Seleciona turma, disciplina, data e número da aula.
+- Carrega registros existentes.
+- Cria ou edita conteúdo ministrado.
+- Registra observações.
+- Baixa PDF do diário.
+- Consulta histórico.
+
+Subitem: Documentos
+Função:
+- Lista documentos solicitados.
+- Mostra pendentes e assinados.
+- Assina documentos.
+- Permite anexar PDF na assinatura.
+- Baixa documento assinado em PDF.
+
+13. Comunicados
+Função:
+- Cria comunicado.
+- Define destinatários: geral, turma, alunos, professores ou responsáveis.
+- Seleciona turma quando o destino é turma.
+- Exclui comunicado.
+- Lista anexos quando houver.
+
+14. Suporte
+Função:
+- Abre ticket para o admin.
+- Informa prioridade, categoria, título e descrição.
+- Lista tickets da própria escola.
+- Mostra retorno do admin quando houver.
+
+15. Atualizações
+Função:
+- Lista atualizações publicadas pelo admin.
+- Mostra versão, título, descrição e data.
+- Permite marcar atualização como lida.
+
+16. Saúde
+Função:
+- Lista chamados de saúde da escola.
+- Diretor visualiza chamados conforme escola vinculada.
+
+17. Calendário
+Função:
+- Visualiza calendário.
+- Cria evento.
+- Define título, tipo, cor, data início/fim, descrição e turmas alvo.
+- Pode marcar todas as turmas.
+- Exclui eventos.
+- Faz anotações locais por dia.
+
+18. Reservas
+Função:
+- Lista espaços reserváveis.
+- Consulta reservas por espaço e data.
+- Cria nova reserva.
+- Cancela reserva.
+
+Limitações reais:
+- Diretor não acessa painel global de escolas/planos/backups.
+- Diretor não cria admin.
+- Diretor atua dentro da escola vinculada.
+- Algumas ações são bloqueadas se o registro pertence a outra escola.
+
+============================================================
+LOGIN: COORDENADOR
+============================================================
+
+Perfil:
+Gestão pedagógica. Acompanha alunos, turmas, professores, disciplinas, justificativas, documentos, cronograma, diário, comunicação, saúde, suporte, laboratórios e indicadores.
+
+Barra lateral do coordenador:
+
+1. Dashboard
+Função:
+- Mostra painel pedagógico.
+- Exibe risco alto, risco médio e alunos monitorados.
+- Exibe atalhos para alunos, central pedagógica, turmas, diário e comunicados.
+- Mostra alunos em atenção.
+- Mostra presença/desempenho por período.
+
+2. Alunos
+Função:
+- Lista alunos ativos.
+- Busca por nome ou matrícula.
+- Filtra por turma.
+- Abre ficha acadêmica do aluno.
+- Mostra matrícula, turma, frequência geral, média geral e responsável vinculado.
+
+3. Central Pedagógica
+Função:
+- Mostra indicadores críticos.
+- Lista alunos em risco.
+- Lista professores com pendências.
+- Lista justificativas pendentes.
+- Lista reservas pendentes.
+- Lista responsáveis não vinculados.
+- Direciona para alunos/turmas quando necessário.
+
+4. Cantina / Comprovantes
+Função:
+- Exibe cardápio e controle de tickets/comprovantes.
+- Visão de acompanhamento operacional.
+
+5. Avisos
+Função:
+- Lista avisos.
+- Exibe comunicados visíveis por segmento.
+
+6. Caixa de Entrada
+Função:
+- Lista notificações.
+- Marca notificações como lidas.
+- Abre rota vinculada.
+
+7. Frequência
+Função:
+- Registra frequência por turma, data e disciplina.
+- Carrega alunos da turma.
+- Marca presença/falta.
+- Define todos presentes ou todos falta.
+- Registra observação.
+- Salva frequência em lote.
+
+8. Turmas
+Função:
+- Lista turmas.
+- Busca por nome/série.
+- Filtra por turno/série.
+- Mostra sala, disciplinas, professores vinculados e cronograma.
+
+Subitem: Notas
+Função:
+- Lança notas por turma, disciplina, bimestre e ano.
+- Salva nota 1, nota 2, recuperação e observação.
+- Salva individualmente ou em lote.
+
+Subitem: Fazer justificativa
+Função:
+- Cria justificativa para aluno.
+- Escolhe aluno.
+- Descreve motivo.
+- Envia para o fluxo de justificativas.
+
+9. Administração
+Subitem: Log de Justificativas
+Função:
+- Lista justificativas.
+- Aprova justificativa.
+- Rejeita justificativa.
+- Mostra status.
+
+Subitem: Responsáveis vinculados
+Função:
+- Lista responsáveis vinculados.
+- Mostra aluno, matrícula e código.
+
+Subitem: Cronograma de aula
+Função:
+- Consulta e salva cronograma.
+- Define grade por turma e ano letivo.
+
+Subitem: Diário de Classe
+Função:
+- Cria/edita registros de diário.
+- Consulta histórico.
+- Baixa PDF.
+- Acessa relatório por turma.
+
+Subitem: Documentos
+Função:
+- Lista documentos solicitados.
+- Assina documentos.
+- Baixa PDFs.
+
+10. Analytics
+Subitem: Risco de Reprovação
+Função:
+- Mostra cards de risco alto, médio e normal.
+- Lista aluno, turma, média geral, frequência e motivos.
+- Filtra por turma.
+- Gera relatório de desempenho por turma/disciplina/bimestre.
+
+11. Comunicados
+Função:
+- Cria comunicados.
+- Destina para geral, turma, alunos, professores ou responsáveis.
+- Exclui comunicados.
+
+12. Suporte
+Função:
+- Abre ticket.
+- Lista tickets próprios.
+- Acompanha status e resposta.
+
+13. Atualizações
+Função:
+- Lista atualizações publicadas.
+- Permite marcar como lida.
+
+14. Saúde
+Função:
+- Lista chamados de saúde da escola.
+- Acompanha solicitações criadas por aluno/responsável.
+
+15. Calendário
+Função:
+- Visualiza eventos.
+- Cria eventos.
+- Seleciona turmas alvo ou todas as turmas.
+- Exclui eventos.
+- Faz anotação local do dia.
+
+16. Laboratórios
+Função:
+- Lista espaços.
+- Consulta reservas por espaço/data.
+- Cria reserva.
+- Cancela reserva.
+- Backend permite criar laboratório/espaço para coordenador.
+
+Funções permitidas no backend:
+- Listar turmas.
+- Criar turma.
+- Excluir turma.
+- Listar alunos.
+- Designar aluno para turma.
+- Listar professores.
+- Listar disciplinas.
+- Criar disciplina.
+- Atribuir professor.
+- Remover disciplina.
+- Consultar central pedagógica.
+- Gerenciar documentos.
+- Gerenciar justificativas.
+- Consultar analytics.
+- Gerenciar cronograma.
+- Registrar frequência.
+- Lançar notas.
+- Criar tarefas.
+- Corrigir entregas.
+- Gerenciar mural.
+- Gerenciar comunicados.
+- Criar/excluir eventos.
+- Gerenciar biblioteca parcialmente.
+- Reservar laboratórios.
+
+Limitações reais:
+- Não acessa gestão global de escolas, planos, backups ou modo suporte.
+- No frontend atual, alguns itens existem no NAV_CONFIG bruto mas são removidos no filtro do coordenador.
+- Criar profissional é restrito ao diretor.
+- Excluir livro é restrito ao admin.
+
+============================================================
+LOGIN: PROFESSOR
+============================================================
+
+Perfil:
+Operacional de sala de aula. Registra notas, frequência, tarefas, mural, diário, reuniões, reservas e comunicados.
+
+Barra lateral do professor:
+
+1. Dashboard
+Função:
+- Mostra painel de aula e pendências.
+- Mostra entregas para corrigir.
+- Mostra atalhos para lançar notas, registrar frequência, ver turmas, mural e reuniões.
+- Mostra pendências de chamadas, tarefas e diário.
+
+2. Avisos
+Função:
+- Lista avisos e comunicados visíveis.
+
+3. Caixa de Entrada
+Função:
+- Lista notificações.
+- Marca notificações como lidas.
+- Abre rota vinculada.
+
+4. Frequência
+Função:
+- Registra frequência.
+- Seleciona turma.
+- Seleciona data.
+- Seleciona disciplina.
+- Marca presença/falta por aluno.
+- Marca todos presentes.
+- Marca todos falta.
+- Adiciona observação.
+- Salva frequência em lote.
+
+5. Justificativas
+Função:
+- Professor pode registrar justificativa para aluno.
+- Seleciona aluno.
+- Escreve descrição.
+- Envia justificativa para administração avaliar.
+- Visualiza justificativas relacionadas a ele conforme backend.
+
+6. Turmas
+Subitem: Lançar Notas
+Função:
+- Seleciona turma, bimestre e ano letivo.
+- Carrega alunos.
+- Seleciona disciplina.
+- Lança nota 1, nota 2, recuperação e observação.
+- Salva por aluno ou em lote.
+- Backend valida se professor está vinculado à disciplina.
+
+Subitem: Tarefas
+Função:
+- Lista tarefas publicadas.
+- Cria nova tarefa.
+- Define título, turma, disciplina, prazo e pontuação máxima.
+- Adiciona descrição.
+- Anexa arquivo.
+- Publica tarefa.
+- Verifica entregas.
+- Corrige entrega com nota e feedback.
+- Exclui tarefa se permitido.
+
+Subitem: Mural
+Função:
+- Cria post no mural.
+- Define título, tipo, conteúdo e fixação.
+- Anexa imagem/PDF.
+- Fixa/desafixa post.
+- Exclui post.
+- Backend limita professor aos próprios posts/turmas vinculadas.
+
+Subitem: Diário
+Função:
+- Seleciona turma, disciplina, data e número da aula.
+- Carrega registros.
+- Registra conteúdo ministrado.
+- Registra observações.
+- Edita registro do dia/aula.
+- Consulta histórico.
+- Baixa PDF.
+
+7. Reuniões
+Função:
+- Cria horário disponível.
+- Informa data e horário.
+- Lista horários disponíveis.
+- Lista agendamentos.
+- Mostra responsável, aluno, motivo e status.
+- Exclui horário livre.
+- Cancela agendamento vinculado ao professor.
+
+8. Suporte
+Função:
+- Abre ticket.
+- Lista tickets próprios.
+- Acompanha status e resposta.
+
+9. Laboratórios
+Função:
+- Lista espaços.
+- Consulta reservas por espaço/data.
+- Cria reserva.
+- Informa data, início, fim e objetivo.
+- Cancela própria reserva.
+
+10. Calendário
+Função:
+- Visualiza calendário.
+- Cria evento.
+- Seleciona turmas vinculadas.
+- Não pode enviar evento para todas as turmas.
+- Pode anotar dias localmente.
+
+11. Comunicados
+Função:
+- Cria comunicado.
+- Define destinatário geral, alunos, professores ou responsáveis.
+- Pode anexar arquivo pelo backend.
+- Professor não exclui comunicado de terceiros.
+
+Funções permitidas no backend:
+- Consultar notas das turmas/disciplinas vinculadas.
+- Criar e atualizar notas nas disciplinas vinculadas.
+- Registrar frequência.
+- Criar justificativa.
+- Criar tarefas nas disciplinas vinculadas.
+- Ver entregas.
+- Corrigir entregas.
+- Criar posts no mural.
+- Fixar/excluir próprios posts.
+- Criar comunicados.
+- Criar eventos nas turmas vinculadas.
+- Criar slots de reunião.
+- Cancelar próprios slots/agendamentos.
+- Reservar laboratórios.
+- Consultar analytics de risco das turmas vinculadas.
+
+Limitações reais:
+- Não gerencia usuários, escolas, planos ou permissões.
+- Não aprova/rejeita justificativas.
+- Não cria turmas.
+- Não cria profissionais.
+- Não envia evento para todas as turmas.
+- Não acessa saúde no frontend; tela retorna mensagem de sem acesso.
+
+============================================================
+LOGIN: RESPONSÁVEL
+============================================================
+
+Perfil:
+Acompanha um aluno vinculado. Foco em notas, frequência, tarefas, justificativas, documentos, reuniões, comunicados, cantina e biblioteca.
+
+Barra lateral do responsável:
+
+1. Dashboard
+Função:
+- Mostra acompanhamento do aluno vinculado.
+- Mostra nome do aluno.
+- Mostra frequência.
+- Mostra faltas.
+- Mostra média geral.
+- Mostra tarefas pendentes.
+- Mostra conquistas.
+- Mostra atalhos para justificar falta, notas, frequência, documentos e comunicados.
+
+2. Avisos
+Função:
+- Lista avisos destinados a geral, responsáveis ou turma do aluno.
+
+3. Caixa de Entrada
+Função:
+- Lista notificações.
+- Marca notificações como lidas.
+- Abre rota vinculada.
+
+4. Frequência
+Função:
+- Consulta frequência do aluno vinculado.
+- Vê percentual, presenças e faltas.
+- Vê histórico de frequência.
+
+5. Acompanhamento
+Subitem: Notas
+Função:
+- Consulta notas do aluno vinculado.
+- Visualiza bimestres, média final e situação.
+- Baixa boletim PDF.
+
+Subitem: Justificativas
+Função:
+- Envia justificativa de falta.
+- Informa data da falta.
+- Descreve motivo.
+- Consulta histórico.
+- Vê status: pendente, aprovada ou rejeitada.
+
+Subitem: Tarefas
+Função:
+- Consulta tarefas do aluno vinculado.
+- Vê pendentes e entregues.
+- Vê nota, feedback e anexos quando houver.
+- Não entrega tarefa pelo frontend; entrega é do aluno.
+
+6. Reuniões
+Função:
+- Lista agendamentos existentes.
+- Lista horários disponíveis.
+- Agenda reunião com professor.
+- Informa motivo opcional.
+- Cancela agendamento confirmado.
+
+7. Documentos
+Função:
+- Solicita documentos para o aluno.
+- Tipos disponíveis:
+  - Declaração de matrícula.
+  - Histórico escolar parcial.
+  - Atestado de frequência.
+- Acompanha documentos emitidos.
+- Baixa PDF quando assinado.
+
+8. Saúde
+Função:
+- Abre chamado de saúde/acolhimento.
+- Escolhe categoria: acolhimento, apoio emocional, orientação ou urgência.
+- Descreve motivo.
+- Consulta chamados criados.
+
+9. Suporte
+Função:
+- Abre ticket para admin/suporte.
+- Informa prioridade, categoria, título e descrição.
+- Lista tickets próprios.
+- Vê resposta do admin.
+
+10. Comunicados
+Função:
+- Lista comunicados destinados a geral, responsáveis ou turma do aluno.
+- Visualiza anexos.
+
+11. Recursos
+Subitem: Biblioteca
+Função:
+- Consulta catálogo de livros.
+- Busca por título/autor.
+- Filtra por disponibilidade.
+- Consulta empréstimos visíveis ao perfil.
+
+Subitem: Cantina
+Função:
+- Exibe cardápio.
+- Exibe saldo de tickets do aluno vinculado.
+- Confirma pagamento de ticket.
+- Informa valor.
+- Escolhe Pix ou cartão de débito.
+- Envia comprovante PDF.
+- Registra movimento local de pagamento.
+- Histórico mostra pagamentos confirmados.
+
+Funções permitidas no backend:
+- Consultar notas do aluno vinculado.
+- Consultar frequência do aluno vinculado.
+- Criar justificativa.
+- Consultar justificativas do aluno.
+- Consultar tarefas da turma do aluno.
+- Solicitar documentos.
+- Consultar documentos do aluno.
+- Agendar reunião.
+- Cancelar próprio agendamento.
+- Abrir chamado de saúde.
+- Abrir ticket de suporte.
+- Ler comunicados.
+
+Limitações reais:
+- Não lança notas.
+- Não registra frequência.
+- Não cria comunicados.
+- Não cria eventos.
+- Não corrige tarefas.
+- Não assina documentos.
+- Não gerencia escola.
+- Precisa estar vinculado a um aluno para acesso completo.
+
+============================================================
+LOGIN: ALUNO
+============================================================
+
+Perfil:
+Estudante. Acompanha sua vida acadêmica, entrega tarefas, consulta notas/frequência, mural, ranking, documentos, biblioteca, cantina, calendário e plataformas.
+
+Barra lateral do aluno:
+
+1. Dashboard
+Função:
+- Mostra resumo escolar.
+- Mostra média geral.
+- Mostra frequência.
+- Mostra tarefas pendentes.
+- Mostra conquistas.
+- Mostra atalhos para notas, frequência, tarefas, comunicados e documentos.
+
+2. Avisos
+Função:
+- Lista avisos destinados a geral, alunos ou turma.
+
+3. Caixa de Entrada
+Função:
+- Lista notificações.
+- Marca notificações como lidas.
+- Abre rota vinculada.
+
+4. Frequência
+Função:
+- Consulta própria frequência.
+- Mostra percentual, presenças e faltas.
+- Mostra histórico com data, disciplina e situação.
+
+5. Turmas
+Subitem: Notas
+Função:
+- Consulta próprias notas.
+- Agrupa por disciplina.
+- Mostra 1º, 2º, 3º e 4º bimestre.
+- Calcula média final.
+- Mostra situação: aprovado ou recuperação.
+- Baixa boletim PDF.
+
+Subitem: Tarefas
+Função:
+- Lista tarefas da turma.
+- Separa pendentes e entregues.
+- Mostra prazo, descrição, disciplina, anexo, nota e feedback.
+- Entrega tarefa com texto e/ou arquivo.
+
+Subitem: Mural
+Função:
+- Consulta mural da turma.
+- Visualiza posts, anexos, imagens e posts fixados.
+
+6. Recursos
+Subitem: Biblioteca
+Função:
+- Consulta catálogo.
+- Busca livro por título/autor.
+- Filtra por disponibilidade.
+- Pode pegar livro emprestado.
+- Escolhe livro disponível.
+- Informa data de empréstimo e devolução prevista.
+- Consulta empréstimos.
+
+Subitem: Cantina
+Função:
+- Consulta cardápio.
+- Consulta saldo de tickets.
+- Emite ticket se houver saldo suficiente.
+- Escolhe item.
+- Registra movimento local de ticket emitido.
+
+Subitem: Documentos
+Função:
+- Solicita documentos.
+- Tipos:
+  - Declaração de matrícula.
+  - Histórico escolar parcial.
+  - Atestado de frequência.
+- Acompanha status.
+- Baixa PDF quando assinado.
+
+7. Ranking
+Função:
+- Consulta ranking da turma.
+- Exibe posição, média geral e frequência percentual.
+- Pode disparar recálculo apenas se o backend permitir para perfil de gestão; aluno normalmente apenas consulta.
+
+8. Saúde
+Função:
+- Abre chamado de saúde.
+- Escolhe categoria.
+- Descreve motivo.
+- Consulta chamados próprios.
+
+9. Suporte
+Função:
+- Abre ticket de suporte.
+- Informa prioridade, categoria, título e descrição.
+- Lista tickets próprios.
+- Vê resposta do admin.
+
+10. Calendário
+Função:
+- Visualiza calendário escolar.
+- Sincroniza eventos SEED quando permitido.
+- Faz anotações locais por dia.
+- Não cria eventos.
+
+11. Plataformas
+Função:
+- Exibe links de plataformas educacionais.
+- Inclui recursos como Inglês Paraná e outras plataformas configuradas.
+
+12. Notícias
+Função:
+- Exibe notícias estáticas/informativas do sistema.
+
+Funções permitidas no backend:
+- Consultar próprias notas.
+- Baixar próprio boletim.
+- Consultar própria frequência.
+- Consultar tarefas da própria turma.
+- Entregar tarefa.
+- Consultar mural da própria turma.
+- Consultar ranking da turma.
+- Consultar biblioteca.
+- Criar empréstimo para si.
+- Solicitar documentos.
+- Consultar documentos próprios.
+- Abrir chamado de saúde.
+- Abrir ticket de suporte.
+- Ler comunicados.
+- Vincular escola por código escolar.
+
+Limitações reais:
+- Não cria turma.
+- Não cria professor.
+- Não lança nota.
+- Não registra frequência.
+- Não cria comunicado.
+- Não cria evento.
+- Não aprova justificativa.
+- Não assina documento.
+- Precisa de escola vinculada.
+- Pode precisar de responsável vinculado antes de acessar completamente.
+
+============================================================
+MÓDULOS E PERMISSÕES RESUMIDAS
+============================================================
+
+Notas:
+- Aluno: consulta próprias notas e baixa boletim.
+- Responsável: consulta notas do aluno vinculado e baixa boletim.
+- Professor: lança/edita notas nas disciplinas vinculadas.
+- Coordenador: lança/edita notas da escola.
+- Diretor: lança/edita notas da escola.
+- Admin: lança/edita notas globalmente.
+
+Frequência:
+- Aluno: consulta própria frequência.
+- Responsável: consulta frequência do aluno vinculado.
+- Professor: registra chamada.
+- Coordenador: registra chamada e acompanha justificativas.
+- Diretor: registra chamada e acompanha justificativas.
+- Admin: registra chamada e audita dados.
+
+Justificativas:
+- Responsável: cria justificativa para aluno vinculado.
+- Professor: cria justificativa para aluno.
+- Coordenador/Diretor/Admin: avaliam justificativas.
+- Aluno: não cria justificativa no frontend atual.
+
+Tarefas:
+- Aluno: consulta e entrega.
+- Responsável: acompanha.
+- Professor: cria, exclui, vê entregas e corrige.
+- Coordenador/Diretor/Admin: criam, excluem, veem entregas e corrigem.
+
+Mural:
+- Aluno/Responsável: visualizam posts da turma.
+- Professor: cria e gerencia próprios posts/turmas.
+- Coordenador/Diretor/Admin: gerenciam posts.
+
+Comunicados:
+- Todos: leem.
+- Professor: cria.
+- Coordenador/Diretor/Admin: criam e excluem.
+
+Calendário:
+- Todos: visualizam.
+- Professor: cria evento para turmas vinculadas.
+- Coordenador/Diretor/Admin: criam para turmas e podem excluir.
+- Aluno/Responsável: não criam eventos.
+
+Biblioteca:
+- Todos: consultam livros.
+- Aluno: pode pegar emprestado para si.
+- Coordenador/Admin: cadastram livro, registram empréstimo e devolução.
+- Admin: pode excluir livro.
+
+Cantina:
+- Aluno: consulta cardápio, saldo e emite ticket se houver saldo.
+- Responsável: confirma pagamento de tickets e envia comprovante PDF.
+- Coordenador/Diretor: acessam como acompanhamento operacional.
+- Admin: pode acessar pela rota se estiver no menu/atalho, mas não há backend dedicado de cantina; estado é local no frontend.
+
+Documentos:
+- Aluno/Responsável: solicitam e baixam quando assinado.
+- Coordenador/Diretor/Admin: assinam e gerenciam.
+
+Reuniões:
+- Professor: cria horários.
+- Responsável: agenda e cancela próprios agendamentos.
+- Coordenador/Diretor/Admin: visualizam reuniões conforme tela administrativa.
+
+Diário de Classe:
+- Professor/Coordenador/Diretor/Admin: criam/editam registros e baixam PDF.
+- Coordenador/Diretor/Admin: podem excluir e gerar relatório por turma.
+- Aluno/Responsável: não acessam.
+
+Cronograma:
+- Aluno/Responsável: consultam quando turma vinculada.
+- Coordenador/Diretor/Admin: editam/salvam.
+- Professor: pode consultar conforme rota/uso, mas edição é restrita a gestão.
+
+Laboratórios/Reservas:
+- Todos podem consultar espaços/reservas quando a tela está acessível.
+- Professor/Coordenador/Diretor/Admin: criam reservas.
+- Professor cancela apenas própria reserva.
+- Coordenador/Diretor/Admin podem cancelar reservas da escola.
+- Admin/Diretor/Coordenador podem criar espaços no backend.
+
+Saúde:
+- Aluno/Responsável: abrem chamado.
+- Coordenador/Diretor: visualizam chamados da escola.
+- Admin: visualiza chamados globais com solicitante/perfil.
+- Professor: sem acesso no frontend.
+
+Suporte:
+- Usuários comuns: abrem ticket e acompanham os próprios tickets.
+- Diretor: acompanha tickets da escola.
+- Admin: lista tickets e responde/atualiza status.
+
+Analytics/Risco:
+- Professor: consulta risco/desempenho das turmas vinculadas.
+- Coordenador/Diretor/Admin: consultam risco/desempenho da escola/rede.
+- Aluno/Responsável: não acessam analytics administrativo.
+
+Admin Global:
+- Apenas admin.
+- Escolas, usuários, planos, contratos, auditoria, sistema, backups, atualizações e modo suporte.
+
+============================================================
+OBSERVAÇÕES TÉCNICAS IMPORTANTES
+============================================================
+
+1. O menu do coordenador no NAV_CONFIG bruto possui itens que são filtrados antes de aparecer.
+2. O diretor recebe atalhos extras fora do NAV_CONFIG base: Alunos, Central Pedagógica, Cantina/Comprovantes, Gestão de Pessoas, Configurações da Escola e Relatórios Executivos.
+3. O admin possui painel global separado das telas escolares.
+4. Algumas telas mostram botão para perfis amplos, mas o backend ainda valida escola, vínculo e perfil.
+5. O sistema é multi-escola: diretor/coordenador/professor atuam dentro da escola vinculada.
+6. Dados sensíveis são restringidos por perfil, vínculo de aluno/responsável e escola.
+7. A cantina atual usa estado local no frontend; não há router dedicado de cantina no backend analisado.
+8. Documentos, boletim e diário possuem geração de PDF no backend.
+9. Modo suporte do admin registra auditoria e sessão.
+10. Reset de dados e backups são áreas críticas e devem ficar restritas ao admin.
+
