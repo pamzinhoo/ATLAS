@@ -134,7 +134,7 @@ def _plano_out(p: PlanoSistema) -> dict:
 def _clean_plano_payload(body: dict, partial: bool = False) -> dict:
     payload = {}
     if not partial or "nome" in body:
-        nome = (data.get("nome") or "").strip()
+        nome = (body.get("nome") or "").strip()
         if not nome:
             raise HTTPException(400, "Nome do plano e obrigatorio")
         payload["nome"] = nome
@@ -271,7 +271,7 @@ def _clean_escola_payload(body: dict, partial: bool = False) -> dict:
     payload = {}
 
     if not partial or "nome" in body:
-        nome = (data.get("nome") or "").strip()
+        nome = (body.get("nome") or "").strip()
         if not nome:
             raise HTTPException(400, "Nome da escola e obrigatorio")
         payload["nome"] = nome
@@ -1048,7 +1048,7 @@ def atribuir_escola(user_id: int, body: dict, db: Session = Depends(get_db), cur
         raise HTTPException(404, "Usuario nao encontrado")
     if user.perfil == PerfilEnum.admin:
         raise HTTPException(403, "Admin nao pode ser vinculado a escola")
-    escola_id = data.get("escola_id")
+    escola_id = body.get("escola_id")
     if escola_id and not db.query(Escola).filter(Escola.id == escola_id).first():
         raise HTTPException(404, "Escola nao encontrada")
     user.escola_id = escola_id
