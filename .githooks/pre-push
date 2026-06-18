@@ -1,0 +1,44 @@
+#!/bin/sh
+# Bloqueia o push se o backend tiver erro de sintaxe ou nome indefinido
+# (o tipo de bug "data" vs "body" que ja quebrou a master uma vez).
+#
+# Setup (uma vez por maquina, rodar na raiz do repo):
+#   git config core.hooksPath .githooks
+#
+# Para pular em caso de emergencia (nao recomendado):
+#   git push --no-verify
+
+set -e
+cd "$(git rev-parse --show-toplevel)/backend" || exit 1
+
+PYTHON="python"
+if [ -x "./venv/Scripts/python.exe" ]; then PYTHON="./venv/Scripts/python.exe"; fi
+if [ -x "./venv/bin/python" ]; then PYTHON="./venv/bin/python"; fi
+
+SRC_DIRS="routers models schemas utils middleware services"
+ROOT_FILES=$(find . -maxdepth 1 -name "*.py")
+SRC_FILES=$(find $SRC_DIRS -name "*.py" -not -path "*/__pycache__/*" 2>/dev/null)
+FILES="$ROOT_FILES $SRC_FILES"
+
+echo "[pre-push] Checando sintaxe do backend..."
+if ! $PYTHON -m py_compile $FILES; then
+  echo "[pre-push] ERRO de sintaxe encontrado. Push bloqueado."
+  exit 1
+fi
+
+if $PYTHON -m pyflakes --version >/dev/null 2>&1; then
+  echo "[pre-push] Checando nomes indefinidos (pyflakes)..."
+  OUTPUT=$($PYTHON -m pyflakes $FILES 2>&1 || true)
+  UNDEFINED=$(echo "$OUTPUT" | grep -E ": undefined name '" || true)
+  if [ -n "$UNDEFINED" ]; then
+    echo "$UNDEFINED"
+    echo "[pre-push] ERRO: variavel indefinida encontrada (vira NameError em runtime). Push bloqueado."
+    echo "[pre-push] Corrija o erro acima, ou use 'git push --no-verify' para forcar (nao recomendado)."
+    exit 1
+  fi
+else
+  echo "[pre-push] pyflakes nao instalado nesta maquina (pip install pyflakes para ativar essa checagem)."
+fi
+
+echo "[pre-push] OK, nada quebrado. Prosseguindo com o push."
+exit 0

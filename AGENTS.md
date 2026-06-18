@@ -25,6 +25,17 @@ Maintain code that is simple, reusable, secure and performant.
 * Avoid unnecessary external dependencies.
 * Prioritize simple solutions.
 
+## Setup obrigatorio (uma vez por maquina)
+
+Antes de dar `git push`, rode uma vez:
+
+    git config core.hooksPath .githooks
+
+Isso ativa um pre-push hook que bloqueia o push se o backend tiver erro de
+sintaxe ou variavel indefinida (NameError em runtime). Ja existe tambem um
+CI (`.github/workflows/backend-check.yml`) que roda a mesma checagem no
+GitHub a cada push/PR, como segunda camada de protecao.
+
 ## Context Economy
 
 * Analyze only files required for the task.

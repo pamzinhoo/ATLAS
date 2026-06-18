@@ -1,0 +1,38 @@
+name: Backend Sanity Check
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar dependencias
+        run: |
+          pip install -r requirements.txt
+          pip install pyflakes
+      - name: Checar sintaxe (py_compile)
+        run: |
+          python -m py_compile $(find . -maxdepth 1 -name "*.py") $(find routers models schemas utils middleware services -name "*.py" -not -path "*/__pycache__/*" 2>/dev/null)
+      - name: Checar nomes indefinidos (pyflakes)
+        run: |
+          FILES="$(find . -maxdepth 1 -name '*.py') $(find routers models schemas utils middleware services -name '*.py' -not -path '*/__pycache__/*' 2>/dev/null)"
+          OUTPUT=$(python -m pyflakes $FILES 2>&1 || true)
+          echo "$OUTPUT"
+          UNDEFINED=$(echo "$OUTPUT" | grep -E ": undefined name '" || true)
+          if [ -n "$UNDEFINED" ]; then
+            echo "::error::pyflakes encontrou nome(s) indefinido(s) (vira NameError em runtime):"
+            echo "$UNDEFINED"
+            exit 1
+          fi
+          echo "Nenhum nome indefinido encontrado."
