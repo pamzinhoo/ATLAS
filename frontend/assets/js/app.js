@@ -511,7 +511,8 @@ async function init() {
   });
 
   const googleResult = consumeGoogleLoginResult();
-  const shouldShowAppFromGoogle = !!googleResult?.ok;
+  if (googleResult?.mfa_required) _clearPendingLocalSession();
+  const shouldShowAppFromGoogle = !!googleResult?.ok && !googleResult?.mfa_required;
   if (googleResult?.error && errorDiv) {
     errorDiv.textContent = googleResult.error;
     errorDiv.classList.add('visible');
@@ -573,7 +574,9 @@ async function init() {
       const loginData = await auth.login(emailIn.value.trim(), senhaIn.value, lembrarIn?.checked);
 
       if (loginData?.mfa_required) {
-        _showMfaStep();
+        _clearPendingLocalSession();
+        if (loginData.mfa_setup_required) _showMfaSetupStep();
+        else _showMfaStep();
         return;
       }
 
@@ -595,6 +598,135 @@ async function init() {
       loginBtn.textContent = 'Entrar';
     }
   });
+
+  function _clearPendingLocalSession() {
+    localStorage.removeItem('atlas_user');
+    sessionStorage.removeItem('atlas_user');
+    auth.user = null;
+  }
+
+  async function _finishMfaLogin(result) {
+    let me = normalizeUserPayload(result || {});
+    try {
+      const fresh = await api.auth.me();
+      me = normalizeUserPayload(fresh || me);
+      auth.updateFromMe(me);
+    } catch {}
+    await showApp(me);
+  }
+
+  async function _showMfaSetupStep() {
+    const panel = document.querySelector('#auth-carousel .auth-carousel-track .login-form-box.auth-panel');
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="login-form-header">
+        <h2>Configurar verificacao em dois fatores</h2>
+        <p>Configure seu aplicativo autenticador para concluir o acesso</p>
+      </div>
+      <div id="mfa-setup-error" class="login-error"></div>
+      <button class="btn-login" id="mfa-setup-start">Iniciar configuracao</button>
+    `;
+
+    const err = document.getElementById('mfa-setup-error');
+    const startBtn = document.getElementById('mfa-setup-start');
+
+    function _showBackupCodesBeforeLogin(result) {
+      const codes = Array.isArray(result?.backup_codes) ? result.backup_codes : [];
+      if (!codes.length) return false;
+
+      panel.innerHTML = `
+        <div class="login-form-header">
+          <h2>Guarde seus codigos de recuperacao</h2>
+          <p>Use estes codigos se perder acesso ao aplicativo autenticador</p>
+        </div>
+        <div class="form-group">
+          <label for="mfa-backup-codes-output">Codigos de recuperacao</label>
+          <textarea id="mfa-backup-codes-output" readonly rows="8" style="resize:none;font-family:monospace"></textarea>
+        </div>
+        <button class="btn-login" id="mfa-copy-backup-codes">Copiar codigos</button>
+        <button class="btn-login" id="mfa-continue-after-backup" style="margin-top:10px">Ja guardei, entrar</button>
+      `;
+
+      const output = document.getElementById('mfa-backup-codes-output');
+      const copyBtn = document.getElementById('mfa-copy-backup-codes');
+      const continueBtn = document.getElementById('mfa-continue-after-backup');
+      if (output) output.value = codes.join('\n');
+      copyBtn?.addEventListener('click', async () => {
+        output?.select();
+        try { await navigator.clipboard?.writeText(codes.join('\n')); } catch {}
+        copyBtn.textContent = 'Codigos copiados';
+      });
+      continueBtn?.addEventListener('click', () => _finishMfaLogin(result));
+      output?.focus();
+      return true;
+    }
+
+    async function _startSetup() {
+      startBtn.disabled = true;
+      startBtn.textContent = 'Preparando...';
+      err.classList.remove('visible');
+      try {
+        const setup = await api.auth.mfa.setup();
+        panel.innerHTML = `
+          <div class="login-form-header">
+            <h2>Configurar verificacao em dois fatores</h2>
+            <p>Adicione esta chave no seu aplicativo autenticador e informe o codigo gerado</p>
+          </div>
+          <div class="form-group">
+            <label for="mfa-setup-secret">Chave de configuracao</label>
+            <input type="text" id="mfa-setup-secret" readonly>
+          </div>
+          <div class="form-group">
+            <label for="mfa-setup-uri">URI do autenticador</label>
+            <input type="text" id="mfa-setup-uri" readonly>
+          </div>
+          <div class="form-group">
+            <label for="mfa-setup-code">Codigo de verificacao</label>
+            <input type="text" id="mfa-setup-code" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" style="font-size:22px;letter-spacing:6px;text-align:center">
+          </div>
+          <div id="mfa-setup-confirm-error" class="login-error"></div>
+          <button class="btn-login" id="mfa-setup-confirm">Confirmar e entrar</button>
+        `;
+        const codeInput = document.getElementById('mfa-setup-code');
+        const confirmBtn = document.getElementById('mfa-setup-confirm');
+        const confirmErr = document.getElementById('mfa-setup-confirm-error');
+        const secretInput = document.getElementById('mfa-setup-secret');
+        const uriInput = document.getElementById('mfa-setup-uri');
+        if (secretInput) secretInput.value = setup.secret || '';
+        if (uriInput) uriInput.value = setup.uri || '';
+        codeInput?.focus();
+
+        async function _confirmSetup() {
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = 'Confirmando...';
+          confirmErr.classList.remove('visible');
+          try {
+            const result = await api.auth.mfa.confirm(codeInput.value.trim());
+            if (_showBackupCodesBeforeLogin(result)) return;
+            await _finishMfaLogin(result);
+          } catch (e) {
+            confirmErr.textContent = e.message || 'Codigo incorreto.';
+            confirmErr.classList.add('visible');
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = 'Confirmar e entrar';
+            codeInput.value = '';
+            codeInput.focus();
+          }
+        }
+
+        confirmBtn?.addEventListener('click', _confirmSetup);
+        codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _confirmSetup(); });
+      } catch (e) {
+        err.textContent = e.message || 'Nao foi possivel iniciar a configuracao do MFA.';
+        err.classList.add('visible');
+        startBtn.disabled = false;
+        startBtn.textContent = 'Iniciar configuracao';
+      }
+    }
+
+    startBtn?.addEventListener('click', _startSetup);
+    _startSetup();
+  }
 
   function _showMfaStep() {
     const panel = document.querySelector('#auth-carousel .auth-carousel-track .login-form-box.auth-panel');
@@ -624,9 +756,7 @@ async function init() {
       err.classList.remove('visible');
       try {
         const result = await api.auth.mfa.verify(input.value.trim());
-        let me = normalizeUserPayload(result || {});
-        try { const fresh = await api.auth.me(); me = normalizeUserPayload(fresh || me); auth.updateFromMe(me); } catch {}
-        await showApp(me);
+        await _finishMfaLogin(result);
       } catch (e) {
         err.textContent = e.message || 'Codigo incorreto.';
         err.classList.add('visible');
@@ -666,9 +796,7 @@ async function init() {
       err.classList.remove('visible');
       try {
         const result = await api.auth.mfa.backupVerify(input.value.trim());
-        let me = normalizeUserPayload(result || {});
-        try { const fresh = await api.auth.me(); me = normalizeUserPayload(fresh || me); auth.updateFromMe(me); } catch {}
-        await showApp(me);
+        await _finishMfaLogin(result);
       } catch (e) {
         err.textContent = e.message || 'Codigo invalido ou ja utilizado.';
         err.classList.add('visible');
@@ -882,7 +1010,9 @@ async function init() {
       try {
         const result = await api.auth.magicLinkConfirm(token);
         if (result.mfa_required) {
-          _showMfaStep();
+          _clearPendingLocalSession();
+          if (result.mfa_setup_required) _showMfaSetupStep();
+          else _showMfaStep();
           return;
         }
         msg.style.display = 'block';
@@ -911,6 +1041,11 @@ async function init() {
     googleCadastroBtn.querySelector('span:last-child').textContent = 'Abrindo Google...';
     window.location.href = api.auth.googleStartUrl();
   });
+
+  if (googleResult?.mfa_required) {
+    if (googleResult.mfa_setup_required) _showMfaSetupStep();
+    else _showMfaStep();
+  }
 
 
   cadastroBtn?.addEventListener('click', async () => {
@@ -1780,6 +1915,10 @@ function consumeGoogleLoginResult() {
     localStorage.removeItem('atlas_refresh');
     sessionStorage.removeItem('atlas_token');
     sessionStorage.removeItem('atlas_refresh');
+    if (token?.mfa_required) {
+      return { ok: true, mfa_required: true, mfa_setup_required: !!token.mfa_setup_required };
+    }
+
     auth.storeSession(token, false);
     return { ok: true };
   } catch {

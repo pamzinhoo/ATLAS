@@ -234,6 +234,33 @@ def _validate_mfa_pending(request: Request) -> dict:
     return payload
 
 
+def _request_access_token(request: Request) -> Optional[str]:
+    auth = request.headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        return auth.split(" ", 1)[1].strip()
+    return request.cookies.get(ACCESS_COOKIE)
+
+
+def _get_mfa_setup_user(request: Request, db: Session) -> tuple[Usuario, bool, bool]:
+    token = _request_access_token(request)
+    if token:
+        payload = decode_token(token)
+        if payload.get("type") != "access":
+            raise HTTPException(status_code=401, detail="Token invalido")
+        user = db.query(Usuario).filter(Usuario.id == int(payload.get("sub") or 0), Usuario.ativo == True).first()
+        if not user:
+            raise HTTPException(status_code=401, detail="Usuario nao encontrado")
+        return user, False, False
+
+    payload = _validate_mfa_pending(request)
+    user = db.query(Usuario).filter(Usuario.id == int(payload.get("sub") or 0), Usuario.ativo == True).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Usuario nao encontrado")
+    if user.perfil.value not in MFA_MANDATORY_PROFILES:
+        raise HTTPException(status_code=403, detail="Bootstrap MFA permitido apenas para perfis obrigatorios.")
+    return user, True, bool(payload.get("lembrar", False))
+
+
 def _raise_if_mfa_locked(key: str) -> None:
     state = mfa_failures.get(key)
     if not state:
@@ -681,6 +708,13 @@ def _google_finish_html(
             "access_status": access["status"],
             "access_token_responsavel": access.get("token"),
         }
+        mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
+        if getattr(user, "mfa_enabled", False) or mfa_mandatory:
+            token_data.update({
+                "mfa_required": True,
+                "mfa_mandatory": mfa_mandatory,
+                "mfa_setup_required": mfa_mandatory and not getattr(user, "mfa_enabled", False),
+            })
     
     payload = {
         "ok": user is not None and error is None,
@@ -702,9 +736,15 @@ window.location.replace(`${{frontendUrl}}#atlas_google=${{encoded}}`);
 </body>
 </html>""")
     if user:
-        tokens = _build_token_response(user)
-        _set_auth_cookies(html_response, tokens, user)
-        if db is not None:
+        mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
+        if getattr(user, "mfa_enabled", False) or mfa_mandatory:
+            _clear_auth_cookies(html_response)
+            mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
+            _set_mfa_pending_cookie(html_response, mfa_token)
+        else:
+            tokens = _build_token_response(user)
+            _set_auth_cookies(html_response, tokens, user)
+        if db is not None and not (getattr(user, "mfa_enabled", False) or mfa_mandatory):
             family_id = str(uuid.uuid4())
             _store_refresh_token(
                 db, user, tokens.refresh_token, family_id,
@@ -743,13 +783,16 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     db.add(log)
     db.commit()
 
-    # MFA: if enabled, issue a short-lived pending token instead of a full session
-    if getattr(user, "mfa_enabled", False):
+    mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
+    # MFA: perfis obrigatorios nunca recebem sessao completa antes do segundo fator.
+    if getattr(user, "mfa_enabled", False) or mfa_mandatory:
         mfa_token = _create_mfa_pending_token(user.id, bool(body.lembrar))
+        _clear_auth_cookies(response)
         _set_mfa_pending_cookie(response, mfa_token)
         return {
             "mfa_required": True,
-            "mfa_mandatory": user.perfil.value in MFA_MANDATORY_PROFILES,
+            "mfa_mandatory": mfa_mandatory,
+            "mfa_setup_required": mfa_mandatory and not getattr(user, "mfa_enabled", False),
         }
 
     tokens = _build_token_response(user)
@@ -1043,6 +1086,15 @@ def refresh_token(
         # Token ainda não rastreado (sessão anterior à feature). Adota na primeira rotação.
         _audit(db, user.id, "refresh_token_legado", ip)
         db.commit()
+        if user.perfil.value in MFA_MANDATORY_PROFILES and not getattr(user, "mfa_enabled", False):
+            mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
+            _clear_auth_cookies(response)
+            _set_mfa_pending_cookie(response, mfa_token)
+            return {
+                "mfa_required": True,
+                "mfa_mandatory": True,
+                "mfa_setup_required": True,
+            }
         new_family = str(uuid.uuid4())
         tokens = _build_token_response(user)
         _store_refresh_token(db, user, tokens.refresh_token, new_family, ip_address=ip, user_agent=ua)
@@ -1061,6 +1113,17 @@ def refresh_token(
     else:
         # Rotação normal: revoga o atual, emite novo na mesma família
         db_token.revoked_at = datetime.utcnow()
+        if user.perfil.value in MFA_MANDATORY_PROFILES and not getattr(user, "mfa_enabled", False):
+            _audit(db, user.id, "refresh_mfa_setup_pendente", ip)
+            db.commit()
+            mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
+            _clear_auth_cookies(response)
+            _set_mfa_pending_cookie(response, mfa_token)
+            return {
+                "mfa_required": True,
+                "mfa_mandatory": True,
+                "mfa_setup_required": True,
+            }
         tokens = _build_token_response(user)
         new_rt = _store_refresh_token(
             db, user, tokens.refresh_token, db_token.family_id,
@@ -1388,7 +1451,8 @@ def mfa_backup_verify(body: MfaBackupBody, request: Request, response: Response,
 
 
 @router.post("/mfa/setup", response_model=dict)
-def mfa_setup(db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+def mfa_setup(request: Request, db: Session = Depends(get_db)):
+    current_user, pending_bootstrap, _ = _get_mfa_setup_user(request, db)
     if getattr(current_user, "mfa_enabled", False):
         raise HTTPException(status_code=400, detail="MFA ja esta ativado. Desative primeiro para reconfigurar.")
 
@@ -1401,11 +1465,13 @@ def mfa_setup(db: Session = Depends(get_db), current_user: Usuario = Depends(get
         "secret": secret,
         "uri": uri,
         "mfa_mandatory": current_user.perfil.value in MFA_MANDATORY_PROFILES,
+        "mfa_bootstrap": pending_bootstrap,
     }
 
 
 @router.post("/mfa/confirm", response_model=dict)
-def mfa_confirm(body: MfaCodeBody, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+def mfa_confirm(body: MfaCodeBody, request: Request, response: Response, db: Session = Depends(get_db)):
+    current_user, pending_bootstrap, lembrar = _get_mfa_setup_user(request, db)
     if getattr(current_user, "mfa_enabled", False):
         raise HTTPException(status_code=400, detail="MFA ja esta ativado.")
     if not current_user.mfa_secret_enc:
@@ -1419,6 +1485,27 @@ def mfa_confirm(body: MfaCodeBody, db: Session = Depends(get_db), current_user: 
     codes = _generate_backup_codes(db, current_user)
     db.flush()
     _audit(db, current_user.id, "mfa_ativado")
+
+    if pending_bootstrap:
+        _clear_mfa_pending_cookie(response)
+        tokens = _build_token_response(current_user)
+        family_id = str(uuid.uuid4())
+        _store_refresh_token(
+            db,
+            current_user,
+            tokens.refresh_token,
+            family_id,
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+        )
+        db.flush()
+        _audit(db, current_user.id, "mfa_bootstrap_sucesso", request.client.host if request.client else None)
+        db.commit()
+        _set_auth_cookies(response, tokens, current_user, lembrar=lembrar)
+        result = _build_full_login_dict(db, current_user)
+        result["backup_codes"] = codes
+        return result
+
     db.commit()
 
     return {
@@ -1431,6 +1518,8 @@ def mfa_confirm(body: MfaCodeBody, db: Session = Depends(get_db), current_user: 
 def mfa_disable(body: MfaDisableBody, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
     if not getattr(current_user, "mfa_enabled", False):
         raise HTTPException(status_code=400, detail="MFA nao esta ativado.")
+    if current_user.perfil.value in MFA_MANDATORY_PROFILES:
+        raise HTTPException(status_code=403, detail="MFA e obrigatorio para este perfil.")
     if not verify_password(body.senha, current_user.senha_hash):
         raise HTTPException(status_code=400, detail="Senha incorreta.")
     if not current_user.mfa_secret_enc:
@@ -1618,8 +1707,8 @@ def password_reset_confirm(body: PasswordResetConfirmBody, request: Request, res
     if not token_raw:
         _register_reset_confirm_failure(ip)
         raise HTTPException(status_code=400, detail="Token invalido ou expirado.")
-    if len(nova_senha) < 8:
-        raise HTTPException(status_code=400, detail="A nova senha deve ter pelo menos 8 caracteres.")
+    if not validate_senha_forte(nova_senha):
+        raise HTTPException(status_code=400, detail="A nova senha deve ter no minimo 8 caracteres e nao pode ser obvia.")
     if not validate_senha_caracteres(nova_senha):
         raise HTTPException(status_code=400, detail="Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
 
@@ -1951,12 +2040,18 @@ def magic_link_confirm(
     magic_link_confirm_attempts.pop(ip or "", None)
 
     # If MFA is enabled, do NOT bypass it — issue MFA pending token instead
-    if getattr(user, "mfa_enabled", False):
+    mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
+    if getattr(user, "mfa_enabled", False) or mfa_mandatory:
         _audit(db, user.id, "magic_link_confirmado_mfa_pendente", ip)
         db.commit()
         mfa_token = _create_mfa_pending_token(user.id, lembrar=False)
+        _clear_auth_cookies(response)
         _set_mfa_pending_cookie(response, mfa_token)
-        return {"mfa_required": True}
+        return {
+            "mfa_required": True,
+            "mfa_mandatory": mfa_mandatory,
+            "mfa_setup_required": mfa_mandatory and not getattr(user, "mfa_enabled", False),
+        }
 
     tokens = _build_token_response(user)
     family_id = str(uuid.uuid4())
