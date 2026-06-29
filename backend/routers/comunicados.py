@@ -5,7 +5,7 @@ import aiofiles, os, uuid
 from database import get_db
 from models.models import Aluno, Comunicado, Disciplina, Notificacao, PerfilEnum, Professor, Responsavel, Usuario, Turma
 from schemas.schemas import ComunicadoCreate, ComunicadoOut
-from utils.security import block_support_mode, get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Comunicados"])
 UPLOAD_DIR = "uploads/comunicados"
@@ -43,8 +43,11 @@ def list_comunicados(
     current_user: Usuario = Depends(get_current_user),
 ):
     q = db.query(Comunicado)
-    if current_user.escola_id is not None:
-        q = q.filter(Comunicado.escola_id == current_user.escola_id)
+    escola_id = normalizar_escola_id_usuario(current_user)
+    if current_user.perfil.value != "admin":
+        if escola_id is None:
+            raise HTTPException(403, "Usuario sem escola vinculada")
+        q = q.filter(Comunicado.escola_id == escola_id)
     if current_user.perfil.value == "aluno":
         turma_id_aluno = current_user.aluno.turma_id if current_user.aluno else None
         q = q.filter(
@@ -77,11 +80,14 @@ def create_comunicado(
     _: Usuario = Depends(block_support_mode),
 ):
     _ensure_turma_school(db, body.turma_id, current_user)
-    comunicado = Comunicado(**body.model_dump(), autor_id=current_user.id, escola_id=current_user.escola_id)
+    escola_id = normalizar_escola_id_usuario(current_user)
+    if current_user.perfil.value != "admin" and escola_id is None:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    comunicado = Comunicado(**body.model_dump(), autor_id=current_user.id, escola_id=escola_id)
     db.add(comunicado)
     db.flush()
 
-    usuarios = db.query(Usuario).filter(Usuario.escola_id == current_user.escola_id, Usuario.id != current_user.id)
+    usuarios = db.query(Usuario).filter(Usuario.escola_id == escola_id, Usuario.id != current_user.id)
     segmento = (body.segmento or "geral").lower()
     destinatarios = []
 
@@ -99,7 +105,7 @@ def create_comunicado(
             db.query(Usuario.id)
             .join(Professor, Professor.usuario_id == Usuario.id)
             .join(Disciplina, Disciplina.professor_id == Professor.id)
-            .filter(Disciplina.turma_id == body.turma_id, Usuario.escola_id == current_user.escola_id)
+            .filter(Disciplina.turma_id == body.turma_id, Usuario.escola_id == escola_id)
             .distinct()
             .all()
         )
