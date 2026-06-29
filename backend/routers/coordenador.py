@@ -27,22 +27,38 @@ from schemas.schemas import (
     TurmaEstruturaOut,
     TurmaOut,
 )
-from utils.security import require_coord_features, require_director_features
+from utils.security import normalizar_escola_id_usuario, require_coord_features, require_director_features
 
 router = APIRouter(tags=["Coordenador"])
 
 
 def _ensure_school_access(current_user: Usuario, escola_id: Optional[int]) -> None:
-    if current_user.perfil.value != "admin" and current_user.escola_id:
-        if escola_id != current_user.escola_id:
-            raise HTTPException(403, "Acesso negado para outra escola")
+    if current_user.perfil.value == "admin":
+        return
+    user_escola_id = normalizar_escola_id_usuario(current_user)
+    if not user_escola_id or escola_id != user_escola_id:
+        raise HTTPException(403, "Acesso negado para outra escola")
+
+
+def _require_user_school(current_user: Usuario) -> int:
+    escola_id = normalizar_escola_id_usuario(current_user)
+    if not escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    return escola_id
+
+
+def _professor_na_mesma_escola_da_turma(disciplina: Disciplina) -> bool:
+    if not disciplina.professor or not disciplina.professor.usuario or not disciplina.turma:
+        return False
+    return normalizar_escola_id_usuario(disciplina.professor.usuario) == disciplina.turma.escola_id
 
 
 @router.get("/turmas", response_model=List[TurmaEstruturaOut])
 def list_turmas(db: Session = Depends(get_db), current_user: Usuario = Depends(require_coord_features)):
     q = db.query(Turma).filter(Turma.ativo == True)
-    if current_user.perfil.value != "admin" and current_user.escola_id:
-        q = q.filter(Turma.escola_id == current_user.escola_id)
+    if current_user.perfil.value != "admin":
+        escola_id = _require_user_school(current_user)
+        q = q.filter(Turma.escola_id == escola_id)
     turmas = q.order_by(Turma.nome).all()
     turma_ids = [t.id for t in turmas]
     if not turma_ids:
@@ -65,7 +81,7 @@ def list_turmas(db: Session = Depends(get_db), current_user: Usuario = Depends(r
     professores_por_turma = {}
     for disc in disciplinas_raw:
         disciplinas_por_turma.setdefault(disc.turma_id, []).append(disc.nome)
-        if disc.professor and disc.professor.usuario and disc.professor.usuario.ativo:
+        if disc.professor and disc.professor.usuario and disc.professor.usuario.ativo and _professor_na_mesma_escola_da_turma(disc):
             professores_por_turma.setdefault(disc.turma_id, set()).add(disc.professor.usuario.nome)
 
     cronogramas = (
@@ -115,7 +131,8 @@ def create_turma(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_director_features),
 ):
-    turma = Turma(**body.model_dump(), escola_id=current_user.escola_id)
+    escola_id = current_user.escola_id if current_user.perfil.value == "admin" else _require_user_school(current_user)
+    turma = Turma(**body.model_dump(), escola_id=escola_id)
     db.add(turma)
     db.commit()
     db.refresh(turma)
@@ -140,8 +157,9 @@ def delete_turma(
 @router.get("/alunos", response_model=List[AlunoConsultaOut])
 def list_alunos(db: Session = Depends(get_db), current_user: Usuario = Depends(require_coord_features)):
     q = db.query(Aluno).join(Usuario, Aluno.usuario_id == Usuario.id)
-    if current_user.perfil.value != "admin" and current_user.escola_id:
-        q = q.filter(Usuario.escola_id == current_user.escola_id)
+    if current_user.perfil.value != "admin":
+        escola_id = _require_user_school(current_user)
+        q = q.filter(Usuario.escola_id == escola_id)
     alunos = [a for a in q.order_by(Usuario.nome).all() if a.usuario and a.usuario.ativo]
     aluno_ids = [a.id for a in alunos]
     if not aluno_ids:
@@ -215,11 +233,12 @@ def designar_aluno_turma(
     turma = db.query(Turma).filter(Turma.id == turma_id, Turma.ativo == True).first()
     if not turma:
         raise HTTPException(404, "Turma nao encontrada")
-    if current_user.perfil.value != "admin" and current_user.escola_id:
+    if current_user.perfil.value != "admin":
+        escola_id = _require_user_school(current_user)
         aluno_escola_id = aluno.usuario.escola_id if aluno.usuario else None
-        if aluno_escola_id and aluno_escola_id != current_user.escola_id:
+        if aluno_escola_id != escola_id:
             raise HTTPException(403, "Acesso negado para este aluno")
-        if turma.escola_id and turma.escola_id != current_user.escola_id:
+        if turma.escola_id != escola_id:
             raise HTTPException(403, "Acesso negado para esta turma")
     aluno.turma_id = turma.id
     db.commit()
@@ -229,8 +248,9 @@ def designar_aluno_turma(
 @router.get("/professores")
 def list_professores(db: Session = Depends(get_db), current_user: Usuario = Depends(require_coord_features)):
     q = db.query(Professor).join(Usuario, Professor.usuario_id == Usuario.id)
-    if current_user.perfil.value != "admin" and current_user.escola_id:
-        q = q.filter(Usuario.escola_id == current_user.escola_id)
+    if current_user.perfil.value != "admin":
+        escola_id = _require_user_school(current_user)
+        q = q.filter(Usuario.escola_id == escola_id)
     profs = q.order_by(Usuario.nome).all()
     return [
         {
@@ -252,8 +272,9 @@ def list_disciplinas(
     current_user: Usuario = Depends(require_coord_features),
 ):
     q = db.query(Disciplina).filter(Disciplina.ativo == True)
-    if current_user.perfil.value != "admin" and current_user.escola_id:
-        q = q.join(Turma, Disciplina.turma_id == Turma.id).filter(Turma.escola_id == current_user.escola_id)
+    if current_user.perfil.value != "admin":
+        escola_id = _require_user_school(current_user)
+        q = q.join(Turma, Disciplina.turma_id == Turma.id).filter(Turma.escola_id == escola_id)
     if turma_id:
         q = q.filter(Disciplina.turma_id == turma_id)
     return [
@@ -262,8 +283,8 @@ def list_disciplinas(
             "nome": d.nome,
             "turma_id": d.turma_id,
             "turma_nome": d.turma.nome if d.turma else None,
-            "professor_id": d.professor_id,
-            "professor_nome": d.professor.usuario.nome if d.professor else None,
+            "professor_id": d.professor_id if _professor_na_mesma_escola_da_turma(d) else None,
+            "professor_nome": d.professor.usuario.nome if _professor_na_mesma_escola_da_turma(d) else None,
             "carga_horaria": d.carga_horaria,
         }
         for d in q.all()
@@ -280,6 +301,14 @@ def create_disciplina(
     if not turma:
         raise HTTPException(404, "Turma nao encontrada")
     _ensure_school_access(current_user, turma.escola_id)
+
+    professor_id = getattr(body, "professor_id", None)
+    if professor_id is not None:
+        prof = db.query(Professor).filter(Professor.id == professor_id).first()
+        if not prof:
+            raise HTTPException(404, "Professor nao encontrado")
+        if normalizar_escola_id_usuario(prof.usuario) != turma.escola_id:
+            raise HTTPException(403, "Professor pertence a outra escola")
 
     disc = Disciplina(**body.model_dump())
     db.add(disc)
@@ -338,8 +367,8 @@ def get_central_pedagogica(
     justificativas_q = db.query(Justificativa).join(Aluno, Justificativa.aluno_id == Aluno.id).join(Usuario, Aluno.usuario_id == Usuario.id)
     reservas_q = db.query(Reserva).join(Professor, Reserva.professor_id == Professor.id).join(Usuario, Professor.usuario_id == Usuario.id)
 
-    if current_user.perfil.value != "admin" and current_user.escola_id:
-        escola_id = current_user.escola_id
+    if current_user.perfil.value != "admin":
+        escola_id = _require_user_school(current_user)
         alunos_q = alunos_q.filter(Usuario.escola_id == escola_id)
         professores_q = professores_q.filter(Usuario.escola_id == escola_id)
         justificativas_q = justificativas_q.filter(Usuario.escola_id == escola_id)
@@ -416,6 +445,8 @@ def get_central_pedagogica(
     professores_pendentes = []
     for professor in professores:
         disciplinas = [d for d in professor.disciplinas if d.ativo]
+        if current_user.perfil.value != "admin":
+            disciplinas = [d for d in disciplinas if d.turma and d.turma.escola_id == escola_id]
         if not disciplinas:
             continue
 
