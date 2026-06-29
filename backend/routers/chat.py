@@ -60,6 +60,9 @@ async def chat_ws(websocket: WebSocket, turma_id: int, token: str = ""):
     try:
         token = token or websocket.cookies.get("atlas_access") or ""
         payload = decode_token(token)
+        if payload.get("type") != "access":
+            await websocket.close(code=1008)
+            return
         user_id = int(payload.get("sub", 0))
 
         with SessionLocal() as db:
