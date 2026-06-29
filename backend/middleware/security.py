@@ -1,5 +1,7 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
+from ipaddress import ip_address
+from os import getenv
 from urllib.parse import urlparse
 
 from fastapi import Request
@@ -57,10 +59,32 @@ def _origin(value: str) -> str:
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",", 1)[0].strip() or "unknown"
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else "unknown"
+    peer_ip = _valid_ip(peer)
+    if not peer_ip or str(peer_ip) not in _trusted_proxy_ips():
+        return peer
+
+    forwarded = request.headers.get("x-forwarded-for", "")
+    for item in forwarded.split(","):
+        client_ip = _valid_ip(item.strip())
+        if client_ip:
+            return str(client_ip)
+    return peer
+
+
+def _trusted_proxy_ips() -> set[str]:
+    return {
+        str(proxy_ip)
+        for item in getenv("TRUSTED_PROXY_IPS", "").split(",")
+        if (proxy_ip := _valid_ip(item.strip()))
+    }
+
+
+def _valid_ip(value: str):
+    try:
+        return ip_address(value)
+    except ValueError:
+        return None
 
 
 def _prune(key: str, window_seconds: int) -> None:
