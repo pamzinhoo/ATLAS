@@ -1083,28 +1083,31 @@ def refresh_token(
     db_token = db.query(RefreshToken).filter(RefreshToken.token_hash == token_hash).first()
 
     if db_token is None:
-        # Token ainda não rastreado (sessão anterior à feature). Adota na primeira rotação.
-        _audit(db, user.id, "refresh_token_legado", ip)
+        # Refresh sem registro em banco deve falhar fechado.
+        _audit(db, user.id, "refresh_token_nao_registrado", ip)
         db.commit()
-        if user.perfil.value in MFA_MANDATORY_PROFILES and not getattr(user, "mfa_enabled", False):
-            mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
-            _clear_auth_cookies(response)
-            _set_mfa_pending_cookie(response, mfa_token)
-            return {
-                "mfa_required": True,
-                "mfa_mandatory": True,
-                "mfa_setup_required": True,
-            }
-        new_family = str(uuid.uuid4())
-        tokens = _build_token_response(user)
-        _store_refresh_token(db, user, tokens.refresh_token, new_family, ip_address=ip, user_agent=ua)
-        db.commit()
-        _set_auth_cookies(response, tokens, user)
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Token invalido")
 
     elif db_token.revoked_at is not None:
         # REUSO DETECTADO — token já foi usado ou revogado. Invalida família inteira.
         _revoke_family(db, db_token.family_id)
         _audit(db, user.id, "refresh_token_reuso_detectado", ip,
+               {"family_id": db_token.family_id, "token_id": db_token.id})
+        db.commit()
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Token invalido")
+
+    elif db_token.usuario_id != user.id:
+        _audit(db, user.id, "refresh_token_usuario_invalido", ip,
+               {"token_id": db_token.id})
+        db.commit()
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Token invalido")
+
+    elif db_token.expires_at.replace(tzinfo=None) < datetime.utcnow():
+        db_token.revoked_at = datetime.utcnow()
+        _audit(db, user.id, "refresh_token_expirado", ip,
                {"family_id": db_token.family_id, "token_id": db_token.id})
         db.commit()
         _clear_auth_cookies(response)
