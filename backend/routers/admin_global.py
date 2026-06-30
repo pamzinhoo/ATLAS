@@ -855,7 +855,6 @@ def entrar_como_usuario(
     ))
     db.commit()
     return {
-        "access_token": support_token,
         "token_type": "bearer",
         "suporte_sessao_id": sessao.id,
         "user": _support_user_payload(target),
