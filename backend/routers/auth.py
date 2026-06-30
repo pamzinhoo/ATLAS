@@ -1063,16 +1063,27 @@ def refresh_token(
 ):
     refresh_value = (body.refresh_token if body else None) or request.cookies.get(REFRESH_COOKIE)
     if not refresh_value:
+        _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Token invalido")
 
     # 1. Valida JWT (assinatura + expiração)
-    payload = decode_token(refresh_value)
+    try:
+        payload = decode_token(refresh_value)
+    except HTTPException:
+        _clear_auth_cookies(response)
+        raise
     if payload.get("type") != "refresh":
+        _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Token invalido")
 
-    user_id = int(payload.get("sub") or 0)
+    try:
+        user_id = int(payload.get("sub") or 0)
+    except (TypeError, ValueError):
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Token invalido")
     user = db.query(Usuario).filter(Usuario.id == user_id).first()
     if not user or not user.ativo:
+        _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Usuario nao encontrado")
 
     ip = request.client.host if request.client else None
