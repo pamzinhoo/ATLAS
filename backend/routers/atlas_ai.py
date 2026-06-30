@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import List, Optional
 from utils.security import get_current_user
 from models.models import Usuario
@@ -9,6 +9,11 @@ import json
 from pathlib import Path
 
 router = APIRouter(tags=["ATLAS AI"])
+
+ALLOWED_HISTORY_ROLES = {"user", "assistant"}
+MAX_HISTORY_MESSAGES = 6
+MAX_HISTORY_CONTENT_CHARS = 1000
+MAX_MESSAGE_CHARS = 2000
 
 FAQ = {
     "nota": "Para ver suas notas, acesse o menu Turmas > Notas.",
@@ -24,9 +29,54 @@ FAQ = {
 }
 
 
+class HistoryMessage(BaseModel):
+    role: str
+    content: str
+
+
 class MessageRequest(BaseModel):
     mensagem: str
-    historico: Optional[List[dict]] = []
+    historico: Optional[List[HistoryMessage]] = None
+
+    @field_validator("historico", mode="before")
+    @classmethod
+    def sanitize_history_payload(cls, value):
+        if not isinstance(value, list):
+            return []
+        safe_items = []
+        for item in value[-MAX_HISTORY_MESSAGES:]:
+            if not isinstance(item, dict):
+                continue
+            role = item.get("role")
+            content = item.get("content")
+            if not isinstance(role, str) or not isinstance(content, str):
+                continue
+            role = role.strip().lower()
+            if role not in ALLOWED_HISTORY_ROLES:
+                continue
+            content = content.strip()
+            if not content:
+                continue
+            safe_items.append({"role": role, "content": _limit_text(content, MAX_HISTORY_CONTENT_CHARS)})
+        return safe_items
+
+
+def _limit_text(value: str, max_chars: int) -> str:
+    return value[:max_chars]
+
+
+def _safe_history_items(historico: Optional[List[HistoryMessage]]) -> list[dict]:
+    safe_items = []
+    for item in (historico or [])[-MAX_HISTORY_MESSAGES:]:
+        role = (item.role or "").strip().lower()
+        content = item.content
+        if role not in ALLOWED_HISTORY_ROLES or not isinstance(content, str):
+            continue
+        content = _limit_text(content.strip(), MAX_HISTORY_CONTENT_CHARS)
+        if not content:
+            continue
+        safe_items.append({"role": role, "content": content})
+    return safe_items
 
 
 @router.post("/chat")
@@ -46,7 +96,8 @@ async def atlas_ai_chat(
         except Exception:
             pass
 
-    msg_lower = body.mensagem.lower()
+    user_message = _limit_text((body.mensagem or "").strip(), MAX_MESSAGE_CHARS)
+    msg_lower = user_message.lower()
 
     # Local FAQ matching
     for keyword, resposta in FAQ.items():
@@ -64,9 +115,8 @@ async def atlas_ai_chat(
                     "matérias como matemática, português, ciências, história e geografia."
                 )},
             ]
-            for h in (body.historico or [])[-6:]:
-                messages.append(h)
-            messages.append({"role": "user", "content": body.mensagem})
+            messages.extend(_safe_history_items(body.historico))
+            messages.append({"role": "user", "content": user_message})
 
             async with httpx.AsyncClient() as client:
                 r = await client.post(
