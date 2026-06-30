@@ -531,6 +531,7 @@ class AtualizacaoSistema(Base):
 class Documento(Base):
     __tablename__ = "documentos"
     id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
     aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=True)
     titulo = Column(String(200), nullable=False)
     tipo = Column(String(50), nullable=False)

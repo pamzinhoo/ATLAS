@@ -39,10 +39,13 @@ def criar_ticket(
         raise HTTPException(400, "Prioridade invalida")
     if not titulo or not categoria or len(descricao) < 10:
         raise HTTPException(400, "Titulo, categoria e descricao valida sao obrigatorios")
+    escola_id = _normalize_school_id(current_user)
+    if current_user.perfil.value != "admin" and not escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
 
     ticket = TicketSuporte(
         protocolo="tmp",
-        escola_id=_normalize_school_id(current_user),
+        escola_id=escola_id,
         criador_id=current_user.id,
         titulo=titulo,
         categoria=categoria,
@@ -87,6 +90,8 @@ def listar_tickets(
         if status:
             q = q.filter(TicketSuporte.status == status)
     elif perfil == "diretor":
+        if not escola_id:
+            raise HTTPException(403, "Usuario sem escola vinculada")
         q = q.filter(TicketSuporte.escola_id == escola_id, TicketSuporte.status != "encerrado")
     else:
         q = q.filter(TicketSuporte.criador_id == current_user.id, TicketSuporte.status != "encerrado")

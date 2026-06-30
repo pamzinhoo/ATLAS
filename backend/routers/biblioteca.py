@@ -4,22 +4,23 @@ from typing import List, Optional
 from database import get_db
 from models.models import Livro, Emprestimo, Aluno, Usuario
 from schemas.schemas import LivroCreate, LivroOut, EmprestimoCreate, EmprestimoOut
-from utils.security import get_current_user, require_perfil, _log_acesso_negado
+from utils.security import get_current_user, normalizar_escola_id_usuario, require_perfil, _log_acesso_negado
 
 router = APIRouter(tags=["Biblioteca"])
 
 
 def _eid(current_user: Usuario) -> Optional[int]:
     if current_user.perfil.value == "admin":
-        return None
-    if not current_user.escola_id:
+        raise HTTPException(403, "Acesso negado para este perfil")
+    escola_id = normalizar_escola_id_usuario(current_user)
+    if not escola_id:
         raise HTTPException(403, "Usuario sem escola vinculada")
-    return current_user.escola_id
+    return escola_id
 
 
 def _check_livro_escola(livro: Livro, current_user: Usuario, request: Request, db: Session):
     eid = _eid(current_user)
-    if eid is not None and livro.escola_id != eid:
+    if livro.escola_id != eid:
         _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
         raise HTTPException(403, "Acesso negado")
 
@@ -51,7 +52,7 @@ def list_livros(
 def create_livro(
     body: LivroCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin", "coordenador")),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
 ):
     eid = _eid(current_user)
     livro = Livro(
@@ -71,7 +72,7 @@ def update_livro(
     body: LivroCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin", "coordenador")),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
 ):
     livro = db.query(Livro).filter(Livro.id == livro_id).first()
     if not livro:
@@ -89,7 +90,7 @@ def delete_livro(
     livro_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin")),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
 ):
     livro = db.query(Livro).filter(Livro.id == livro_id).first()
     if not livro:
@@ -110,7 +111,13 @@ def list_emprestimos(
     q = db.query(Emprestimo)
     if current_user.perfil.value == "aluno" and current_user.aluno:
         q = q.filter(Emprestimo.aluno_id == current_user.aluno.id)
+    elif current_user.perfil.value == "responsavel":
+        if not current_user.responsavel or not current_user.responsavel.aluno_id:
+            return []
+        q = q.filter(Emprestimo.aluno_id == current_user.responsavel.aluno_id)
     else:
+        if current_user.perfil.value not in {"coordenador", "diretor"}:
+            raise HTTPException(403, "Acesso negado para este perfil")
         eid = _eid(current_user)
         if eid is not None:
             # Filtra empréstimos onde o aluno pertence à escola
@@ -129,7 +136,7 @@ def create_emprestimo(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    if current_user.perfil.value not in ("admin", "coordenador", "aluno"):
+    if current_user.perfil.value not in ("coordenador", "diretor", "aluno"):
         raise HTTPException(403, "Perfil sem permissao para emprestar livros")
 
     aluno_id = body.aluno_id
@@ -145,14 +152,14 @@ def create_emprestimo(
     if not aluno:
         raise HTTPException(404, "Aluno nao encontrado")
     eid = _eid(current_user)
-    if eid is not None and (not aluno.usuario or aluno.usuario.escola_id != eid):
+    if not aluno.usuario or aluno.usuario.escola_id != eid:
         _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
         raise HTTPException(403, "Aluno de outra escola")
 
     livro = db.query(Livro).filter(Livro.id == body.livro_id).first()
     if not livro:
         raise HTTPException(404, "Livro não encontrado")
-    if eid is not None and livro.escola_id != eid:
+    if livro.escola_id != eid:
         _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
         raise HTTPException(403, "Livro de outra escola")
     if livro.quantidade_disponivel < 1:
@@ -176,13 +183,13 @@ def devolver(
     data_real: str,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin", "coordenador")),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
 ):
     emp = db.query(Emprestimo).filter(Emprestimo.id == emp_id).first()
     if not emp:
         raise HTTPException(404, "Empréstimo não encontrado")
     eid = _eid(current_user)
-    if eid is not None and emp.aluno and emp.aluno.usuario and emp.aluno.usuario.escola_id != eid:
+    if not emp.aluno or not emp.aluno.usuario or emp.aluno.usuario.escola_id != eid:
         _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
         raise HTTPException(403, "Acesso negado")
     emp.status = "devolvido"

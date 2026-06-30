@@ -35,10 +35,13 @@ def criar_chamado_saude(
     descricao = (body.descricao or "").strip()
     if len(descricao) < 10:
         raise HTTPException(400, "Descreva brevemente o motivo do atendimento.")
+    escola_id = _normalize_school_id(current_user)
+    if not escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
 
     chamado = ChamadoSaude(
         protocolo="tmp",
-        escola_id=_normalize_school_id(current_user),
+        escola_id=escola_id,
         solicitante_id=current_user.id,
         categoria=categoria,
         descricao=descricao,
@@ -73,8 +76,10 @@ def listar_chamados_saude(
     if perfil in {"aluno", "responsavel"}:
         q = q.filter(ChamadoSaude.solicitante_id == current_user.id)
     elif perfil in {"coordenador", "diretor"}:
+        if not escola_id:
+            raise HTTPException(403, "Usuario sem escola vinculada")
         q = q.filter(ChamadoSaude.escola_id == escola_id)
-    elif perfil != "admin":
+    else:
         raise HTTPException(403, "Acesso negado")
 
     limit, offset = clamp_pagination(limit, offset, 200)
@@ -88,21 +93,6 @@ def listar_chamados_saude(
                 "descricao": item.descricao,
                 "data": item.created_at,
                 "status": item.status,
-            }
-            for item in chamados
-        ]
-
-    if perfil == "admin":
-        return [
-            {
-                "protocolo": item.protocolo,
-                "categoria": item.categoria,
-                "descricao": item.descricao,
-                "data": item.created_at,
-                "status": item.status,
-                "solicitante_nome": item.solicitante.nome if item.solicitante else "-",
-                "solicitante_email": item.solicitante.email if item.solicitante else "-",
-                "perfil_solicitante": item.solicitante.perfil.value if item.solicitante and item.solicitante.perfil else "-",
             }
             for item in chamados
         ]

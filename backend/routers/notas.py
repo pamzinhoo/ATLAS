@@ -25,7 +25,11 @@ def _ensure_aluno_escola(db: Session, aluno_id: int, current_user: Usuario) -> A
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno não encontrado")
-    if current_user.perfil.value != "admin" and current_user.escola_id:
+    if current_user.perfil.value == "admin":
+        raise HTTPException(403, "Acesso negado para este perfil")
+    if current_user.perfil.value not in {"aluno", "responsavel"}:
+        if not current_user.escola_id:
+            raise HTTPException(403, "Usuario sem escola vinculada")
         escola_id = aluno.usuario.escola_id if aluno.usuario else None
         if escola_id != current_user.escola_id:
             raise HTTPException(403, "Acesso negado: aluno de outra escola")
@@ -34,8 +38,6 @@ def _ensure_aluno_escola(db: Session, aluno_id: int, current_user: Usuario) -> A
 
 def _ensure_boletim_access(db: Session, aluno: Aluno, current_user: Usuario):
     perfil = current_user.perfil.value
-    if perfil == "admin":
-        return
     if perfil == "aluno":
         if not current_user.aluno or current_user.aluno.id != aluno.id:
             raise HTTPException(403, "Sem permissao")
@@ -116,11 +118,15 @@ def list_notas(
             # V-03: valida escola antes de filtrar por aluno específico
             _ensure_aluno_escola(db, aluno_id, current_user)
             q = q.filter(Nota.aluno_id == aluno_id)
-        elif current_user.perfil.value != "admin" and current_user.escola_id:
+        elif current_user.perfil.value in {"coordenador", "diretor"}:
+            if not current_user.escola_id:
+                raise HTTPException(403, "Usuario sem escola vinculada")
             # sem aluno_id: restringe à escola do profissional
             q = q.join(Aluno, Nota.aluno_id == Aluno.id).join(
                 Usuario, Aluno.usuario_id == Usuario.id
             ).filter(Usuario.escola_id == current_user.escola_id)
+        else:
+            raise HTTPException(403, "Acesso negado para este perfil")
     if disciplina_id:
         _ensure_professor_disciplina(current_user, disciplina_id)
         q = q.filter(Nota.disciplina_id == disciplina_id)
@@ -135,7 +141,7 @@ def list_notas(
 def create_nota(
     body: NotaCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     # V-03: valida que o aluno pertence à escola do profissional
     aluno = _ensure_aluno_escola(db, body.aluno_id, current_user)
@@ -168,7 +174,7 @@ def update_nota(
     nota_id: int,
     body: NotaUpdate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     nota = db.query(Nota).filter(Nota.id == nota_id).first()
     if not nota:

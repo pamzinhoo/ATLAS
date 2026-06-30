@@ -24,8 +24,6 @@ def _notas_da_turma(db: Session, aluno_id: int, turma_id: Optional[int], ano: in
 
 
 def _school_scope(current_user: Usuario) -> Optional[int]:
-    if current_user.perfil.value == "admin":
-        return None
     if not current_user.escola_id:
         raise HTTPException(403, "Usuario sem escola vinculada")
     return current_user.escola_id
@@ -51,16 +49,17 @@ def dashboard_risco(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    if current_user.perfil.value not in ("professor", "coordenador", "diretor", "admin"):
+    if current_user.perfil.value not in ("professor", "coordenador", "diretor"):
         raise HTTPException(403, "Acesso negado para este perfil")
     escola_id = _school_scope(current_user)
     professor_scope = _professor_scope(db, current_user)
     q = db.query(Aluno)
-    if escola_id:
-        q = q.join(Aluno.usuario).filter(Aluno.usuario.has(escola_id=escola_id))
+    q = q.join(Aluno.usuario).filter(Aluno.usuario.has(escola_id=escola_id))
     if turma_id:
         turma = db.query(Turma).filter(Turma.id == turma_id).first()
-        if escola_id and turma and turma.escola_id != escola_id:
+        if not turma:
+            raise HTTPException(404, "Turma nao encontrada")
+        if turma.escola_id != escola_id:
             raise HTTPException(403, "Acesso negado")
         if professor_scope is not None and turma_id not in professor_scope["turma_ids"]:
             raise HTTPException(403, "Acesso negado para turma nao vinculada")
@@ -146,18 +145,19 @@ def relatorio_desempenho(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    if current_user.perfil.value not in ("professor", "coordenador", "diretor", "admin"):
+    if current_user.perfil.value not in ("professor", "coordenador", "diretor"):
         raise HTTPException(403, "Acesso negado para este perfil")
     escola_id = _school_scope(current_user)
     professor_scope = _professor_scope(db, current_user)
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
-    if escola_id and turma and turma.escola_id != escola_id:
+    if not turma:
+        raise HTTPException(404, "Turma nao encontrada")
+    if turma.escola_id != escola_id:
         raise HTTPException(403, "Acesso negado")
     if professor_scope is not None and turma_id not in professor_scope["turma_ids"]:
         raise HTTPException(403, "Acesso negado para turma nao vinculada")
     alunos_q = db.query(Aluno).filter(Aluno.turma_id == turma_id)
-    if escola_id:
-        alunos_q = alunos_q.join(Aluno.usuario).filter(Aluno.usuario.has(escola_id=escola_id))
+    alunos_q = alunos_q.join(Aluno.usuario).filter(Aluno.usuario.has(escola_id=escola_id))
     alunos = alunos_q.all()
     ano = date.today().year
 

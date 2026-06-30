@@ -17,8 +17,6 @@ _MAX_SIZE     = 5 * 1024 * 1024  # 5 MB
 
 
 def _ensure_comunicado_school_access(com: Comunicado, current_user: Usuario, *, allow_author: bool = False):
-    if current_user.perfil.value == "admin":
-        return
     if not current_user.escola_id or com.escola_id != current_user.escola_id:
         raise HTTPException(403, "Acesso negado")
     if allow_author and current_user.perfil.value == "professor" and com.autor_id != current_user.id:
@@ -26,13 +24,23 @@ def _ensure_comunicado_school_access(com: Comunicado, current_user: Usuario, *, 
 
 
 def _ensure_turma_school(db: Session, turma_id: Optional[int], current_user: Usuario):
-    if not turma_id or current_user.perfil.value == "admin":
+    if not turma_id:
         return
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
     if not turma:
         raise HTTPException(404, "Turma nao encontrada")
     if turma.escola_id != current_user.escola_id:
         raise HTTPException(403, "Turma de outra escola")
+    if current_user.perfil.value == "professor":
+        if not current_user.professor:
+            raise HTTPException(403, "Professor sem vinculo")
+        vinculo = db.query(Disciplina).filter(
+            Disciplina.turma_id == turma_id,
+            Disciplina.professor_id == current_user.professor.id,
+            Disciplina.ativo == True,
+        ).first()
+        if not vinculo:
+            raise HTTPException(403, "Professor nao vinculado a esta turma")
 
 
 @router.get("/", response_model=List[ComunicadoOut])
@@ -44,10 +52,11 @@ def list_comunicados(
 ):
     q = db.query(Comunicado)
     escola_id = normalizar_escola_id_usuario(current_user)
-    if current_user.perfil.value != "admin":
-        if escola_id is None:
-            raise HTTPException(403, "Usuario sem escola vinculada")
-        q = q.filter(Comunicado.escola_id == escola_id)
+    if current_user.perfil.value == "admin":
+        raise HTTPException(403, "Acesso negado para este perfil")
+    if escola_id is None:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    q = q.filter(Comunicado.escola_id == escola_id)
     if current_user.perfil.value == "aluno":
         turma_id_aluno = current_user.aluno.turma_id if current_user.aluno else None
         q = q.filter(
@@ -76,12 +85,12 @@ def list_comunicados(
 def create_comunicado(
     body: ComunicadoCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
     _ensure_turma_school(db, body.turma_id, current_user)
     escola_id = normalizar_escola_id_usuario(current_user)
-    if current_user.perfil.value != "admin" and escola_id is None:
+    if escola_id is None:
         raise HTTPException(403, "Usuario sem escola vinculada")
     comunicado = Comunicado(**body.model_dump(), autor_id=current_user.id, escola_id=escola_id)
     db.add(comunicado)
@@ -141,7 +150,7 @@ async def upload_anexo(
     com_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
     com = db.query(Comunicado).filter(Comunicado.id == com_id).first()
@@ -178,7 +187,7 @@ async def upload_anexo(
 def delete_comunicado(
     com_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
     com = db.query(Comunicado).filter(Comunicado.id == com_id).first()

@@ -14,13 +14,15 @@ router = APIRouter(tags=["Calendario"])
 
 
 def _current_school_id(current_user: Usuario) -> Optional[int]:
+    if current_user.perfil.value == "admin":
+        raise HTTPException(403, "Acesso negado para este perfil")
     if current_user.escola_id:
         return current_user.escola_id
     if current_user.aluno and current_user.aluno.usuario:
         return current_user.aluno.usuario.escola_id
     if current_user.responsavel and current_user.responsavel.aluno and current_user.responsavel.aluno.usuario:
         return current_user.responsavel.aluno.usuario.escola_id
-    return None
+    raise HTTPException(403, "Usuario sem escola vinculada")
 
 
 def _user_turma_ids(db: Session, current_user: Usuario) -> list[int]:
@@ -86,7 +88,7 @@ def list_eventos(
     filtrados = []
     for evento in eventos:
         alvo_ids = {item.turma_id for item in evento.turmas_alvo}
-        if perfil in {"admin", "diretor", "coordenador"}:
+        if perfil in {"diretor", "coordenador"}:
             pass
         elif perfil in {"aluno", "responsavel", "professor"}:
             if evento.target_all or not alvo_ids:
@@ -120,7 +122,7 @@ def list_eventos(
 def create_evento(
     body: EventoCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     allowed_turmas = _allowed_turmas_for_creator(db, current_user)
     allowed_ids = {turma.id for turma in allowed_turmas}
@@ -172,7 +174,7 @@ def create_evento(
 @router.get("/turmas-disponiveis")
 def listar_turmas_disponiveis(
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     return [
         {"id": turma.id, "nome": turma.nome, "serie": turma.serie, "turno": turma.turno}
@@ -183,7 +185,7 @@ def listar_turmas_disponiveis(
 @router.post("/sync-seed")
 async def sync_seed_calendar(
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador", "aluno", "responsavel")),
+    current_user: Usuario = Depends(require_perfil("diretor", "coordenador")),
 ):
     from services.seed_calendar import get_seed_events
 
@@ -218,7 +220,7 @@ def update_evento(
     evento_id: int,
     body: EventoCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     escola_id = _current_school_id(current_user)
     q = db.query(Evento).filter(Evento.id == evento_id)
@@ -271,7 +273,7 @@ def update_evento(
 def delete_evento(
     evento_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
 ):
     escola_id = _current_school_id(current_user)
     q = db.query(Evento).filter(Evento.id == evento_id)

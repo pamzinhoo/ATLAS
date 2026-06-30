@@ -82,6 +82,7 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "biblioteca_livros","escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "laboratorios",     "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "cronograma_aulas", "escola_id", "INTEGER REFERENCES escolas(id)")
+        _add_col_if_missing(conn, insp, "documentos",       "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "auditoria",        "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "eventos",          "target_all", "BOOLEAN DEFAULT FALSE")
         _add_col_if_missing(conn, insp, "escolas",          "pacotes", "JSON")
@@ -167,6 +168,19 @@ def _run_migrations():
                 conn.execute(text("ALTER TABLE justificativas ADD COLUMN criado_por INTEGER REFERENCES usuarios(id)"))
 
         # Índices importantes para produção/multi-escola. Sem isso, listas grandes começam a travar.
+        if "documentos" in insp.get_table_names():
+            cols_d = {c["name"] for c in inspect(conn).get_columns("documentos")}
+            if "escola_id" in cols_d:
+                conn.execute(text(
+                    "UPDATE documentos "
+                    "SET escola_id = ("
+                    "SELECT usuarios.escola_id FROM alunos "
+                    "JOIN usuarios ON usuarios.id = alunos.usuario_id "
+                    "WHERE alunos.id = documentos.aluno_id"
+                    ") "
+                    "WHERE escola_id IS NULL AND aluno_id IS NOT NULL"
+                ))
+
         _create_index_if_missing(conn, insp, "usuarios", "ix_usuarios_email_lookup", "email")
         _create_index_if_missing(conn, insp, "usuarios", "ix_usuarios_escola_perfil", "escola_id, perfil")
         _create_index_if_missing(conn, insp, "alunos", "ix_alunos_usuario_lookup", "usuario_id")

@@ -114,7 +114,8 @@ def generate_totp_secret() -> str:
 
 def verify_totp(secret: str, code: str) -> bool:
     totp = pyotp.TOTP(secret)
-    return totp.verify((code or "").strip(), valid_window=1)
+    normalized_code = re.sub(r"\s+", "", code or "")
+    return totp.verify(normalized_code, valid_window=1)
 
 
 def totp_provisioning_uri(secret: str, email: str) -> str:

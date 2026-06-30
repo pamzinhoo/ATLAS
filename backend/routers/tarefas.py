@@ -44,8 +44,6 @@ async def _validate_upload(arquivo: UploadFile) -> bytes:
 
 
 def _school_id(current_user: Usuario):
-    if current_user.perfil.value == "admin":
-        return None
     if not current_user.escola_id:
         raise HTTPException(403, "Usuario sem escola vinculada")
     return current_user.escola_id
@@ -57,11 +55,10 @@ def _ensure_disciplina_turma_access(db: Session, disciplina_id: int, turma_id: O
         raise HTTPException(404, "Disciplina nao encontrada")
     if turma_id and disciplina.turma_id and disciplina.turma_id != turma_id:
         raise HTTPException(403, "Disciplina nao pertence a turma informada")
-    if current_user.perfil.value != "admin":
-        turma = disciplina.turma or (db.query(Turma).filter(Turma.id == turma_id).first() if turma_id else None)
-        escola_id = turma.escola_id if turma else current_user.escola_id
-        if escola_id != current_user.escola_id:
-            raise HTTPException(403, "Disciplina de outra escola")
+    turma = disciplina.turma or (db.query(Turma).filter(Turma.id == turma_id).first() if turma_id else None)
+    escola_id = turma.escola_id if turma else current_user.escola_id
+    if not current_user.escola_id or escola_id != current_user.escola_id:
+        raise HTTPException(403, "Disciplina de outra escola")
     if current_user.perfil.value == "professor":
         if not current_user.professor or disciplina.professor_id != current_user.professor.id:
             raise HTTPException(403, "Professor nao vinculado a esta disciplina")
@@ -70,8 +67,6 @@ def _ensure_disciplina_turma_access(db: Session, disciplina_id: int, turma_id: O
 
 def _ensure_tarefa_manage_access(db: Session, tarefa: Tarefa, current_user: Usuario):
     perfil = current_user.perfil.value
-    if perfil == "admin":
-        return
     if not current_user.escola_id or tarefa.escola_id != current_user.escola_id:
         raise HTTPException(403, "Acesso negado")
     if perfil in ("coordenador", "diretor"):
@@ -90,6 +85,8 @@ def _ensure_tarefa_manage_access(db: Session, tarefa: Tarefa, current_user: Usua
 def _ensure_aluno_pode_entregar(tarefa: Tarefa, current_user: Usuario):
     if not current_user.aluno:
         raise HTTPException(403, "Perfil de aluno nao encontrado")
+    if not current_user.escola_id or tarefa.escola_id != current_user.escola_id:
+        raise HTTPException(403, "Tarefa de outra escola")
     if tarefa.turma_id and tarefa.turma_id != current_user.aluno.turma_id:
         raise HTTPException(403, "Tarefa de outra turma")
 
@@ -170,7 +167,7 @@ async def create_tarefa(
     pontuacao_max: float = Form(10.0),
     arquivo: UploadFile = File(None),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
     disciplina = _ensure_disciplina_turma_access(db, disciplina_id, turma_id, current_user)
@@ -214,7 +211,7 @@ async def create_tarefa(
 def delete_tarefa(
     tarefa_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
     tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id).first()
@@ -230,7 +227,7 @@ def delete_tarefa(
 def list_entregas(
     tarefa_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id, Tarefa.ativo == True).first()
     if not tarefa:
@@ -296,7 +293,7 @@ def corrigir_entrega(
     nota: float,
     feedback: str = None,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     entrega = db.query(EntregaTarefa).filter(
         EntregaTarefa.id == entrega_id,

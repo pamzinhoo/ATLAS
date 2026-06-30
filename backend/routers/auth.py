@@ -1470,9 +1470,12 @@ def mfa_setup(request: Request, db: Session = Depends(get_db)):
     if getattr(current_user, "mfa_enabled", False):
         raise HTTPException(status_code=400, detail="MFA ja esta ativado. Desative primeiro para reconfigurar.")
 
-    secret = generate_totp_secret()
-    current_user.mfa_secret_enc = encrypt_totp_secret(secret)
-    db.commit()
+    if current_user.mfa_secret_enc:
+        secret = decrypt_totp_secret(current_user.mfa_secret_enc)
+    else:
+        secret = generate_totp_secret()
+        current_user.mfa_secret_enc = encrypt_totp_secret(secret)
+        db.commit()
 
     uri = totp_provisioning_uri(secret, current_user.email)
     return {

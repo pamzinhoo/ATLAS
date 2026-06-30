@@ -3,8 +3,8 @@ from sqlalchemy.orm import Session
 from typing import List, Dict
 from datetime import datetime, timedelta
 from database import get_db, SessionLocal
-from models.models import ChatMensagem, Turma, Usuario
-from utils.security import decode_token, get_current_user
+from models.models import ChatMensagem, Disciplina, Turma, Usuario
+from utils.security import decode_token, get_current_user, get_user_access_status
 
 router = APIRouter(tags=["Chat"])
 
@@ -15,19 +15,26 @@ MAX_CHAT_MESSAGE_LEN = 1000
 MAX_CHAT_MESSAGES_PER_MINUTE = 20
 
 
-def _user_pode_acessar_turma(user: Usuario, turma: Turma) -> bool:
+def _user_pode_acessar_turma(user: Usuario, turma: Turma, db: Session | None = None) -> bool:
     """Valida se o usuário pertence à escola da turma."""
     if user.perfil.value == "admin":
-        return True
-    if user.escola_id and turma.escola_id != user.escola_id:
+        return False
+    if not user.escola_id or turma.escola_id != user.escola_id:
         return False
     if user.perfil.value == "aluno":
-        return user.aluno and user.aluno.turma_id == turma.id
+        return bool(user.aluno and user.aluno.turma_id == turma.id)
     if user.perfil.value == "responsavel":
         aluno = user.responsavel.aluno if user.responsavel else None
-        return aluno and aluno.turma_id == turma.id
-    # professor, coordenador, diretor: basta mesma escola
-    return True
+        return bool(aluno and aluno.turma_id == turma.id)
+    if user.perfil.value == "professor":
+        if not db or not user.professor:
+            return False
+        return bool(db.query(Disciplina).filter(
+            Disciplina.turma_id == turma.id,
+            Disciplina.professor_id == user.professor.id,
+            Disciplina.ativo == True,
+        ).first())
+    return user.perfil.value in {"coordenador", "diretor"}
 
 
 async def broadcast(turma_id: int, message: dict):
@@ -66,13 +73,16 @@ async def chat_ws(websocket: WebSocket, turma_id: int, token: str = ""):
         user_id = int(payload.get("sub", 0))
 
         with SessionLocal() as db:
-            user = db.query(Usuario).filter(Usuario.id == user_id).first()
+            user = db.query(Usuario).filter(Usuario.id == user_id, Usuario.ativo == True).first()
             if not user:
+                await websocket.close(code=1008)
+                return
+            if get_user_access_status(user).get("status") != "ok":
                 await websocket.close(code=1008)
                 return
 
             turma = db.query(Turma).filter(Turma.id == turma_id).first()
-            if not turma or not _user_pode_acessar_turma(user, turma):
+            if not turma or not _user_pode_acessar_turma(user, turma, db):
                 await websocket.close(code=1008)
                 return
 
@@ -155,7 +165,7 @@ def get_historico(
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
     if not turma:
         raise HTTPException(404, "Turma não encontrada")
-    if not _user_pode_acessar_turma(current_user, turma):  # V-02: valida escola
+    if not _user_pode_acessar_turma(current_user, turma, db):  # V-02: valida escola
         raise HTTPException(403, "Acesso negado")
     msgs = db.query(ChatMensagem).filter(
         ChatMensagem.turma_id == turma_id

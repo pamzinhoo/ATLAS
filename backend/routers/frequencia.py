@@ -2,28 +2,47 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from database import get_db
-from models.models import Frequencia, Aluno, Justificativa, Notificacao, Usuario
+from models.models import Disciplina, Frequencia, Aluno, Justificativa, Notificacao, Usuario
 from schemas.schemas import FrequenciaCreate, FrequenciaOut, FrequenciaBatch, JustificativaCreate, JustificativaOut
 from utils.security import get_current_user, require_perfil
 
 
 def _scope_aluno_escola(q, model_aluno_id, current_user: Usuario):
-    if current_user.perfil.value != "admin" and current_user.escola_id:
-        q = q.join(Aluno, model_aluno_id == Aluno.id).join(
-            Usuario, Aluno.usuario_id == Usuario.id
-        ).filter(Usuario.escola_id == current_user.escola_id)
-    return q
+    if current_user.perfil.value == "admin":
+        raise HTTPException(403, "Acesso negado para este perfil")
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    return q.join(Aluno, model_aluno_id == Aluno.id).join(
+        Usuario, Aluno.usuario_id == Usuario.id
+    ).filter(Usuario.escola_id == current_user.escola_id)
 
 
 def _ensure_aluno_escola(db: Session, aluno_id: int, current_user: Usuario) -> Aluno:
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno nao encontrado")
-    if current_user.perfil.value != "admin" and current_user.escola_id:
+    if current_user.perfil.value == "admin":
+        raise HTTPException(403, "Acesso negado para este perfil")
+    if current_user.perfil.value not in {"aluno", "responsavel"}:
+        if not current_user.escola_id:
+            raise HTTPException(403, "Usuario sem escola vinculada")
         escola_id = aluno.usuario.escola_id if aluno.usuario else None
         if escola_id != current_user.escola_id:
             raise HTTPException(403, "Acesso negado para aluno de outra escola")
     return aluno
+
+
+def _professor_disciplina_ids(current_user: Usuario) -> list[int]:
+    if current_user.perfil.value != "professor":
+        return []
+    if not current_user.professor:
+        raise HTTPException(403, "Professor sem vinculo")
+    return [d.id for d in current_user.professor.disciplinas if d.ativo]
+
+
+def _ensure_professor_disciplina(current_user: Usuario, disciplina_id: int) -> None:
+    if current_user.perfil.value == "professor" and disciplina_id not in _professor_disciplina_ids(current_user):
+        raise HTTPException(403, "Professor nao vinculado a esta disciplina")
 
 router = APIRouter(tags=["Frequência"])
 
@@ -46,11 +65,22 @@ def list_frequencia(
         if not current_user.responsavel or not current_user.responsavel.aluno_id:
             return []
         q = q.filter(Frequencia.aluno_id == current_user.responsavel.aluno_id)
+    elif current_user.perfil.value == "professor":
+        disc_ids = _professor_disciplina_ids(current_user)
+        if not disc_ids:
+            return []
+        q = q.filter(Frequencia.disciplina_id.in_(disc_ids))
+        if aluno_id:
+            _ensure_aluno_escola(db, aluno_id, current_user)
+            q = q.filter(Frequencia.aluno_id == aluno_id)
     else:
+        if current_user.perfil.value not in {"coordenador", "diretor"}:
+            raise HTTPException(403, "Acesso negado para este perfil")
         if aluno_id:
             q = q.filter(Frequencia.aluno_id == aluno_id)
         q = _scope_aluno_escola(q, Frequencia.aluno_id, current_user)
     if disciplina_id:
+        _ensure_professor_disciplina(current_user, disciplina_id)
         q = q.filter(Frequencia.disciplina_id == disciplina_id)
     if data_inicio:
         q = q.filter(Frequencia.data >= data_inicio)
@@ -63,11 +93,21 @@ def list_frequencia(
 def register_batch(
     body: FrequenciaBatch,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
+    _ensure_professor_disciplina(current_user, body.disciplina_id)
+    disciplina = db.query(Disciplina).filter(Disciplina.id == body.disciplina_id, Disciplina.ativo == True).first()
+    if not disciplina:
+        raise HTTPException(404, "Disciplina nao encontrada")
+    if current_user.perfil.value in {"coordenador", "diretor"}:
+        turma = disciplina.turma
+        if not current_user.escola_id or not turma or turma.escola_id != current_user.escola_id:
+            raise HTTPException(403, "Disciplina de outra escola")
     salvos = 0
     for reg in body.registros:
-        _ensure_aluno_escola(db, reg["aluno_id"], current_user)
+        aluno = _ensure_aluno_escola(db, reg["aluno_id"], current_user)
+        if aluno.turma_id and disciplina.turma_id != aluno.turma_id:
+            raise HTTPException(403, "Disciplina nao pertence a turma do aluno")
         existing = db.query(Frequencia).filter(
             Frequencia.aluno_id == reg["aluno_id"],
             Frequencia.disciplina_id == body.disciplina_id,
@@ -128,12 +168,12 @@ def get_percentual(
 def create_justificativa(
     body: JustificativaCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("responsavel", "professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("responsavel", "professor", "coordenador", "diretor")),
 ):
     aluno_id = None
     if current_user.perfil.value == "responsavel" and current_user.responsavel:
         aluno_id = current_user.responsavel.aluno_id
-    elif current_user.perfil.value in ("professor", "coordenador", "diretor", "admin"):
+    elif current_user.perfil.value in ("professor", "coordenador", "diretor"):
         aluno_id = body.aluno_id
     if not aluno_id:
         raise HTTPException(400, "Aluno nao informado ou nao vinculado")
@@ -182,7 +222,7 @@ def review_justificativa(
     status: str,
     obs: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
 ):
     if status not in ("aprovada", "rejeitada", "pendente"):
         raise HTTPException(400, "Status invalido")

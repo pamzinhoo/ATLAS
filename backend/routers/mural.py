@@ -17,8 +17,6 @@ _MAX_SIZE = 8 * 1024 * 1024
 
 
 def _school_id(current_user: Usuario):
-    if current_user.perfil.value == "admin":
-        return None
     if not current_user.escola_id:
         raise HTTPException(403, "Usuario sem escola vinculada")
     return current_user.escola_id
@@ -30,7 +28,7 @@ def _ensure_turma_access(db: Session, turma_id: Optional[int], current_user: Usu
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
     if not turma:
         raise HTTPException(404, "Turma nao encontrada")
-    if current_user.perfil.value != "admin" and turma.escola_id != current_user.escola_id:
+    if turma.escola_id != current_user.escola_id:
         raise HTTPException(403, "Turma de outra escola")
     if current_user.perfil.value == "professor":
         if not current_user.professor:
@@ -45,8 +43,6 @@ def _ensure_turma_access(db: Session, turma_id: Optional[int], current_user: Usu
 
 
 def _ensure_post_manage_access(db: Session, post: MuralPost, current_user: Usuario):
-    if current_user.perfil.value == "admin":
-        return
     if not current_user.escola_id or post.escola_id != current_user.escola_id:
         raise HTTPException(403, "Acesso negado")
     if current_user.perfil.value == "professor" and post.autor_id != current_user.id:
@@ -80,9 +76,10 @@ def list_posts(
     current_user: Usuario = Depends(get_current_user),
 ):
     q = db.query(MuralPost)
-    if current_user.perfil.value != "admin":
-        escola_id = _school_id(current_user)
-        q = q.filter(MuralPost.escola_id == escola_id)
+    if current_user.perfil.value == "admin":
+        raise HTTPException(403, "Acesso negado para este perfil")
+    escola_id = _school_id(current_user)
+    q = q.filter(MuralPost.escola_id == escola_id)
     if current_user.perfil.value == "aluno" and current_user.aluno:
         turma_id = current_user.aluno.turma_id
     elif current_user.perfil.value == "responsavel" and current_user.responsavel and current_user.responsavel.aluno:
@@ -108,7 +105,7 @@ async def create_post(
     fixado: bool = Form(False),
     arquivo: UploadFile = File(None),
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
     _ensure_turma_access(db, turma_id, current_user)
@@ -138,7 +135,7 @@ async def create_post(
 def toggle_fixado(
     post_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
     post = db.query(MuralPost).filter(MuralPost.id == post_id).first()
@@ -154,7 +151,7 @@ def toggle_fixado(
 def delete_post(
     post_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
     post = db.query(MuralPost).filter(MuralPost.id == post_id).first()
