@@ -1858,7 +1858,7 @@ if ('serviceWorker' in navigator) {
     regs.forEach(r => r.unregister());
   }).then(() => {
     if (isLocal) return; // em desenvolvimento, SW/cache atrapalha o teste de login
-    return navigator.serviceWorker.register('sw.js').catch(() => {});
+    return navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
   });
 }
 
