@@ -69,10 +69,11 @@ def list_labs(db: Session = Depends(get_db), current_user: Usuario = Depends(get
     ensure_default_labs(db)
     q = db.query(Laboratorio).filter(Laboratorio.ativo == True)
     escola_id = normalizar_escola_id_usuario(current_user)
-    if current_user.perfil.value != "admin":
-        if escola_id is None:
-            raise HTTPException(403, "Usuario sem escola vinculada")
-        q = q.filter(or_(Laboratorio.escola_id.is_(None), Laboratorio.escola_id == escola_id))
+    if current_user.perfil.value == "admin":
+        raise HTTPException(403, "Acesso negado para este perfil")
+    if escola_id is None:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    q = q.filter(or_(Laboratorio.escola_id.is_(None), Laboratorio.escola_id == escola_id))
     return q.all()
 
 
@@ -80,10 +81,10 @@ def list_labs(db: Session = Depends(get_db), current_user: Usuario = Depends(get
 def create_lab(
     body: LaboratorioCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador")),
+    current_user: Usuario = Depends(require_perfil("diretor", "coordenador")),
 ):
     escola_id = normalizar_escola_id_usuario(current_user)
-    if current_user.perfil.value != "admin" and escola_id is None:
+    if escola_id is None:
         raise HTTPException(403, "Usuario sem escola vinculada")
     lab = Laboratorio(**body.model_dump(), escola_id=escola_id)
     db.add(lab)
@@ -99,12 +100,18 @@ def list_reservas(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    perfil = current_user.perfil.value
+    if perfil not in {"professor", "coordenador", "diretor"}:
+        raise HTTPException(403, "Acesso negado para este perfil")
     q = db.query(Reserva).join(Reserva.professor).join(Professor.usuario)
     escola_id = normalizar_escola_id_usuario(current_user)
-    if current_user.perfil.value != "admin":
-        if escola_id is None:
-            raise HTTPException(403, "Usuario sem escola vinculada")
-        q = q.filter(Usuario.escola_id == escola_id)
+    if escola_id is None:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    q = q.filter(Usuario.escola_id == escola_id)
+    if perfil == "professor":
+        if not current_user.professor:
+            raise HTTPException(403, "Acesso negado")
+        q = q.filter(Reserva.professor_id == current_user.professor.id)
     if laboratorio_id:
         q = q.filter(Reserva.laboratorio_id == laboratorio_id)
     if data:
@@ -117,18 +124,17 @@ def list_reservas(
 def create_reserva(
     body: ReservaCreate,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     prof = ensure_reservation_profile(db, current_user)
     lab = db.query(Laboratorio).filter(Laboratorio.id == body.laboratorio_id, Laboratorio.ativo == True).first()
     if not lab:
         raise HTTPException(404, "Espaco reservavel nao encontrado")
     escola_id = normalizar_escola_id_usuario(current_user)
-    if current_user.perfil.value != "admin":
-        if escola_id is None:
-            raise HTTPException(403, "Usuario sem escola vinculada")
-        if lab.escola_id and lab.escola_id != escola_id:
-            raise HTTPException(403, "Acesso negado para espaco de outra escola")
+    if escola_id is None:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    if lab.escola_id and lab.escola_id != escola_id:
+        raise HTTPException(403, "Acesso negado para espaco de outra escola")
 
     conflict_q = db.query(Reserva).join(Reserva.professor).join(Professor.usuario).filter(
         Reserva.laboratorio_id == body.laboratorio_id,
@@ -137,8 +143,7 @@ def create_reserva(
         Reserva.horario_inicio < body.horario_fim,
         Reserva.horario_fim > body.horario_inicio,
     )
-    if current_user.perfil.value != "admin":
-        conflict_q = conflict_q.filter(Usuario.escola_id == escola_id)
+    conflict_q = conflict_q.filter(Usuario.escola_id == escola_id)
     conflict = conflict_q.first()
     if conflict:
         raise HTTPException(400, "Conflito de horário. Laboratório já reservado neste período.")
@@ -154,18 +159,17 @@ def create_reserva(
 def cancel_reserva(
     reserva_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     reserva = db.query(Reserva).filter(Reserva.id == reserva_id).first()
     if not reserva:
         raise HTTPException(404, "Reserva não encontrada")
     usuario = reserva.professor.usuario if reserva.professor and reserva.professor.usuario else None
     escola_id = normalizar_escola_id_usuario(current_user)
-    if current_user.perfil.value != "admin":
-        if escola_id is None:
-            raise HTTPException(403, "Usuario sem escola vinculada")
-        if not usuario or usuario.escola_id != escola_id:
-            raise HTTPException(403, "Acesso negado para reserva de outra escola")
+    if escola_id is None:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    if not usuario or usuario.escola_id != escola_id:
+        raise HTTPException(403, "Acesso negado para reserva de outra escola")
     if current_user.perfil.value == "professor" and current_user.professor and reserva.professor_id != current_user.professor.id:
         raise HTTPException(403, "Acesso negado para cancelar reserva de outro usuario")
     reserva.status = "cancelada"

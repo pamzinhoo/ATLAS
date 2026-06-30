@@ -8,6 +8,20 @@ from utils.security import get_current_user, require_perfil
 router = APIRouter(tags=["Reuniões"])
 
 
+def _responsavel_school_id(current_user: Usuario) -> int:
+    aluno = current_user.responsavel.aluno if current_user.responsavel else None
+    escola_id = aluno.usuario.escola_id if aluno and aluno.usuario else None
+    if not escola_id:
+        raise HTTPException(403, "Responsavel sem aluno/escola vinculada")
+    return escola_id
+
+
+def _staff_school_id(current_user: Usuario) -> int:
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    return current_user.escola_id
+
+
 @router.get("/slots")
 def list_slots(
     professor_id: Optional[int] = None,
@@ -15,12 +29,17 @@ def list_slots(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    perfil = current_user.perfil.value
+    if perfil not in {"responsavel", "professor", "coordenador", "diretor"}:
+        raise HTTPException(403, "Acesso negado para este perfil")
     q = db.query(SlotReuniao)
-    if current_user.escola_id:
-        q = q.filter(SlotReuniao.escola_id == current_user.escola_id)
+    escola_id = _responsavel_school_id(current_user) if perfil == "responsavel" else _staff_school_id(current_user)
+    q = q.filter(SlotReuniao.escola_id == escola_id)
     if professor_id:
         q = q.filter(SlotReuniao.professor_id == professor_id)
-    if current_user.perfil.value == "professor" and current_user.professor:
+    if perfil == "professor":
+        if not current_user.professor:
+            raise HTTPException(403, "Perfil de professor nao encontrado")
         q = q.filter(SlotReuniao.professor_id == current_user.professor.id)
     if apenas_disponiveis:
         q = q.filter(SlotReuniao.disponivel == True)
@@ -34,12 +53,20 @@ def list_slots(
             "professor_id": s.professor_id,
             "professor_nome": s.professor.usuario.nome if s.professor and s.professor.usuario else None,
         }
-        if s.agendamento:
+        if s.agendamento and perfil != "responsavel":
             a = s.agendamento
             entry["agendamento"] = {
                 "id": a.id, "motivo": a.motivo, "status": a.status,
                 "responsavel_id": a.responsavel_id,
                 "responsavel_nome": a.responsavel.usuario.nome if a.responsavel and a.responsavel.usuario else None,
+                "aluno_nome": a.aluno.usuario.nome if a.aluno and a.aluno.usuario else None,
+            }
+        elif s.agendamento and current_user.responsavel and s.agendamento.responsavel_id == current_user.responsavel.id:
+            a = s.agendamento
+            entry["agendamento"] = {
+                "id": a.id, "motivo": a.motivo, "status": a.status,
+                "responsavel_id": a.responsavel_id,
+                "responsavel_nome": current_user.nome,
                 "aluno_nome": a.aluno.usuario.nome if a.aluno and a.aluno.usuario else None,
             }
         result.append(entry)
@@ -51,13 +78,14 @@ def create_slot(
     data: str,
     horario: str,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor")),
 ):
     if not current_user.professor:
         raise HTTPException(400, "Apenas professores podem criar slots")
+    escola_id = _staff_school_id(current_user)
     slot = SlotReuniao(
         professor_id=current_user.professor.id,
-        escola_id=current_user.escola_id,
+        escola_id=escola_id,
         data=data, horario=horario,
     )
     db.add(slot)
@@ -70,11 +98,16 @@ def create_slot(
 def delete_slot(
     slot_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     slot = db.query(SlotReuniao).filter(SlotReuniao.id == slot_id).first()
     if not slot:
         raise HTTPException(404, "Slot não encontrado")
+    if current_user.perfil.value == "professor":
+        if not current_user.professor or slot.professor_id != current_user.professor.id:
+            raise HTTPException(403, "Acesso negado")
+    elif slot.escola_id != _staff_school_id(current_user):
+        raise HTTPException(403, "Acesso negado")
     if slot.agendamento:
         raise HTTPException(400, "Slot já agendado, cancele o agendamento primeiro")
     db.delete(slot)
@@ -98,6 +131,10 @@ def agendar_reuniao(
         raise HTTPException(403, "Perfil de responsável não encontrado")
 
     aluno_id = current_user.responsavel.aluno_id
+    if not aluno_id:
+        raise HTTPException(403, "Responsavel sem aluno vinculado")
+    if slot.escola_id != _responsavel_school_id(current_user):
+        raise HTTPException(403, "Acesso negado para outra escola")
     agendamento = AgendamentoReuniao(
         slot_id=slot_id,
         responsavel_id=current_user.responsavel.id,
@@ -141,12 +178,12 @@ def cancelar_agendamento(
         slot = ag.slot
         if not slot or not current_user.professor or slot.professor_id != current_user.professor.id:
             raise HTTPException(403, "Sem permissão para cancelar este agendamento")
-    elif perfil not in ("coordenador", "diretor", "admin"):
+    elif perfil not in ("coordenador", "diretor"):
         raise HTTPException(403, "Sem permissão")
     else:
-        # coordenador/diretor/admin: valida escola
+        # coordenador/diretor: valida escola
         slot = ag.slot
-        if current_user.escola_id and slot and slot.escola_id != current_user.escola_id:
+        if not slot or slot.escola_id != _staff_school_id(current_user):
             raise HTTPException(403, "Acesso negado: agendamento de outra escola")
 
     ag.status = "cancelado"

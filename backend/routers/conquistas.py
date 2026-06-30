@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import date
 from database import get_db
-from models.models import Conquista, Aluno, Ranking, Frequencia, Nota, Notificacao, Usuario
+from models.models import Conquista, Aluno, Ranking, Frequencia, Nota, Notificacao, Usuario, Disciplina
 from utils.security import get_current_user, require_perfil
 
 router = APIRouter(tags=["Conquistas"])
@@ -17,6 +17,35 @@ BADGE_CATALOG = {
     "todas_aprovado":   {"titulo": "Aprovado em Tudo",      "icone": "🎓", "descricao": "Aprovado em todas as disciplinas"},
     "entrega_tarefa":   {"titulo": "Dedicado",              "icone": "📝", "descricao": "Entregou 5 tarefas em dia"},
 }
+
+
+def _ensure_aluno_access(db: Session, aluno: Aluno, current_user: Usuario) -> None:
+    perfil = current_user.perfil.value
+    if perfil == "aluno":
+        if not current_user.aluno or current_user.aluno.id != aluno.id:
+            raise HTTPException(403, "Acesso negado")
+        return
+    if perfil == "responsavel":
+        if not current_user.responsavel or current_user.responsavel.aluno_id != aluno.id:
+            raise HTTPException(403, "Acesso negado")
+        return
+    if perfil == "professor":
+        if not current_user.professor or not aluno.turma_id:
+            raise HTTPException(403, "Acesso negado")
+        vinculo = db.query(Disciplina).filter(
+            Disciplina.turma_id == aluno.turma_id,
+            Disciplina.professor_id == current_user.professor.id,
+            Disciplina.ativo == True,
+        ).first()
+        if not vinculo:
+            raise HTTPException(403, "Acesso negado")
+        return
+    if perfil in {"coordenador", "diretor"}:
+        escola_id = aluno.usuario.escola_id if aluno.usuario else None
+        if not current_user.escola_id or escola_id != current_user.escola_id:
+            raise HTTPException(403, "Acesso negado")
+        return
+    raise HTTPException(403, "Acesso negado para este perfil")
 
 
 @router.get("/")
@@ -33,10 +62,16 @@ def list_conquistas(
         if not current_user.responsavel:
             return []
         aluno_id = current_user.responsavel.aluno_id
+    elif not aluno_id:
+        raise HTTPException(400, "Informe o aluno")
+
+    aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
+    if not aluno:
+        raise HTTPException(404, "Aluno nao encontrado")
+    _ensure_aluno_access(db, aluno, current_user)
 
     q = db.query(Conquista)
-    if aluno_id:
-        q = q.filter(Conquista.aluno_id == aluno_id)
+    q = q.filter(Conquista.aluno_id == aluno_id)
     return [{
         "id": c.id, "tipo": c.tipo, "titulo": c.titulo,
         "descricao": c.descricao, "icone": c.icone,
@@ -48,11 +83,13 @@ def list_conquistas(
 def verificar_e_conceder(
     aluno_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno não encontrado")
+
+    _ensure_aluno_access(db, aluno, current_user)
 
     concedidas = []
     hoje = str(date.today())

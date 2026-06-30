@@ -9,6 +9,35 @@ from utils.security import get_current_user, require_perfil
 router = APIRouter(tags=["Ranking"])
 
 
+def _ensure_ranking_access(db: Session, turma: Turma, current_user: Usuario) -> None:
+    perfil = current_user.perfil.value
+    if perfil == "aluno":
+        if not current_user.aluno or current_user.aluno.turma_id != turma.id:
+            raise HTTPException(403, "Acesso negado")
+        return
+    if perfil == "responsavel":
+        aluno = current_user.responsavel.aluno if current_user.responsavel else None
+        if not aluno or aluno.turma_id != turma.id:
+            raise HTTPException(403, "Acesso negado")
+        return
+    if perfil == "professor":
+        if not current_user.professor:
+            raise HTTPException(403, "Acesso negado")
+        vinculo = db.query(Disciplina).filter(
+            Disciplina.turma_id == turma.id,
+            Disciplina.professor_id == current_user.professor.id,
+            Disciplina.ativo == True,
+        ).first()
+        if not vinculo:
+            raise HTTPException(403, "Acesso negado")
+        return
+    if perfil in {"coordenador", "diretor"}:
+        if not current_user.escola_id or turma.escola_id != current_user.escola_id:
+            raise HTTPException(403, "Acesso negado")
+        return
+    raise HTTPException(403, "Acesso negado para este perfil")
+
+
 @router.get("/{turma_id}")
 def get_ranking(
     turma_id: int,
@@ -19,8 +48,7 @@ def get_ranking(
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
     if not turma:
         raise HTTPException(404, "Turma nao encontrada")
-    if current_user.escola_id and turma.escola_id != current_user.escola_id:
-        raise HTTPException(403, "Acesso negado")
+    _ensure_ranking_access(db, turma, current_user)
 
     q = db.query(Ranking).filter(Ranking.turma_id == turma_id)
     if mes:
@@ -48,13 +76,12 @@ def recalcular_ranking(
     turma_id: int,
     mes: str,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),  # V-06
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
     if not turma:
         raise HTTPException(404, "Turma nao encontrada")
-    if current_user.escola_id and turma.escola_id != current_user.escola_id:
-        raise HTTPException(403, "Acesso negado")
+    _ensure_ranking_access(db, turma, current_user)
 
     alunos = db.query(Aluno).filter(Aluno.turma_id == turma_id).all()
     dados = []

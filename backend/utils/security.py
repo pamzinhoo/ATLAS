@@ -78,10 +78,7 @@ def normalizar_escola_id_usuario(user) -> int | None:
 
 
 def require_same_school(current_user, escola_id: int | None) -> None:
-    """Bloqueia acesso entre escolas. Admin global continua com acesso global."""
-    perfil = getattr(getattr(current_user, "perfil", None), "value", str(getattr(current_user, "perfil", "")))
-    if perfil == "admin":
-        return
+    """Bloqueia acesso entre escolas em rotas escolares."""
     if not escola_id or normalizar_escola_id_usuario(current_user) != escola_id:
         raise HTTPException(status_code=403, detail="Acesso negado para outra escola")
 
@@ -282,11 +279,11 @@ def is_responsavel(user) -> bool:
 
 
 def can_access_coord_features(user) -> bool:
-    return is_coordenador(user) or is_diretor(user) or is_admin(user)
+    return is_coordenador(user) or is_diretor(user)
 
 
 def can_access_director_features(user) -> bool:
-    return is_diretor(user) or is_admin(user)
+    return is_diretor(user)
 
 
 def require_coord_features(

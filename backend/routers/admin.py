@@ -39,35 +39,42 @@ class AlunoUpdateRestrito(BaseModel):
     cpf: Optional[str] = None
     endereco: Optional[str] = None
 
-# admin = DEV global (escola_id NULL → sem filtro de escola)
-# diretor = administrador da escola (filtrado por escola_id)
+# admin = perfil global, reservado para rotas globais explicitas
+# diretor/coordenador = perfis escolares filtrados por escola_id
 dev_admin   = require_perfil("admin")
-escola_admin = require_perfil("admin", "diretor")
-academic_view = require_perfil("coordenador", "diretor", "admin")
+escola_admin = require_perfil("diretor")
+academic_view = require_perfil("coordenador", "diretor")
 school_manager = require_coord_features
 director_manager = require_director_features
 
 
 def _eid(u) -> Optional[int]:
-    """Retorna escola_id do usuário para filtrar queries.
-    admin DEV retorna None → sem filtro (acesso global).
-    Todos os outros retornam sua escola_id."""
-    if u.perfil.value == "admin":
-        return None
+    """Retorna escola_id do usuario para filtrar queries escolares."""
     if not u.escola_id:
         raise HTTPException(403, "Usuario sem escola vinculada")
     return u.escola_id
 
 
 def _require_school_id(current_user: Usuario, requested_school_id: Optional[int] = None) -> int:
-    if current_user.perfil.value == "admin":
-        escola_id = requested_school_id
-        if not escola_id:
-            raise HTTPException(400, "Escola nao informada")
-        return escola_id
     if not current_user.escola_id:
         raise HTTPException(403, "Diretor sem escola vinculada")
     return current_user.escola_id
+
+
+def _ensure_turma_escola(db: Session, turma_id: Optional[int], escola_id: int) -> None:
+    if not turma_id:
+        return
+    turma = db.query(Turma).filter(Turma.id == turma_id, Turma.ativo == True).first()
+    if not turma or turma.escola_id != escola_id:
+        raise HTTPException(403, "Turma nao pertence a sua escola")
+
+
+def _ensure_professor_escola(db: Session, professor_id: Optional[int], escola_id: int) -> None:
+    if not professor_id:
+        return
+    prof = db.query(Professor).filter(Professor.id == professor_id).first()
+    if not prof or not prof.usuario or prof.usuario.escola_id != escola_id:
+        raise HTTPException(403, "Professor nao pertence a sua escola")
 
 
 def _mask_codigo_responsavel(codigo: Optional[str]) -> Optional[str]:
@@ -199,6 +206,7 @@ def list_alunos(db: Session = Depends(get_db), current_user=Depends(academic_vie
 @router.post("/alunos", response_model=AlunoOut)
 def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
     eid = _eid(current_user)
+    _ensure_turma_escola(db, body.turma_id, eid)
     check_limite_plano(db, eid, "alunos")
     if not validate_nome_seguro(body.nome):
         raise HTTPException(400, "Nome deve conter apenas letras.")
@@ -257,6 +265,8 @@ def update_aluno(aluno_id: int, body: AlunoUpdateRestrito, db: Session = Depends
         if existing:
             raise HTTPException(400, "E-mail ja cadastrado")
         dados["email"] = email
+    if "turma_id" in dados:
+        _ensure_turma_escola(db, dados["turma_id"], eid)
 
     for campo in aluno_fields:
         if campo in dados:
@@ -282,7 +292,7 @@ def delete_aluno(aluno_id: int, db: Session = Depends(get_db), current_user=Depe
 
 
 @router.get("/responsaveis-vinculados")
-def list_responsaveis_vinculados(db: Session = Depends(get_db), current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin"))):
+def list_responsaveis_vinculados(db: Session = Depends(get_db), current_user: Usuario = Depends(require_perfil("coordenador", "diretor"))):
     eid = _eid(current_user)
     responsaveis = (
         db.query(Responsavel)
@@ -311,7 +321,7 @@ def list_responsaveis_vinculados(db: Session = Depends(get_db), current_user: Us
 
 # ── Professores ───────────────────────────────────────────────────────────────
 @router.get("/professores", response_model=List[ProfessorOut])
-def list_professores(db: Session = Depends(get_db), current_user=Depends(require_perfil("coordenador", "diretor", "admin"))):
+def list_professores(db: Session = Depends(get_db), current_user=Depends(require_perfil("coordenador", "diretor"))):
     eid = _eid(current_user)
     q = db.query(Professor)
     if eid is not None:
@@ -394,8 +404,6 @@ def update_turma(turma_id: int, body: TurmaCreate, db: Session = Depends(get_db)
     turma = q.first()
     if not turma:
         raise HTTPException(404, "Turma não encontrada")
-    if current_user.perfil.value != "admin" and current_user.escola_id and turma.escola_id != current_user.escola_id:
-        raise HTTPException(403, "Acesso negado para esta turma")
     for k, v in body.model_dump().items():
         setattr(turma, k, v)
     db.commit()
@@ -412,8 +420,6 @@ def delete_turma(turma_id: int, db: Session = Depends(get_db), current_user=Depe
     turma = q.first()
     if not turma:
         raise HTTPException(404, "Turma não encontrada")
-    if current_user.perfil.value != "admin" and current_user.escola_id and turma.escola_id != current_user.escola_id:
-        raise HTTPException(403, "Acesso negado para esta turma")
     turma.ativo = False
     db.commit()
     return {"message": "Turma desativada"}
@@ -438,6 +444,7 @@ def create_disciplina(body: DisciplinaCreate, db: Session = Depends(get_db), cur
         turma = db.query(Turma).filter(Turma.id == body.turma_id, Turma.escola_id == eid).first()
         if not turma:
             raise HTTPException(403, "Turma não pertence à sua escola")
+    _ensure_professor_escola(db, body.professor_id, eid)
     disc = Disciplina(**body.model_dump())
     db.add(disc)
     db.commit()

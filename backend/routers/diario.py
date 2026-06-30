@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from typing import Optional
@@ -6,35 +6,9 @@ import io
 
 from database import get_db
 from models.models import DiarioClasse, Usuario, Disciplina, Turma
-from utils.security import decode_token, get_current_user, require_perfil
+from utils.security import require_perfil
 
 router = APIRouter(tags=["Diario de Classe"])
-
-
-def _resolve_current_user(
-    request: Optional[Request],
-    db: Session,
-    token: Optional[str] = None,
-) -> Usuario:
-    headers = request.headers if request is not None else {}
-    auth_header = headers.get("Authorization", "")
-    bearer_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else None
-    raw_token = bearer_token or token
-    if not raw_token:
-        raise HTTPException(401, "Token de acesso ausente")
-
-    payload = decode_token(raw_token)
-    if payload.get("type") != "access":
-        raise HTTPException(401, "Token invalido")
-
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(401, "Token invalido")
-
-    user = db.query(Usuario).filter(Usuario.id == int(user_id)).first()
-    if not user or not user.ativo:
-        raise HTTPException(401, "Usuario nao encontrado ou inativo")
-    return user
 
 
 def _query_diario(
@@ -47,8 +21,9 @@ def _query_diario(
     aula_numero: Optional[int] = None,
 ):
     q = db.query(DiarioClasse)
-    if current_user.escola_id:
-        q = q.filter(DiarioClasse.escola_id == current_user.escola_id)
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    q = q.filter(DiarioClasse.escola_id == current_user.escola_id)
 
     if current_user.perfil.value == "professor" and current_user.professor:
         disc_ids = [d.id for d in current_user.professor.disciplinas]
@@ -77,7 +52,7 @@ def list_diario(
     data_fim: Optional[str] = None,
     aula_numero: Optional[int] = None,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     entradas = _query_diario(
         db, current_user, turma_id, disciplina_id, data_inicio, data_fim, aula_numero
@@ -113,7 +88,7 @@ def create_entrada(
     observacoes: str = None,
     aula_numero: int = None,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     disciplina = db.query(Disciplina).filter(Disciplina.id == disciplina_id).first()
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
@@ -123,7 +98,9 @@ def create_entrada(
         raise HTTPException(400, "A disciplina nao pertence a turma informada")
     if disciplina.turma and disciplina.turma.escola_id != turma.escola_id:
         raise HTTPException(400, "A disciplina nao pertence a escola da turma informada")
-    if current_user.escola_id and turma.escola_id != current_user.escola_id:
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    if turma.escola_id != current_user.escola_id:
         raise HTTPException(403, "Acesso negado para outra escola")
     if current_user.perfil.value == "professor":
         if not current_user.professor or disciplina.professor_id != current_user.professor.id:
@@ -163,12 +140,14 @@ def update_entrada(
     observacoes: str = None,
     aula_numero: int = None,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     entrada = db.query(DiarioClasse).filter(DiarioClasse.id == entrada_id).first()
     if not entrada:
         raise HTTPException(404, "Entrada nao encontrada")
-    if current_user.escola_id and entrada.escola_id != current_user.escola_id:
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    if entrada.escola_id != current_user.escola_id:
         raise HTTPException(403, "Acesso negado")
     if conteudo_ministrado is not None:
         entrada.conteudo_ministrado = conteudo_ministrado
@@ -184,12 +163,14 @@ def update_entrada(
 def delete_entrada(
     entrada_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
 ):
     entrada = db.query(DiarioClasse).filter(DiarioClasse.id == entrada_id).first()
     if not entrada:
         raise HTTPException(404, "Entrada nao encontrada")
-    if current_user.escola_id and entrada.escola_id != current_user.escola_id:
+    if not current_user.escola_id:
+        raise HTTPException(403, "Usuario sem escola vinculada")
+    if entrada.escola_id != current_user.escola_id:
         raise HTTPException(403, "Acesso negado")
     db.delete(entrada)
     db.commit()
@@ -202,19 +183,14 @@ def diario_pdf(
     disciplina_id: Optional[int] = None,
     data_inicio: Optional[str] = None,
     data_fim: Optional[str] = None,
-    request: Request = None,
-    token: Optional[str] = None,
     db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
     from reportlab.lib.units import cm
-
-    current_user = _resolve_current_user(request, db, token)
-    if current_user.perfil.value not in {"professor", "coordenador", "diretor", "admin"}:
-        raise HTTPException(403, "Acesso negado para este perfil")
 
     entradas = _query_diario(
         db, current_user, turma_id, disciplina_id, data_inicio, data_fim
@@ -285,7 +261,7 @@ def diario_pdf(
 def relatorio_cumprimento(
     turma_id: int,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
 ):
     entradas = _query_diario(db, current_user, turma_id=turma_id).all()
     por_disciplina = {}
