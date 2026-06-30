@@ -295,6 +295,68 @@ function getProfileNav(perfil) {
 }
 
 // â”€â”€ Register all routes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function collectNavRoutes(items = [], target = new Set()) {
+  items.forEach(item => {
+    if (item.route) target.add(item.route);
+    (item.sub || []).forEach(sub => {
+      if (sub.route) target.add(sub.route);
+    });
+  });
+  return target;
+}
+
+function getAllowedRoutes(perfil = auth.getPerfil()) {
+  const allowed = collectNavRoutes(getProfileNav(perfil));
+  [
+    'dashboard', 'manual', 'sobre', 'email', 'wifi', 'contatos', 'redes-sociais',
+    'calendario', 'cronograma',
+  ].forEach(route => allowed.add(route));
+
+  if (['aluno', 'responsavel'].includes(perfil)) {
+    ['notas', 'tarefas', 'ranking'].forEach(route => allowed.add(route));
+  }
+
+  if (perfil === 'aluno') {
+    allowed.add('comunicados');
+  }
+
+  if (['professor', 'coordenador', 'diretor', 'admin'].includes(perfil)) {
+    allowed.add('ranking');
+  }
+
+  if (perfil === 'admin') {
+    [
+      'admin-entrada', 'sa-dashboard', 'sa-escolas', 'sa-usuarios', 'sa-auditoria',
+      'sa-sistema', 'sa-financeiro', 'sa-contratos', 'sa-planos', 'sa-suporte',
+      'sa-comunicacao', 'sa-analytics', 'sa-modulos', 'sa-flags', 'sa-backups',
+      'sa-atualizacoes', 'sa-configuracoes', 'sa-modo-suporte',
+    ].forEach(route => allowed.add(route));
+  }
+
+  return allowed;
+}
+
+function canAccessRoute(route, perfil = auth.getPerfil()) {
+  if (auth.isAccessBlocked()) return false;
+  if (!route) return true;
+  return getAllowedRoutes(perfil).has(route);
+}
+
+function renderBlockedRoute(route) {
+  const page = document.getElementById('page-content');
+  if (!page) return renderAccessGate();
+  page.innerHTML = `
+    <div class="card">
+      <div class="section-title">ACESSO INDISPONIVEL</div>
+      <p style="color:var(--text-light);line-height:1.6;margin:0">
+        Esta area nao esta liberada para o perfil atual.
+      </p>
+    </div>`;
+  document.querySelectorAll('.nav-item, .nav-subitem, .quick-btn').forEach(el => {
+    el.classList.toggle('active', el.dataset.route === route);
+  });
+}
+
 function registerRoutes() {
   router.register('dashboard', renderDashboard);
   router.register('avisos', renderAvisos);
@@ -1222,8 +1284,11 @@ async function init() {
 
 // Expor navegaÃ§Ã£o globalmente para uso nos templates
 window.atlasNav = (route) => router.navigate(route);
-window.atlasCanAccessRoute = () => !auth.isAccessBlocked();
-window.atlasHandleBlockedRoute = () => renderAccessGate();
+window.atlasCanAccessRoute = (route) => canAccessRoute(route);
+window.atlasHandleBlockedRoute = (route) => {
+  if (auth.isAccessBlocked()) return renderAccessGate();
+  return renderBlockedRoute(route);
+};
 
 function bindRouteElements(root = document) {
   root.querySelectorAll('[data-route]').forEach(el => {
@@ -1384,6 +1449,9 @@ function syncQuickBar() {
     socialBtn.remove();
   }
 
+  quickBar.querySelectorAll('[data-route]').forEach(btn => {
+    btn.hidden = !canAccessRoute(btn.dataset.route);
+  });
   bindRouteElements(quickBar);
 }
 

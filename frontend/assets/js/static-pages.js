@@ -319,7 +319,6 @@ function renderFuncoesOld() {
 
 // ── Plataformas ───────────────────────────────────────────────────────────────
 export function renderFuncoes() {
-  const perfil = auth.getPerfil();
   const drawers = [
     {
       icon: 'books',
@@ -344,9 +343,7 @@ export function renderFuncoes() {
     { icon: 'trophy',         label: 'Ranking',        route: 'ranking' },
     { icon: 'flask',          label: 'Laboratorios',   route: 'laboratorios' },
   ];
-  const atalhosVisiveis = ['professor', 'coordenador', 'diretor', 'admin'].includes(perfil)
-    ? atalhos
-    : atalhos.filter(f => !['notas', 'laboratorios'].includes(f.route));
+  const atalhosVisiveis = atalhos.filter(f => window.atlasCanAccessRoute?.(f.route) !== false);
 
   return `
     <div class="section-title">FUNCOES DO ATLAS</div>

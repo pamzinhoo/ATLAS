@@ -93,6 +93,7 @@ function bindDashboardSearch() {
 
     const matches = SEARCH_ITEMS
       .filter(([, label, keywords]) => `${label} ${keywords}`.toLowerCase().includes(term))
+      .filter(([route]) => window.atlasCanAccessRoute?.(route) !== false)
       .slice(0, 6);
 
     results.innerHTML = matches.length
@@ -295,7 +296,7 @@ async function renderAlunoDash(nome) {
       quick('exam', 'Ver notas', 'Boletim escolar', 'notas'),
       quick('calendar-check', 'Frequência', 'Histórico de aulas', 'frequencia'),
       quick('clipboard-text', 'Tarefas', 'Atividades abertas', 'tarefas'),
-      quick('megaphone', 'Comunicados', 'Avisos da escola', 'comunicados'),
+      quick('megaphone', 'Avisos', 'Comunicados da escola', 'avisos'),
       quick('file-text', 'Documentos', 'Solicitações', 'documentos'),
     ],
     leftTitle: 'Resumo acadêmico',
@@ -347,7 +348,7 @@ async function renderProfDash(nome) {
     quicks: [
       quick('exam', 'Lançar notas', 'Avaliações', 'notas'),
       quick('check-circle', 'Registrar frequência', 'Chamada', 'frequencia'),
-      quick('users-three', 'Ver turmas', 'Lista de alunos', 'turmas'),
+      quick('users-three', 'Turmas e alunos', 'Lançamento de notas', 'notas'),
       quick('push-pin', 'Mural', 'Recados da turma', 'mural'),
       quick('calendar-check', 'Reuniões', 'Agenda escolar', 'reunioes'),
     ],
