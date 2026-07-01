@@ -218,7 +218,13 @@ def _set_mfa_pending_cookie(response: Response, token: str) -> None:
 
 
 def _clear_mfa_pending_cookie(response: Response) -> None:
-    response.delete_cookie(MFA_PENDING_COOKIE, path="/")
+    response.delete_cookie(
+        MFA_PENDING_COOKIE,
+        httponly=True,
+        secure=_cookie_secure(),
+        samesite=_cookie_samesite(),
+        path="/",
+    )
 
 
 def _validate_mfa_pending(request: Request) -> dict:

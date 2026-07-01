@@ -2,6 +2,7 @@ from secrets import token_urlsafe
 from pydantic_settings import BaseSettings
 from typing import List, Union
 import sys
+from urllib.parse import urlparse
 
 
 def _split_csv(value: str) -> list[str]:
@@ -79,9 +80,21 @@ class Settings(BaseSettings):
         value = (self.COOKIE_SAMESITE or "lax").lower().strip()
         if value not in {"lax", "strict", "none"}:
             value = "lax"
+        if value == "lax" and self.cookie_secure() and self._auth_is_cross_site():
+            return "none"
         if value == "none" and not self.cookie_secure():
             return "lax"
         return value
+
+    def _auth_is_cross_site(self) -> bool:
+        frontend_host = urlparse(self.FRONTEND_URL or "").hostname or ""
+        backend_host = urlparse(self.BACKEND_URL or "").hostname or ""
+        if not frontend_host or not backend_host:
+            return False
+        local_hosts = {"localhost", "127.0.0.1", "::1"}
+        if frontend_host in local_hosts or backend_host in local_hosts:
+            return False
+        return frontend_host != backend_host
 
     class Config:
         env_file = ("env", ".env")

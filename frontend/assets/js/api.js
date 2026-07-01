@@ -27,6 +27,13 @@ function setMfaPendingToken(token) {
   else sessionStorage.removeItem(MFA_PENDING_STORAGE_KEY);
 }
 
+function hasMfaPendingToken() {
+  return !!mfaPendingToken || (
+    typeof sessionStorage !== 'undefined' &&
+    !!sessionStorage.getItem(MFA_PENDING_STORAGE_KEY)
+  );
+}
+
 function resetRefreshState() {
   refreshStopped = false;
 }
@@ -34,7 +41,6 @@ function resetRefreshState() {
 function stopRefreshAttempts() {
   if (refreshStopped) return;
   refreshStopped = true;
-  setMfaPendingToken(null);
   window.dispatchEvent(new CustomEvent('atlas:logout', { detail: 'expired' }));
 }
 
@@ -59,6 +65,9 @@ async function request(method, path, body = null, isForm = false) {
   const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/logout') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google') || path.startsWith('/auth/mfa/') || path.startsWith('/auth/password-reset') || path.startsWith('/auth/magic-link');
 
   if (res.status === 401 && !isAuthRoute) {
+    if (hasMfaPendingToken()) {
+      throw new Error('Conclua a verificação em dois fatores para iniciar a sessão.');
+    }
     const refreshed = await tryRefresh();
     if (refreshed) return request(method, path, body, isForm);
     stopRefreshAttempts();
@@ -67,7 +76,9 @@ async function request(method, path, body = null, isForm = false) {
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Erro desconhecido' }));
-    throw new Error(err.detail || 'Erro na requisição');
+    const requestError = new Error(err.detail || 'Erro na requisição');
+    requestError.status = res.status;
+    throw requestError;
   }
   if (res.status === 204) return null;
   const data = await res.json();
@@ -136,6 +147,8 @@ export const api = {
     magicLinkRequest: (email) => request('POST', '/auth/magic-link/request', { email }),
     magicLinkConfirm: (token) => request('POST', '/auth/magic-link/confirm', { token }),
     mfa: {
+      setPendingToken: (token) => setMfaPendingToken(token),
+      clearPendingToken: () => setMfaPendingToken(null),
       verify: (totp_code) => request('POST', '/auth/mfa/verify', { totp_code }),
       backupVerify: (backup_code) => request('POST', '/auth/mfa/backup-verify', { backup_code }),
       setup: () => request('POST', '/auth/mfa/setup'),

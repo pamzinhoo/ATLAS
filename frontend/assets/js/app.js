@@ -667,6 +667,18 @@ async function init() {
     auth.user = null;
   }
 
+  function _handleExpiredMfaSession(e, errEl) {
+    if (e?.status !== 401) return false;
+    api.auth.mfa.clearPendingToken();
+    _clearPendingLocalSession();
+    if (errEl) {
+      errEl.textContent = e.message || 'Sessao MFA expirada. Faca login novamente.';
+      errEl.classList.add('visible');
+    }
+    setTimeout(() => window.location.reload(), 900);
+    return true;
+  }
+
   async function _finishMfaLogin(result, options = {}) {
     let me = normalizeUserPayload(result || {});
     auth.storeSession(me, !!options.lembrar);
@@ -794,6 +806,7 @@ async function init() {
             if (_showBackupCodesBeforeLogin(result)) return;
             await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
           } catch (e) {
+            if (_handleExpiredMfaSession(e, confirmErr)) return;
             confirmErr.textContent = e.message || 'Codigo incorreto.';
             confirmErr.classList.add('visible');
             confirmBtn.disabled = false;
@@ -806,6 +819,7 @@ async function init() {
         confirmBtn?.addEventListener('click', _confirmSetup);
         codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _confirmSetup(); });
       } catch (e) {
+        if (_handleExpiredMfaSession(e, err)) return;
         err.textContent = e.message || 'Nao foi possivel iniciar a configuracao do MFA.';
         err.classList.add('visible');
         startBtn.disabled = false;
@@ -848,6 +862,7 @@ async function init() {
         const result = await api.auth.mfa.verify(input.value.trim());
         await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
+        if (_handleExpiredMfaSession(e, err)) return;
         err.textContent = e.message || 'Codigo incorreto ou sessao nao criada. Faca login novamente.';
         err.classList.add('visible');
         btn.disabled = false;
@@ -889,6 +904,7 @@ async function init() {
         const result = await api.auth.mfa.backupVerify(input.value.trim());
         await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
+        if (_handleExpiredMfaSession(e, err)) return;
         err.textContent = e.message || 'Codigo invalido, ja utilizado ou sessao nao criada.';
         err.classList.add('visible');
         btn.disabled = false;
@@ -2014,6 +2030,7 @@ function consumeGoogleLoginResult() {
     sessionStorage.removeItem('atlas_token');
     sessionStorage.removeItem('atlas_refresh');
     if (token?.mfa_required) {
+      if (token.mfa_pending_token) api.auth.mfa.setPendingToken(token.mfa_pending_token);
       return { ok: true, mfa_required: true, mfa_setup_required: !!token.mfa_setup_required };
     }
 
