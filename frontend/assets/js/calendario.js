@@ -28,9 +28,9 @@ export async function renderCalendário() {
       <div class="cal-main" id="cal-main"></div>
       <div class="cal-legend">
         <div style="font-size:12px;font-weight:700;margin-bottom:8px">LEGENDA</div>
-        <div class="cal-legend-item"><div class="legend-color" style="background:#bfdbfe"></div><span>Continuidade das ferias / Inicio aulas</span></div>
-        <div class="cal-legend-item"><div class="legend-color" style="background:#fde68a"></div><span>Inicio e termino das aulas</span></div>
-        <div class="cal-legend-item"><div class="legend-color" style="background:#2f80c9"></div><span>Inicio e termino de trimestre</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#bfdbfe"></div><span>Continuidade das férias / Início aulas</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#fde68a"></div><span>Início e término das aulas</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#2f80c9"></div><span>Início e término de trimestre</span></div>
         <div class="cal-legend-item"><div class="legend-color" style="background:#bbf7d0"></div><span>Estudo e Planejamento</span></div>
         <div class="cal-legend-item"><div class="legend-color" style="background:#1f6fb2"></div><span>Evento da escola</span></div>
         <div style="margin-top:10px;font-size:12px;font-weight:700;margin-bottom:8px">EVENTOS DO MES</div>
@@ -74,7 +74,7 @@ export async function renderCalendário() {
             <input type="color" id="ev-cor" value="#1f6fb2">
           </div>
           <div class="field">
-            <label>Data de inicio *</label>
+            <label>Data de início *</label>
             <input type="date" id="ev-data-inicio">
           </div>
           <div class="field">
@@ -164,7 +164,7 @@ export async function renderCalendário() {
       const turmaIds = [...document.querySelectorAll('.ev-turma-item:checked')].map(input => Number(input.value)).filter(Boolean);
 
       if (!titulo || !dataInicio) {
-        alert('Preencha titulo e data de inicio.');
+        alert('Preencha título e data de início.');
         return;
       }
       if (!targetAll && turmaIds.length === 0) {

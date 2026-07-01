@@ -25,7 +25,8 @@ export async function renderAvisos() {
 
 export async function renderComunicados(options = {}) {
   let coms = [];
-  try { coms = await api.comunicados.list(); } catch {}
+  let loadError = '';
+  try { coms = await api.comunicados.list(); } catch (e) { loadError = e.message || 'Falha ao carregar avisos.'; }
 
   const perfil = auth.getPerfil();
   const somenteLeitura = options.somenteLeitura === true;
@@ -95,7 +96,13 @@ export async function renderComunicados(options = {}) {
       <div class="section-title" style="margin-bottom:0">${somenteLeitura ? 'AVISOS' : 'COMUNICADOS'}</div>
       ${podeEscrever ? '<button class="btn btn-primary" id="btn-novo-comunicado">+ Novo Comunicado</button>' : ''}
     </div>
-    ${coms.length === 0 ? `
+    ${loadError ? `
+      <div style="text-align:center;padding:40px 24px;color:var(--text-light)">
+        <i class="ph ph-warning-circle" style="font-size:44px;opacity:.45;display:block;margin-bottom:12px"></i>
+        <p style="font-size:15px;font-weight:700;color:var(--text)">Não foi possível carregar os avisos</p>
+        <p style="font-size:13px;margin-top:4px">${esc(loadError)}</p>
+        <button class="btn btn-secondary btn-sm" style="margin-top:14px" onclick="window.dispatchEvent(new CustomEvent('atlas:reload-page'))">Tentar novamente</button>
+      </div>` : coms.length === 0 ? `
       <div style="text-align:center;padding:48px 24px;color:var(--text-light)">
         <i class="ph ph-megaphone" style="font-size:48px;opacity:.3;display:block;margin-bottom:12px"></i>
         <p style="font-size:15px;font-weight:600">Nenhum aviso publicado</p>

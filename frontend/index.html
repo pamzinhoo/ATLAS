@@ -190,7 +190,7 @@
             <button class="btn-login" id="btn-cadastro-submit">Cadastrar</button>
 
             <p class="login-domains">Permitido apenas: @escola.pr.gov.br</p>
-            <p class="login-lgpd">A senha criada aqui e a senha do ATLAS, nao a senha do seu e-mail.</p>
+            <p class="login-lgpd">A senha criada aqui é a senha do ATLAS, não a senha do seu e-mail.</p>
           </div>
         </div>
       </div>
@@ -209,7 +209,7 @@
   <div id="header">
     <div class="header-logo">
       <div class="logo-text">ATLAS</div>
-      <div class="logo-sub">Ambiente<br>Tecnologico de<br>Logistica<br>Academica e<br>Serviços</div>
+      <div class="logo-sub">Ambiente<br>Tecnológico de<br>Logística<br>Acadêmica e<br>Serviços</div>
     </div>
     <div class="header-banner header-banner-empty" id="header-social-zone">
       <span class="header-social-placeholder">Área de links do plano</span>
@@ -395,7 +395,15 @@
   </div>
 </div>
 <script src="https://vlibras.gov.br/app/vlibras-plugin.js"></script>
-<script>new window.VLibras.Widget('https://vlibras.gov.br/app');</script>
+<script>
+  window.addEventListener('load', function () {
+    if (window.VLibras && window.VLibras.Widget) {
+      new window.VLibras.Widget('https://vlibras.gov.br/app');
+      return;
+    }
+    document.getElementById('vlibras')?.setAttribute('hidden', 'hidden');
+  });
+</script>
 
 <script>
   // Mostrar/ocultar senha
@@ -444,6 +452,6 @@
 <script src="config.js?v=loginfix20260608"></script>
 <script src="assets/js/icons.js?v=localicons20260615" type="module"></script>
 <script src="assets/js/react-shell.js?v=react20260614" type="module"></script>
-<script src="assets/js/app.js?v=cachefix20260630" type="module"></script>
+<script src="assets/js/app.js?v=uxfix20260701" type="module"></script>
 </body>
 </html>

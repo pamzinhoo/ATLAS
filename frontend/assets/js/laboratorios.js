@@ -16,54 +16,22 @@ const labIcon = (tipo) => ({
 }[tipo] || 'ES');
 
 export async function renderLaboratorios() {
-  let labs = [];
-  let loadError = '';
-  try { labs = await api.laboratorios.list(); } catch (e) { loadError = e.message; }
-
   const isProfessor = ['professor', 'coordenador', 'diretor', 'admin'].includes(auth.getPerfil());
   const today = new Date().toISOString().split('T')[0];
 
-  setTimeout(async () => {
-    if (labs[0]) await loadReservas(labs[0].id, today);
-
-    document.getElementById('lab-sel')?.addEventListener('change', async () => {
-      const lid = document.getElementById('lab-sel')?.value;
-      const data = document.getElementById('lab-data')?.value;
-      if (lid) await loadReservas(parseInt(lid), data);
-    });
-    document.getElementById('lab-data')?.addEventListener('change', async () => {
-      const lid = document.getElementById('lab-sel')?.value;
-      const data = document.getElementById('lab-data')?.value;
-      if (lid) await loadReservas(parseInt(lid), data);
-    });
-    document.getElementById('btn-nova-reserva')?.addEventListener('click', () => {
-      document.getElementById('modal-reserva').classList.add('open');
-    });
-    document.getElementById('modal-reserva-close')?.addEventListener('click', () => {
-      document.getElementById('modal-reserva').classList.remove('open');
-    });
-    document.getElementById('btn-salvar-reserva')?.addEventListener('click', salvarReserva);
-  }, 100);
+  setTimeout(() => initLaboratorios(today), 0);
 
   return `
     <div class="section-title">ESPAÇOS RESERVÁVEIS</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:20px">
-      ${labs.map(l => `
-        <div class="aviso-card" style="border-left-color:${l.tipo==='informatica'?'#3498db':l.tipo==='quadra'?'#f59e0b':'#27ae60'}">
-          <div style="font-size:28px;margin-bottom:6px;font-weight:800;color:var(--primary)">${labIcon(l.tipo)}</div>
-          <div class="aviso-title">${esc(l.nome)}</div>
-          <div class="aviso-meta">${esc(l.tipo)} · Cap: ${esc(l.capacidade || '-')} alunos</div>
-          ${l.descricao ? `<div class="aviso-body">${esc(l.descricao)}</div>` : ''}
-        </div>`).join('')}
+    <div id="labs-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:20px">
+      <div class="loading"><div class="spinner"></div> Carregando espaços...</div>
     </div>
 
     <div class="section-title">RESERVAS</div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:flex-end">
       <div class="field" style="margin:0">
         <label>Espaço</label>
-        <select id="lab-sel">
-          ${labs.map(l => `<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('')}
-        </select>
+        <select id="lab-sel" disabled><option value="">Carregando...</option></select>
       </div>
       <div class="field" style="margin:0">
         <label>Data</label>
@@ -72,26 +40,19 @@ export async function renderLaboratorios() {
       ${isProfessor ? '<button class="btn btn-primary" id="btn-nova-reserva">+ Nova Reserva</button>' : ''}
     </div>
     <div id="reservas-area">
-      ${loadError
-        ? `<p style="color:#dc2626;padding:12px">Nao foi possivel carregar laboratorios: ${esc(loadError)}</p>`
-        : labs.length
-          ? '<div class="loading"><div class="spinner"></div></div>'
-          : '<p style="color:var(--text-light);padding:12px">Nenhum laboratorio cadastrado.</p>'}
+      <p style="color:var(--text-light);padding:12px">Selecione um espaço para ver as reservas.</p>
     </div>
 
-    <!-- Modal reserva -->
     <div class="modal-overlay" id="modal-reserva">
       <div class="modal">
         <div class="modal-header">
           <h3>Nova Reserva</h3>
-          <button class="modal-close" id="modal-reserva-close">✕</button>
+          <button class="modal-close" id="modal-reserva-close">×</button>
         </div>
         <div class="form-row">
           <div class="field">
             <label>Espaço</label>
-            <select id="res-lab">
-              ${labs.map(l => `<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('')}
-            </select>
+            <select id="res-lab"></select>
           </div>
           <div class="field">
             <label>Data</label>
@@ -118,10 +79,67 @@ export async function renderLaboratorios() {
     </div>`;
 }
 
+async function initLaboratorios(today) {
+  const list = document.getElementById('labs-list');
+  const sel = document.getElementById('lab-sel');
+  const resSel = document.getElementById('res-lab');
+  const reservasArea = document.getElementById('reservas-area');
+
+  sel?.addEventListener('change', async () => {
+    const lid = sel.value;
+    const data = document.getElementById('lab-data')?.value;
+    if (lid) await loadReservas(parseInt(lid), data);
+  });
+  document.getElementById('lab-data')?.addEventListener('change', async () => {
+    const lid = sel?.value;
+    const data = document.getElementById('lab-data')?.value;
+    if (lid) await loadReservas(parseInt(lid), data);
+  });
+  document.getElementById('btn-nova-reserva')?.addEventListener('click', () => {
+    document.getElementById('modal-reserva')?.classList.add('open');
+  });
+  document.getElementById('modal-reserva-close')?.addEventListener('click', () => {
+    document.getElementById('modal-reserva')?.classList.remove('open');
+  });
+  document.getElementById('btn-salvar-reserva')?.addEventListener('click', salvarReserva);
+
+  try {
+    const labs = await api.laboratorios.list();
+    if (!labs.length) {
+      if (list) list.innerHTML = '<p style="color:var(--text-light);padding:12px">Nenhum laboratório cadastrado.</p>';
+      if (sel) sel.innerHTML = '<option value="">Nenhum laboratório</option>';
+      if (resSel) resSel.innerHTML = '';
+      return;
+    }
+
+    if (list) {
+      list.innerHTML = labs.map(l => `
+        <div class="aviso-card" style="border-left-color:${l.tipo === 'informatica' ? '#3498db' : l.tipo === 'quadra' ? '#f59e0b' : '#27ae60'}">
+          <div style="font-size:28px;margin-bottom:6px;font-weight:800;color:var(--primary)">${labIcon(l.tipo)}</div>
+          <div class="aviso-title">${esc(l.nome)}</div>
+          <div class="aviso-meta">${esc(l.tipo)} · Cap: ${esc(l.capacidade || '-')} alunos</div>
+          ${l.descricao ? `<div class="aviso-body">${esc(l.descricao)}</div>` : ''}
+        </div>`).join('');
+    }
+
+    const options = labs.map(l => `<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('');
+    if (sel) {
+      sel.innerHTML = options;
+      sel.disabled = false;
+    }
+    if (resSel) resSel.innerHTML = options;
+    await loadReservas(labs[0].id, today);
+  } catch (e) {
+    if (list) list.innerHTML = `<p style="color:#dc2626;padding:12px">Não foi possível carregar laboratórios: ${esc(e.message || 'tente novamente')}</p>`;
+    if (reservasArea) reservasArea.innerHTML = '<p style="color:var(--text-light);padding:12px">As reservas aparecerão quando os laboratórios forem carregados.</p>';
+    if (sel) sel.innerHTML = '<option value="">Erro ao carregar</option>';
+  }
+}
+
 async function loadReservas(labId, data) {
   const area = document.getElementById('reservas-area');
   if (!area) return;
-  area.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  area.innerHTML = '<div class="loading"><div class="spinner"></div> Carregando reservas...</div>';
   try {
     const reservas = await api.laboratorios.reservas({ laboratorio_id: labId, data });
     if (!reservas.length) {
@@ -131,12 +149,12 @@ async function loadReservas(labId, data) {
     area.innerHTML = `
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Horario</th><th>Solicitante</th><th>Perfil</th><th>Objetivo</th><th>Status</th><th>Acoes</th></tr></thead>
+          <thead><tr><th>Horário</th><th>Solicitante</th><th>Perfil</th><th>Objetivo</th><th>Status</th><th>Ações</th></tr></thead>
           <tbody>
             ${reservas.map(r => `
               <tr>
-                <td>${esc(r.horario_inicio)} – ${esc(r.horario_fim)}</td>
-                <td>${esc(r.solicitante_nome || 'Usuario ' + r.professor_id)}</td>
+                <td>${esc(r.horario_inicio)} - ${esc(r.horario_fim)}</td>
+                <td>${esc(r.solicitante_nome || 'Usuário ' + r.professor_id)}</td>
                 <td>${esc(r.solicitante_perfil || '-')}</td>
                 <td>${esc(r.objetivo || '-')}</td>
                 <td><span class="badge ${r.status === 'confirmada' ? 'badge-green' : 'badge-red'}">${esc(r.status)}</span></td>
@@ -156,8 +174,8 @@ async function loadReservas(labId, data) {
         }
       });
     });
-  } catch {
-    area.innerHTML = '<p style="color:var(--text-light)">Não foi possível carregar reservas.</p>';
+  } catch (e) {
+    area.innerHTML = `<p style="color:var(--text-light)">Não foi possível carregar reservas: ${esc(e.message || 'tente novamente')}</p>`;
   }
 }
 
@@ -170,7 +188,7 @@ async function salvarReserva() {
   if (!labId || !data || !inicio || !fim) { alert('Preencha todos os campos obrigatórios.'); return; }
   try {
     await api.laboratorios.reservar({ laboratorio_id: labId, data, horario_inicio: inicio, horario_fim: fim, objetivo });
-    document.getElementById('modal-reserva').classList.remove('open');
+    document.getElementById('modal-reserva')?.classList.remove('open');
     await loadReservas(labId, data);
   } catch (e) {
     alert('Erro: ' + e.message);

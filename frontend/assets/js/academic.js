@@ -220,7 +220,7 @@ function bindAlunosPage(alunos) {
 
         <div style="border-top:1px solid var(--border);padding-top:14px">
           <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:var(--text-light);margin-bottom:8px">Responsavel vinculado</div>
-          <div style="font-weight:700">${esc(aluno.responsavel_nome || 'Nao vinculado')}</div>
+          <div style="font-weight:700">${esc(aluno.responsavel_nome || 'Não vinculado')}</div>
           <div style="color:var(--text-light);font-size:13px;margin-top:4px">${esc(aluno.responsavel_email || 'Sem e-mail vinculado')}</div>
         </div>
 
@@ -324,7 +324,7 @@ export async function renderAlunos() {
               <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;color:var(--text-light);font-size:13px">
                 <span>Freq: ${aluno.frequencia_geral != null ? `${esc(aluno.frequencia_geral)}%` : '-'}</span>
                 <span>Media: ${aluno.media_geral != null ? esc(aluno.media_geral) : '-'}</span>
-                <span>Responsavel: ${esc(aluno.responsavel_nome || 'Nao vinculado')}</span>
+                <span>Responsável: ${esc(aluno.responsavel_nome || 'Não vinculado')}</span>
               </div>
             </button>
           `).join('')}
@@ -377,7 +377,7 @@ export async function renderCentralPedagogica() {
     <div class="page-header" style="margin-bottom:18px">
       <div>
         <h2 style="font-size:1.45rem;font-weight:800;margin:0">Central Pedagógica</h2>
-        <p style="margin:6px 0 0;color:var(--text-light)">Painel de decisao com alertas, riscos e pendencias. Nao e cadastro.</p>
+        <p style="margin:6px 0 0;color:var(--text-light)">Painel de decisão com alertas, riscos e pendências. Não é cadastro.</p>
       </div>
     </div>
 
@@ -450,7 +450,7 @@ export async function renderCentralPedagogica() {
         </section>
 
         <section>
-          <div class="page-header" style="margin-bottom:10px"><h3 style="margin:0;font-size:1rem">Responsaveis nao vinculados</h3><button class="btn btn-secondary btn-sm" data-central-go="alunos" type="button">Revisar alunos</button></div>
+          <div class="page-header" style="margin-bottom:10px"><h3 style="margin:0;font-size:1rem">Responsáveis não vinculados</h3><button class="btn btn-secondary btn-sm" data-central-go="alunos" type="button">Revisar alunos</button></div>
           ${renderSimpleList(central.responsaveis_nao_vinculados, 'Todos os alunos listados possuem responsavel vinculado.', (item) => `
             <div style="display:flex;justify-content:space-between;gap:10px">
               <div>

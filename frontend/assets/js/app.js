@@ -365,7 +365,7 @@ function renderBlockedRoute(route) {
     <div class="card">
       <div class="section-title">ACESSO INDISPONIVEL</div>
       <p style="color:var(--text-light);line-height:1.6;margin:0">
-        Esta area nao esta liberada para o perfil atual.
+        Esta área não está liberada para o perfil atual.
       </p>
     </div>`;
   document.querySelectorAll('.nav-item, .nav-subitem, .quick-btn').forEach(el => {
@@ -448,6 +448,11 @@ function buildNav(perfil) {
     el.dataset.label = item.label;   // para o tooltip quando recolhido
 
     if (item.sub) {
+      el.classList.add('nav-group');
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-expanded', 'false');
+      el.setAttribute('title', `${item.label}: abrir opções`);
       el.innerHTML = `
         <span class="nav-icon">${item.icon}</span>
         <span class="nav-label">${item.label}</span>
@@ -470,7 +475,7 @@ function buildNav(perfil) {
         sub.appendChild(si);
       });
 
-      el.addEventListener('click', () => {
+      const toggleGroup = () => {
         // Se sidebar recolhida, apenas navega para a primeira sub-rota
         const sidebar = document.getElementById('sidebar');
         if (sidebar?.classList.contains('collapsed')) {
@@ -480,6 +485,15 @@ function buildNav(perfil) {
         }
         el.classList.toggle('open');
         sub.classList.toggle('open');
+        el.setAttribute('aria-expanded', sub.classList.contains('open') ? 'true' : 'false');
+      };
+
+      el.addEventListener('click', toggleGroup);
+      el.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          toggleGroup();
+        }
       });
 
       container.appendChild(el);
@@ -646,7 +660,13 @@ async function init() {
 
   loginBtn?.addEventListener('click', async () => {
     loginBtn.disabled = true;
-    loginBtn.textContent = 'Entrando...';
+    const loginSteps = ['Validando acesso...', 'Carregando perfil...', 'Preparando painel...'];
+    let loginStepIndex = 0;
+    loginBtn.textContent = loginSteps[loginStepIndex];
+    const loginFeedbackTimer = setInterval(() => {
+      loginStepIndex = Math.min(loginStepIndex + 1, loginSteps.length - 1);
+      loginBtn.textContent = loginSteps[loginStepIndex];
+    }, 1500);
     errorDiv.classList.remove('visible');
     try {
       const loginData = await auth.login(emailIn.value.trim(), senhaIn.value, lembrarIn?.checked);
@@ -660,7 +680,7 @@ async function init() {
 
       let meFromLogin = normalizeUserPayload(loginData || {});
 
-      // Confirma /me quando possivel. Se /me falhar, o login ainda continua usando o retorno do /login.
+      // Confirma /me quando possível. Se /me falhar, o login ainda continua usando o retorno do /login.
       try {
         const freshMe = await api.auth.me();
         meFromLogin = normalizeUserPayload(freshMe || meFromLogin);
@@ -669,9 +689,10 @@ async function init() {
 
       await showApp(meFromLogin);
     } catch (e) {
-      errorDiv.textContent = e.message || 'Nao foi possivel entrar.';
+      errorDiv.textContent = e.message || 'Não foi possível entrar.';
       errorDiv.classList.add('visible');
     } finally {
+      clearInterval(loginFeedbackTimer);
       loginBtn.disabled = false;
       loginBtn.textContent = 'Entrar';
     }
@@ -730,7 +751,7 @@ async function init() {
         <p>Configure seu aplicativo autenticador para concluir o acesso</p>
       </div>
       <div id="mfa-setup-error" class="login-error"></div>
-      <button class="btn-login" id="mfa-setup-start">Iniciar configuracao</button>
+      <button class="btn-login" id="mfa-setup-start">Iniciar configuração</button>
     `;
 
     const err = document.getElementById('mfa-setup-error');
@@ -794,7 +815,7 @@ async function init() {
             <p>Adicione esta chave no seu aplicativo autenticador e informe o codigo gerado</p>
           </div>
           <div class="form-group">
-            <label for="mfa-setup-secret">Chave de configuracao</label>
+            <label for="mfa-setup-secret">Chave de configuração</label>
             <input type="text" id="mfa-setup-secret" readonly>
           </div>
           <div class="form-group">
@@ -840,10 +861,10 @@ async function init() {
         codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _confirmSetup(); });
       } catch (e) {
         if (_handleExpiredMfaSession(e, err)) return;
-        err.textContent = e.message || 'Nao foi possivel iniciar a configuracao do MFA.';
+        err.textContent = e.message || 'Não foi possível iniciar a configuração do MFA.';
         err.classList.add('visible');
         startBtn.disabled = false;
-        startBtn.textContent = 'Iniciar configuracao';
+        startBtn.textContent = 'Iniciar configuração';
       }
     }
 
@@ -1035,7 +1056,7 @@ async function init() {
         return;
       }
       if (senha !== confirmSenha) {
-        err.textContent = 'As senhas nao coincidem.';
+        err.textContent = 'As senhas não coincidem.';
         err.classList.add('visible');
         return;
       }
@@ -1289,11 +1310,21 @@ async function init() {
     document.getElementById('notif-popup').style.display = 'none';
   });
 
-  // Header perfil button
-  document.getElementById('btn-perfil')?.addEventListener('click', () => {
-    router.navigate('dashboard');
+  const openConfigModal = () => {
+    if (auth.isAccessBlocked()) {
+      renderAccessGate();
+      return;
+    }
+    document.getElementById('config-user-nome').textContent = auth.getNome();
+    fillConfigExtraSections(auth.user || {});
+    document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || '---');
+    syncAccessibilityControls();
+    document.getElementById('modal-config').classList.add('open');
     window.atlasCloseMobileSidebar?.();
-  });
+  };
+
+  // Header perfil button
+  document.getElementById('btn-perfil')?.addEventListener('click', openConfigModal);
   document.getElementById('btn-notif')?.addEventListener('click', () => {
     router.navigate('caixa-entrada');
     window.atlasCloseMobileSidebar?.();
@@ -1863,7 +1894,7 @@ async function showApp(preloadedMe = null) {
     await safeNavigateAfterLogin(perfil);
     setTimeout(() => initPushNotifications(), 3000);
   } catch (e) {
-    // Ultimo fallback: nunca deixar o usuario preso na tela de login se a API ja autenticou.
+    // Último fallback: nunca deixar o usuário preso na tela de login se a API já autenticou.
     forceAppVisible();
     const page = document.getElementById('page-content');
     if (page) {

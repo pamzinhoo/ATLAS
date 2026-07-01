@@ -188,7 +188,7 @@ function renderAluno(conta) {
           <i class="ph ph-receipt"></i> Emitir ticket
         </button>
       </div>
-      <p class="cantina-note">O aluno so emite ticket quando houver saldo pago pelo responsavel. Esta tela nao realiza compra de alimento nem pagamento na cantina.</p>
+      <p class="cantina-note">O aluno só emite ticket quando houver saldo pago pelo responsável. Esta tela não realiza compra de alimento nem pagamento na cantina.</p>
       ${renderHistorico(conta)}
     </div>
   `;

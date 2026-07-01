@@ -66,10 +66,19 @@ export const router = {
     if (!handler) return;
 
     // Update active state
-    document.querySelectorAll('.nav-item, .nav-subitem, .quick-btn').forEach(el => {
+    document.querySelectorAll('.nav-item, .nav-subitem, .quick-btn, .nav-submenu').forEach(el => {
       el.classList.remove('active');
+      if (el.classList.contains('nav-item')) el.classList.remove('open');
+      if (el.classList.contains('nav-submenu')) el.classList.remove('open');
       if (el.dataset.route === route) el.classList.add('active');
     });
+    const activeSub = document.querySelector(`.nav-subitem[data-route="${route}"]`);
+    const parentMenu = activeSub?.parentElement;
+    const parentItem = parentMenu?.previousElementSibling;
+    if (parentMenu?.classList.contains('nav-submenu') && parentItem?.classList.contains('nav-item')) {
+      parentItem.classList.add('active', 'open');
+      parentMenu.classList.add('open');
+    }
 
     const container = document.getElementById('page-content');
     if (!container) return;
@@ -117,7 +126,7 @@ export const router = {
     } catch (e) {
       if (currentNavigation !== navigationId) return;
       if (loadingTimer) clearTimeout(loadingTimer);
-      container.innerHTML = `<div style="color:#dc2626;padding:20px">Erro ao carregar: ${e.message}</div>`;
+      container.innerHTML = `<div class="card"><h2>Não foi possível carregar esta área</h2><p style="color:var(--text-light);line-height:1.6;margin:0">${e.message || 'Tente novamente em alguns instantes.'}</p></div>`;
       logPerf(route, start, 'error');
     }
   },
