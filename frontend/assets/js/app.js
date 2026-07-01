@@ -697,15 +697,12 @@ async function init() {
 
   async function _finishMfaLogin(result, options = {}) {
     let me = normalizeUserPayload(result || {});
-    auth.storeSession(me, !!options.lembrar);
-    try {
-      const fresh = await api.auth.me();
-      me = normalizeUserPayload(fresh || me);
-      auth.updateFromMe(me);
-    } catch (e) {
+    if (result?.mfa_required || !me.perfil || !(me.id || me.usuario_id)) {
       _clearPendingLocalSession();
-      throw new Error(e?.message || 'Codigo validado, mas a sessao nao foi criada. Faca login novamente.');
+      throw new Error('Codigo validado, mas a sessao nao retornou usuario valido. Faca login novamente.');
     }
+    api.auth.mfa.clearPendingToken();
+    auth.storeSession(me, !!options.lembrar);
     try {
       await showApp(me);
     } catch (e) {
@@ -1202,7 +1199,7 @@ async function init() {
   }));
 
   // Check existing session
-  if (!shouldShowAppFromGoogle && auth.loadStored() && auth.isLoggedIn()) {
+  if (!shouldShowAppFromGoogle && !api.auth.mfa.hasPendingToken() && auth.loadStored() && auth.isLoggedIn()) {
     // Valida se o token ainda Ã© aceito pelo servidor antes de entrar
     try {
       const me = await api.auth.me();
@@ -1221,6 +1218,7 @@ async function init() {
   });
 
   window.addEventListener('atlas:logout', (e) => {
+    if (api.auth.mfa.hasPendingToken()) return;
     _clearPendingLocalSession();
     hideApp(e.detail === 'expired');
   });

@@ -95,6 +95,7 @@ async function request(method, path, body = null, isForm = false) {
 }
 
 async function tryRefresh() {
+  if (hasMfaPendingToken()) return false;
   if (refreshStopped) return false;
   if (!refreshPromise) {
     refreshPromise = (async () => {
@@ -107,7 +108,7 @@ async function tryRefresh() {
           resetRefreshState();
           return true;
         }
-        if ([401, 403, 429].includes(res.status)) {
+        if ([401, 403, 429].includes(res.status) && !hasMfaPendingToken()) {
           stopRefreshAttempts();
         }
         return false;
@@ -149,6 +150,7 @@ export const api = {
     mfa: {
       setPendingToken: (token) => setMfaPendingToken(token),
       clearPendingToken: () => setMfaPendingToken(null),
+      hasPendingToken: () => hasMfaPendingToken(),
       verify: (totp_code) => request('POST', '/auth/mfa/verify', { totp_code }),
       backupVerify: (backup_code) => request('POST', '/auth/mfa/backup-verify', { backup_code }),
       setup: () => request('POST', '/auth/mfa/setup'),
