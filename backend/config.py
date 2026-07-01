@@ -70,6 +70,8 @@ class Settings(BaseSettings):
 
     def cookie_secure(self) -> bool:
         value = self.COOKIE_SECURE
+        if not self.DEV_MODE and self._backend_is_https():
+            return True
         if isinstance(value, bool):
             return value
         if value is None or str(value).strip() == "":
@@ -80,11 +82,14 @@ class Settings(BaseSettings):
         value = (self.COOKIE_SAMESITE or "lax").lower().strip()
         if value not in {"lax", "strict", "none"}:
             value = "lax"
-        if value == "lax" and self.cookie_secure() and self._auth_is_cross_site():
+        if value == "lax" and self.cookie_secure() and (not self.DEV_MODE or self._auth_is_cross_site()):
             return "none"
         if value == "none" and not self.cookie_secure():
             return "lax"
         return value
+
+    def _backend_is_https(self) -> bool:
+        return (urlparse(self.BACKEND_URL or "").scheme or "").lower() == "https"
 
     def _auth_is_cross_site(self) -> bool:
         frontend_host = urlparse(self.FRONTEND_URL or "").hostname or ""
