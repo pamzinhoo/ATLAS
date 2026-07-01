@@ -1,7 +1,9 @@
 from secrets import token_urlsafe
 from pydantic_settings import BaseSettings
 from typing import List, Union
+import os
 import sys
+from urllib.parse import urlparse
 
 
 def _split_csv(value: str) -> list[str]:
@@ -69,6 +71,8 @@ class Settings(BaseSettings):
 
     def cookie_secure(self) -> bool:
         value = self.COOKIE_SECURE
+        if not self.DEV_MODE and self._backend_is_https():
+            return True
         if isinstance(value, bool):
             return value
         if value is None or str(value).strip() == "":
@@ -79,15 +83,31 @@ class Settings(BaseSettings):
         value = (self.COOKIE_SAMESITE or "lax").lower().strip()
         if value not in {"lax", "strict", "none"}:
             value = "lax"
+        if value == "lax" and self.cookie_secure() and (not self.DEV_MODE or self._auth_is_cross_site()):
+            return "none"
         if value == "none" and not self.cookie_secure():
             return "lax"
         return value
+
+    def _backend_is_https(self) -> bool:
+        return (urlparse(self.BACKEND_URL or "").scheme or "").lower() == "https"
+
+    def _auth_is_cross_site(self) -> bool:
+        frontend_host = urlparse(self.FRONTEND_URL or "").hostname or ""
+        backend_host = urlparse(self.BACKEND_URL or "").hostname or ""
+        if not frontend_host or not backend_host:
+            return False
+        local_hosts = {"localhost", "127.0.0.1", "::1"}
+        if frontend_host in local_hosts or backend_host in local_hosts:
+            return False
+        return frontend_host != backend_host
 
     class Config:
         env_file = ("env", ".env")
 
 
 settings = Settings()
+_IS_RENDER = bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID") or os.getenv("RENDER_EXTERNAL_HOSTNAME"))
 
 # Em DEV_MODE, permitir qualquer dominio de e-mail para facilitar testes
 if settings.DEV_MODE:
@@ -95,12 +115,12 @@ if settings.DEV_MODE:
 
 PYTHON_PATH = sys.executable
 if not settings.SECRET_KEY:
-    if settings.DEV_MODE:
+    if settings.DEV_MODE and not _IS_RENDER:
         settings.SECRET_KEY = token_urlsafe(48)
     else:
         raise RuntimeError("SECRET_KEY deve ser definido fora do codigo em producao.")
 
-if not settings.DEV_MODE:
+if not settings.DEV_MODE or _IS_RENDER:
     if len(settings.SECRET_KEY) < 48:
         raise RuntimeError("SECRET_KEY de producao deve ter pelo menos 48 caracteres aleatorios.")
     if settings.DATABASE_URL.startswith("sqlite"):

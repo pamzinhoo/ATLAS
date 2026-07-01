@@ -15,9 +15,9 @@ from config import settings
 from database import get_db
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+logger = logging.getLogger("atlas.auth")
 
 MFA_MANDATORY_PROFILES = frozenset({"admin", "diretor", "coordenador"})
-logger = logging.getLogger("atlas.auth")
 
 # Nome: apenas letras (com acentos), espaco, apostrofo e hifen (nomes compostos).
 # Bloqueia numeros, simbolos e emojis.
@@ -178,6 +178,13 @@ def token_short_hash(token: str) -> str | None:
     return sha256(token.encode()).hexdigest()[:12]
 
 
+def _token_debug_id(token: str | None) -> str:
+    short_hash = token_short_hash(token or "")
+    if not token or not short_hash:
+        return "ausente"
+    return f"len={len(token)} sha256={short_hash}"
+
+
 def inspect_token_unverified(token: str) -> dict:
     info = {
         "header_alg": None,
@@ -200,6 +207,10 @@ def inspect_token_unverified(token: str) -> dict:
     except JWTError:
         pass
     return info
+
+
+def _jwt_unverified_debug(token: str | None) -> dict:
+    return inspect_token_unverified(token or "")
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -226,10 +237,23 @@ def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) 
     expire = now + (expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
     to_encode = data.copy()
     to_encode.update({"iat": now, "exp": expire, "type": "refresh"})
-    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    token = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    logger.warning(
+        "JWT refresh criado: alg=%s type=refresh sub=%s token=%s",
+        settings.ALGORITHM,
+        to_encode.get("sub"),
+        _token_debug_id(token),
+    )
+    return token
 
 
 def decode_token(token: str) -> dict:
+    logger.warning(
+        "JWT decode iniciado: alg_config=%s token=%s debug=%s",
+        settings.ALGORITHM,
+        _token_debug_id(token),
+        _jwt_unverified_debug(token),
+    )
     try:
         return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
     except ExpiredSignatureError as exc:

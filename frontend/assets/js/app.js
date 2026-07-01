@@ -683,14 +683,38 @@ async function init() {
     auth.user = null;
   }
 
-  async function _finishMfaLogin(result) {
+  function _handleExpiredMfaSession(e, errEl) {
+    if (e?.status !== 401) return false;
+    api.auth.mfa.clearPendingToken();
+    _clearPendingLocalSession();
+    if (errEl) {
+      errEl.textContent = e.message || 'Sessao MFA expirada. Faca login novamente.';
+      errEl.classList.add('visible');
+    }
+    setTimeout(() => window.location.reload(), 900);
+    return true;
+  }
+
+  async function _finishMfaLogin(result, options = {}) {
     let me = normalizeUserPayload(result || {});
+    auth.storeSession(me, !!options.lembrar);
     try {
       const fresh = await api.auth.me();
       me = normalizeUserPayload(fresh || me);
       auth.updateFromMe(me);
-    } catch {}
-    await showApp(me);
+    } catch (e) {
+      _clearPendingLocalSession();
+      throw new Error(e?.message || 'Codigo validado, mas a sessao nao foi criada. Faca login novamente.');
+    }
+    try {
+      await showApp(me);
+    } catch (e) {
+      forceAppVisible();
+      const page = document.getElementById('page-content');
+      if (page) {
+        page.innerHTML = `<div class="card"><h2>Login concluído</h2><p>O painel abriu em modo seguro porque ocorreu um erro na tela inicial: ${e?.message || e}</p></div>`;
+      }
+    }
   }
 
   async function _showMfaSetupStep() {
@@ -728,13 +752,28 @@ async function init() {
       const output = document.getElementById('mfa-backup-codes-output');
       const copyBtn = document.getElementById('mfa-copy-backup-codes');
       const continueBtn = document.getElementById('mfa-continue-after-backup');
+      const backupErr = document.createElement('div');
+      backupErr.className = 'login-error';
+      continueBtn?.before(backupErr);
       if (output) output.value = codes.join('\n');
       copyBtn?.addEventListener('click', async () => {
         output?.select();
         try { await navigator.clipboard?.writeText(codes.join('\n')); } catch {}
         copyBtn.textContent = 'Codigos copiados';
       });
-      continueBtn?.addEventListener('click', () => _finishMfaLogin(result));
+      continueBtn?.addEventListener('click', async () => {
+        continueBtn.disabled = true;
+        continueBtn.textContent = 'Entrando...';
+        backupErr.classList.remove('visible');
+        try {
+          await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
+        } catch (e) {
+          backupErr.textContent = e.message || 'Nao foi possivel iniciar a sessao. Faca login novamente.';
+          backupErr.classList.add('visible');
+          continueBtn.disabled = false;
+          continueBtn.textContent = 'Ja guardei, entrar';
+        }
+      });
       output?.focus();
       return true;
     }
@@ -781,8 +820,9 @@ async function init() {
           try {
             const result = await api.auth.mfa.confirm(codeInput.value.trim());
             if (_showBackupCodesBeforeLogin(result)) return;
-            await _finishMfaLogin(result);
+            await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
           } catch (e) {
+            if (_handleExpiredMfaSession(e, confirmErr)) return;
             confirmErr.textContent = e.message || 'Codigo incorreto.';
             confirmErr.classList.add('visible');
             confirmBtn.disabled = false;
@@ -795,6 +835,7 @@ async function init() {
         confirmBtn?.addEventListener('click', _confirmSetup);
         codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _confirmSetup(); });
       } catch (e) {
+        if (_handleExpiredMfaSession(e, err)) return;
         err.textContent = e.message || 'Nao foi possivel iniciar a configuracao do MFA.';
         err.classList.add('visible');
         startBtn.disabled = false;
@@ -829,14 +870,16 @@ async function init() {
     const err = document.getElementById('mfa-totp-error');
     input?.focus();
     async function _submitMfa() {
+      if (btn?.disabled) return;
       btn.disabled = true;
       btn.textContent = 'Verificando...';
       err.classList.remove('visible');
       try {
         const result = await api.auth.mfa.verify(input.value.trim());
-        await _finishMfaLogin(result);
+        await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
-        err.textContent = e.message || 'Codigo incorreto.';
+        if (_handleExpiredMfaSession(e, err)) return;
+        err.textContent = e.message || 'Codigo incorreto ou sessao nao criada. Faca login novamente.';
         err.classList.add('visible');
         btn.disabled = false;
         btn.textContent = 'Verificar';
@@ -869,14 +912,16 @@ async function init() {
     const err = document.getElementById('mfa-backup-error');
     input?.focus();
     async function _submitBackup() {
+      if (btn?.disabled) return;
       btn.disabled = true;
       btn.textContent = 'Verificando...';
       err.classList.remove('visible');
       try {
         const result = await api.auth.mfa.backupVerify(input.value.trim());
-        await _finishMfaLogin(result);
+        await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
-        err.textContent = e.message || 'Codigo invalido ou ja utilizado.';
+        if (_handleExpiredMfaSession(e, err)) return;
+        err.textContent = e.message || 'Codigo invalido, ja utilizado ou sessao nao criada.';
         err.classList.add('visible');
         btn.disabled = false;
         btn.textContent = 'Usar codigo';
@@ -1176,6 +1221,7 @@ async function init() {
   });
 
   window.addEventListener('atlas:logout', (e) => {
+    _clearPendingLocalSession();
     hideApp(e.detail === 'expired');
   });
 
@@ -1393,7 +1439,7 @@ function renderSupportBanner() {
 }
 
 async function safeNavigateAfterLogin(perfil) {
-  const route = 'dashboard';
+  const route = perfil === 'admin' ? 'sa-dashboard' : 'dashboard';
   try {
     await router.navigate(route);
   } catch (e) {
@@ -1877,7 +1923,7 @@ if ('serviceWorker' in navigator) {
     regs.forEach(r => r.unregister());
   }).then(() => {
     if (isLocal) return; // em desenvolvimento, SW/cache atrapalha o teste de login
-    return navigator.serviceWorker.register('sw.js').catch(() => {});
+    return navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
   });
 }
 
@@ -2003,6 +2049,7 @@ function consumeGoogleLoginResult() {
     sessionStorage.removeItem('atlas_token');
     sessionStorage.removeItem('atlas_refresh');
     if (token?.mfa_required) {
+      if (token.mfa_pending_token) api.auth.mfa.setPendingToken(token.mfa_pending_token);
       return { ok: true, mfa_required: true, mfa_setup_required: !!token.mfa_setup_required };
     }
 
@@ -2520,4 +2567,3 @@ if (document.readyState === 'loading') {
   });
   setInterval(bindButton, 500);
 })();
-
