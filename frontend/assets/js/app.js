@@ -667,8 +667,9 @@ async function init() {
     auth.user = null;
   }
 
-  async function _finishMfaLogin(result) {
+  async function _finishMfaLogin(result, options = {}) {
     let me = normalizeUserPayload(result || {});
+    auth.storeSession(me, !!options.lembrar);
     try {
       const fresh = await api.auth.me();
       me = normalizeUserPayload(fresh || me);
@@ -718,7 +719,7 @@ async function init() {
         try { await navigator.clipboard?.writeText(codes.join('\n')); } catch {}
         copyBtn.textContent = 'Codigos copiados';
       });
-      continueBtn?.addEventListener('click', () => _finishMfaLogin(result));
+      continueBtn?.addEventListener('click', () => _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required }));
       output?.focus();
       return true;
     }
@@ -765,7 +766,7 @@ async function init() {
           try {
             const result = await api.auth.mfa.confirm(codeInput.value.trim());
             if (_showBackupCodesBeforeLogin(result)) return;
-            await _finishMfaLogin(result);
+            await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
           } catch (e) {
             confirmErr.textContent = e.message || 'Codigo incorreto.';
             confirmErr.classList.add('visible');
@@ -818,7 +819,7 @@ async function init() {
       err.classList.remove('visible');
       try {
         const result = await api.auth.mfa.verify(input.value.trim());
-        await _finishMfaLogin(result);
+        await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
         err.textContent = e.message || 'Codigo incorreto.';
         err.classList.add('visible');
@@ -858,7 +859,7 @@ async function init() {
       err.classList.remove('visible');
       try {
         const result = await api.auth.mfa.backupVerify(input.value.trim());
-        await _finishMfaLogin(result);
+        await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
         err.textContent = e.message || 'Codigo invalido ou ja utilizado.';
         err.classList.add('visible');
@@ -2501,4 +2502,3 @@ if (document.readyState === 'loading') {
   });
   setInterval(bindButton, 500);
 })();
-
