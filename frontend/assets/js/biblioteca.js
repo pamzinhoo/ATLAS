@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { auth } from './auth.js';
 
 let livrosCache = [];
+let filtroLivrosSeq = 0;
 
 const hojeISO = () => new Date().toISOString().slice(0, 10);
 const prazoPadraoISO = () => {
@@ -10,11 +11,29 @@ const prazoPadraoISO = () => {
   return data.toISOString().slice(0, 10);
 };
 
+function debounce(fn, wait = 300) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), wait);
+  };
+}
+
+async function carregarLivrosFiltrados(params = {}) {
+  const seq = ++filtroLivrosSeq;
+  try {
+    const res = await api.biblioteca.livros(params);
+    if (seq !== filtroLivrosSeq) return;
+    livrosCache = res;
+    renderLivros(res);
+  } catch {}
+}
+
 export async function renderBiblioteca() {
-  let livros = [];
-  let emprestimos = [];
-  try { livros = await api.biblioteca.livros(); } catch {}
-  try { emprestimos = await api.biblioteca.emprestimos(); } catch {}
+  const [livros, emprestimos] = await Promise.all([
+    api.biblioteca.livros().catch(() => []),
+    api.biblioteca.emprestimos().catch(() => []),
+  ]);
 
   livrosCache = livros;
   const perfil = auth.getPerfil();
@@ -22,21 +41,17 @@ export async function renderBiblioteca() {
   const podeEmprestar = podeGerenciar || perfil === 'aluno';
 
   setTimeout(() => {
-    document.getElementById('biblio-busca')?.addEventListener('input', async (e) => {
-      try {
-        const res = await api.biblioteca.livros({ busca: e.target.value });
-        livrosCache = res;
-        renderLivros(res);
-      } catch {}
+    const buscarLivros = debounce((value) => {
+      carregarLivrosFiltrados(value ? { busca: value } : {});
     });
 
-    document.getElementById('biblio-filtro-disp')?.addEventListener('change', async (e) => {
-      try {
-        const params = e.target.value !== '' ? { disponivel: e.target.value } : {};
-        const res = await api.biblioteca.livros(params);
-        livrosCache = res;
-        renderLivros(res);
-      } catch {}
+    document.getElementById('biblio-busca')?.addEventListener('input', (e) => {
+      buscarLivros(e.target.value.trim());
+    });
+
+    document.getElementById('biblio-filtro-disp')?.addEventListener('change', (e) => {
+      const params = e.target.value !== '' ? { disponivel: e.target.value } : {};
+      carregarLivrosFiltrados(params);
     });
 
     document.getElementById('btn-novo-livro')?.addEventListener('click', () => {
@@ -180,7 +195,7 @@ async function salvarLivro() {
   try {
     await api.biblioteca.criarLivro({ titulo, autor, categoria, quantidade_total: qtd });
     document.getElementById('modal-livro')?.classList.remove('open');
-    window.atlasNav?.('biblioteca');
+    window.atlasNav?.('biblioteca', { forceRefresh: true });
   } catch (e) {
     alert(e.message);
   }
@@ -207,7 +222,7 @@ async function salvarEmprestimo() {
   try {
     await api.biblioteca.emprestar(body);
     document.getElementById('modal-emprestimo')?.classList.remove('open');
-    window.atlasNav?.('biblioteca');
+    window.atlasNav?.('biblioteca', { forceRefresh: true });
   } catch (e) {
     alert(e.message);
   }
@@ -281,7 +296,7 @@ window.biblioDevolver = async (id) => {
   const data = new Date().toISOString().slice(0, 10);
   try {
     await api.biblioteca.devolver(id, data);
-    window.atlasNav?.('biblioteca');
+    window.atlasNav?.('biblioteca', { forceRefresh: true });
   } catch (e) {
     alert(e.message);
   }

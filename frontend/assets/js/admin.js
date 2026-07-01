@@ -2,9 +2,66 @@ import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 import { renderPrompt3AdminAtualizacoes, renderPrompt3AdminSuporte } from './prompt3.js';
 
+const ADMIN_CACHE_TTL_MS = 45 * 1000;
+const adminCache = new Map();
+const adminInflight = new Map();
+
+function adminCacheKey(name, params = null) {
+  return `${name}:${params ? JSON.stringify(params) : ''}`;
+}
+
+async function cachedAdmin(name, loader, params = null) {
+  const key = adminCacheKey(name, params);
+  const cached = adminCache.get(key);
+  if (cached && Date.now() - cached.createdAt <= ADMIN_CACHE_TTL_MS) {
+    logAdminPerf(name, 'cache-hit');
+    return cached.data;
+  }
+  if (adminInflight.has(key)) {
+    logAdminPerf(name, 'in-flight');
+    return adminInflight.get(key);
+  }
+
+  const start = performance.now();
+  const promise = loader()
+    .then((data) => {
+      adminCache.set(key, { data, createdAt: Date.now() });
+      logAdminPerf(name, `network ${Math.round(performance.now() - start)}ms`);
+      return data;
+    })
+    .finally(() => adminInflight.delete(key));
+  adminInflight.set(key, promise);
+  return promise;
+}
+
+function invalidateAdminCache(...names) {
+  if (!names.length) {
+    adminCache.clear();
+    adminInflight.clear();
+    return;
+  }
+  for (const key of [...adminCache.keys()]) {
+    if (names.some(name => key.startsWith(`${name}:`))) adminCache.delete(key);
+  }
+  for (const key of [...adminInflight.keys()]) {
+    if (names.some(name => key.startsWith(`${name}:`))) adminInflight.delete(key);
+  }
+}
+
+function logAdminPerf(resource, detail) {
+  if (!window.ATLAS_PERF_DEBUG) return;
+  console.debug(`[atlas:admin] ${resource} ${detail}`);
+}
+
+const loadAdminDashboard = () => cachedAdmin('dashboard', () => api.adminPlatform.dashboard());
+const loadAdminEscolas = () => cachedAdmin('escolas', () => api.adminPlatform.escolas());
+const loadAdminPlanos = () => cachedAdmin('planos', () => api.adminPlatform.planos());
+const loadAdminUsuarios = (params = {}) => cachedAdmin('usuarios', () => api.adminPlatform.usuarios(params), params);
+const loadAdminEscola = (id) => cachedAdmin('escola', () => api.adminPlatform.escola(id), { id: String(id) });
+
 export async function renderAdminEntrada() {
   let escolas = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  try { escolas = await loadAdminEscolas(); } catch {}
 
   setTimeout(() => {
     document.getElementById('btn-admin-escola')?.addEventListener('click', async () => {
@@ -244,7 +301,7 @@ async function renderSaContratos() {
 
 async function renderSaSuporte() {
   let escolas = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  try { escolas = await loadAdminEscolas(); } catch {}
   let tickets = adminStore('tickets', [
     { id: 1, escola: escolas[0]?.nome || 'Escola Teste', titulo: 'Vinculação de responsável', categoria: 'Login', prioridade: 'Alta', status: 'aberto', responsavel: 'Admin', criador: 'Diretor', mensagem: 'Responsável não consegue vincular aluno.', data: new Date().toISOString() },
     { id: 2, escola: escolas[1]?.nome || 'Escola Exemplo', titulo: 'PIX da cantina', categoria: 'Cantina', prioridade: 'Média', status: 'andamento', responsavel: 'Suporte', criador: 'Admin', mensagem: 'Validar QR Code PIX.', data: new Date().toISOString() },
@@ -310,7 +367,7 @@ export function renderDiretorSuporte() {
 
 async function renderSaComunicacao() {
   let escolas = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  try { escolas = await loadAdminEscolas(); } catch {}
   let msgs = adminStore('comunicados_globais', [
     { id: 1, titulo: 'Boas-vindas ao ATLAS', conteudo: 'Comunicado inicial da plataforma.', destino: 'Todas as escolas', canal: 'Interno', status: 'publicado', data: new Date().toISOString() },
   ]);
@@ -341,7 +398,7 @@ async function renderSaComunicacao() {
 
 async function renderSaAnalytics() {
   let escolas = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  try { escolas = await loadAdminEscolas(); } catch {}
   const rows = escolas.map((e, i) => ({ nome: e.nome, notas: (7 + (i % 3) * .4).toFixed(1), freq: `${88 + (i % 5)}%`, modulos: 6 + (i % 4), risco: i % 4 === 0 ? 'Médio' : 'Baixo' }));
   return `<div class="page-header"><h2>Analytics Educacional</h2></div>
   <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">${card('ESC', escolas.length, 'Escolas')} ${card('MED', rows[0]?.notas || '7.6', 'Média geral')} ${card('FRQ', rows[0]?.freq || '91%', 'Frequência média')}</div>
@@ -350,7 +407,7 @@ async function renderSaAnalytics() {
 
 async function renderSaModulos() {
   let escolas = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  try { escolas = await loadAdminEscolas(); } catch {}
   const mods = ['Biblioteca','Cantina','Patrimônio','Saúde','Reservas','Laboratórios','Documentos','Ranking'];
   let cfg = adminStore('modulos', {});
   setTimeout(() => {
@@ -411,7 +468,7 @@ async function renderSaAtualizacoes() {
 
 async function renderSaModoSuporte() {
   let escolas = [];
-  try { escolas = await api.adminPlatform.escolas(); } catch {}
+  try { escolas = await loadAdminEscolas(); } catch {}
   const escolaOpts = escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
 
   setTimeout(() => {
@@ -558,7 +615,7 @@ function bindPacoteFields(root = document) {
 
 async function renderSaDashboard() {
   let m = {};
-  try { m = await api.adminPlatform.dashboard(); } catch {}
+  try { m = await loadAdminDashboard(); } catch {}
   const escolas = m.escolas || [];
 
   setTimeout(async () => {
@@ -726,7 +783,7 @@ window.atlasPlanoIconUpload = function(event, prefix) {
 async function renderSaPlanos() {
   let planos = [];
   let erro = '';
-  try { planos = await api.adminPlatform.planos(); } catch (e) { erro = e.message; }
+  try { planos = await loadAdminPlanos(); } catch (e) { erro = e.message; }
 
   const totalReceita = planos.filter(p => p.ativo).reduce((acc, p) => acc + Number(p.valor_mensal || 0), 0);
 
@@ -755,21 +812,22 @@ async function renderSaPlanos() {
       try {
         if (id) await api.adminPlatform.atualizarPlano(id, body);
         else await api.adminPlatform.criarPlano(body);
+        invalidateAdminCache('planos', 'escolas', 'dashboard', 'escola');
         close();
         reRender(await renderSaPlanos());
       } catch (e) { alert(e.message); }
     });
     document.querySelectorAll('.btn-sa-duplicar-plano').forEach(btn => btn.addEventListener('click', async () => {
-      try { await api.adminPlatform.duplicarPlano(btn.dataset.id); reRender(await renderSaPlanos()); }
+      try { await api.adminPlatform.duplicarPlano(btn.dataset.id); invalidateAdminCache('planos', 'escolas', 'dashboard', 'escola'); reRender(await renderSaPlanos()); }
       catch (e) { alert(e.message); }
     }));
     document.querySelectorAll('.btn-sa-toggle-plano').forEach(btn => btn.addEventListener('click', async () => {
-      try { await api.adminPlatform.togglePlano(btn.dataset.id); reRender(await renderSaPlanos()); }
+      try { await api.adminPlatform.togglePlano(btn.dataset.id); invalidateAdminCache('planos', 'escolas', 'dashboard', 'escola'); reRender(await renderSaPlanos()); }
       catch (e) { alert(e.message); }
     }));
     document.querySelectorAll('.btn-sa-excluir-plano').forEach(btn => btn.addEventListener('click', async () => {
       if (!confirm('Excluir este plano?')) return;
-      try { await api.adminPlatform.excluirPlano(btn.dataset.id); reRender(await renderSaPlanos()); }
+      try { await api.adminPlatform.excluirPlano(btn.dataset.id); invalidateAdminCache('planos', 'escolas', 'dashboard', 'escola'); reRender(await renderSaPlanos()); }
       catch (e) { alert(e.message); }
     }));
   }, 100);
@@ -824,8 +882,8 @@ async function renderSaFinanceiro() {
   let planos = [];
   try {
     [escolas, planos] = await Promise.all([
-      api.adminPlatform.escolas(),
-      api.adminPlatform.planos()
+      loadAdminEscolas(),
+      loadAdminPlanos()
     ]);
   } catch {}
   let fin = adminStore('financeiro_escolas', {});
@@ -883,8 +941,8 @@ async function renderSaEscolas() {
   let escolas = [];
   try {
     const [e, p] = await Promise.all([
-      api.adminPlatform.escolas(),
-      api.adminPlatform.planos()
+      loadAdminEscolas(),
+      loadAdminPlanos()
     ]);
     escolas = e;
     window.__ATLAS_PLANOS_ADMIN__ = p.filter(pl => pl.ativo);
@@ -908,6 +966,7 @@ async function renderSaEscolas() {
       if (!body.nome) { alert('Nome da escola e obrigatorio.'); return; }
       try {
         await api.adminPlatform.criarEscola(body);
+        invalidateAdminCache('escolas', 'dashboard');
         reRender(await renderSaEscolas());
       } catch (e) { alert(e.message); }
     });
@@ -918,7 +977,7 @@ async function renderSaEscolas() {
     }));
     document.querySelectorAll('.btn-sa-tog-esc').forEach(btn => btn.addEventListener('click', async () => {
       if (!confirm(`Alterar status de "${btn.dataset.nome}"?`)) return;
-      try { await api.adminPlatform.toggleEscola(btn.dataset.id); reRender(await renderSaEscolas()); }
+      try { await api.adminPlatform.toggleEscola(btn.dataset.id); invalidateAdminCache('escolas', 'dashboard', 'escola'); reRender(await renderSaEscolas()); }
       catch (e) { alert(e.message); }
     }));
   }, 100);
@@ -966,7 +1025,7 @@ async function renderSaEscolas() {
 async function renderSaEscolaDetalhe(id) {
   let e = {};
   let todosPlanos = [];
-  try { [e, todosPlanos] = await Promise.all([api.adminPlatform.escola(id), api.adminPlatform.planos()]); } catch {}
+  try { [e, todosPlanos] = await Promise.all([loadAdminEscola(id), loadAdminPlanos()]); } catch {}
   const m = e.metricas || {};
   const users = e.usuarios || [];
   const adicionais = e.planos_adicionais || [];
@@ -1043,12 +1102,12 @@ function bindEscolaDetalhe() {
     bindPacoteFields();
     document.getElementById('btn-voltar-escolas')?.addEventListener('click', async () => reRender(await renderSaEscolas()));
     document.getElementById('btn-det-salvar')?.addEventListener('click', async function () {
-      try { await api.adminPlatform.atualizarEscola(this.dataset.id, readEscolaPayload('det', false)); alert('Escola atualizada.'); }
+      try { await api.adminPlatform.atualizarEscola(this.dataset.id, readEscolaPayload('det', false)); invalidateAdminCache('escolas', 'dashboard', 'escola'); alert('Escola atualizada.'); }
       catch (e) { alert(e.message); }
     });
     document.getElementById('btn-det-toggle')?.addEventListener('click', async function () {
       if (!confirm('Deseja alterar o status desta escola?')) return;
-      try { await api.adminPlatform.toggleEscola(this.dataset.id); reRender(await renderSaEscolaDetalhe(this.dataset.id)); bindEscolaDetalhe(); }
+      try { await api.adminPlatform.toggleEscola(this.dataset.id); invalidateAdminCache('escolas', 'dashboard', 'escola'); reRender(await renderSaEscolaDetalhe(this.dataset.id)); bindEscolaDetalhe(); }
       catch (e) { alert(e.message); }
     });
     document.getElementById('btn-det-criar-user')?.addEventListener('click', async function () {
@@ -1061,21 +1120,21 @@ function bindEscolaDetalhe() {
         escola_id,
       };
       if (!body.nome || !body.email || !body.senha) { alert('Preencha nome, e-mail e senha.'); return; }
-      try { await api.adminPlatform.criarUsuario(body); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
+      try { await api.adminPlatform.criarUsuario(body); invalidateAdminCache('usuarios', 'escolas', 'dashboard', 'escola'); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
       catch (e) { alert(e.message); }
     });
     document.getElementById('btn-det-add-plano')?.addEventListener('click', async function () {
       const escola_id = parseInt(this.dataset.escola, 10);
       const planoId = parseInt(document.getElementById('det-plano-add')?.value, 10);
       if (!planoId) { alert('Selecione um plano para adicionar.'); return; }
-      try { await api.adminPlatform.vincularPlanoAdicional(escola_id, planoId); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
+      try { await api.adminPlatform.vincularPlanoAdicional(escola_id, planoId); invalidateAdminCache('escolas', 'dashboard', 'escola'); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
       catch (e) { alert(e.message); }
     });
     document.querySelectorAll('.btn-det-rm-plano').forEach(btn => {
       btn.addEventListener('click', async function () {
         if (!confirm('Remover este plano adicional? Os limites somados desta escola vão diminuir.')) return;
         const escola_id = document.getElementById('btn-det-add-plano')?.dataset.escola;
-        try { await api.adminPlatform.desvincularPlanoAdicional(escola_id, this.dataset.vinculo); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
+        try { await api.adminPlatform.desvincularPlanoAdicional(escola_id, this.dataset.vinculo); invalidateAdminCache('escolas', 'dashboard', 'escola'); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
         catch (e) { alert(e.message); }
       });
     });
@@ -1087,8 +1146,8 @@ async function renderSaUsuários() {
   let escolas = [], usuarios = [];
   try {
     [escolas, usuarios] = await Promise.all([
-      api.adminPlatform.escolas(),
-      api.adminPlatform.usuarios({})
+      loadAdminEscolas(),
+      loadAdminUsuarios({})
     ]);
   } catch {}
   const escolaOpts = escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
@@ -1099,7 +1158,7 @@ async function renderSaUsuários() {
       const escola = document.getElementById('sa-u-escola')?.value || '';
       const perfil = document.getElementById('sa-u-perfil')?.value || '';
       try {
-        let filtrados = await api.adminPlatform.usuarios({});
+        let filtrados = usuarios;
         if (q) filtrados = filtrados.filter(u => `${u.nome} ${u.email} ${u.id}`.toLowerCase().includes(q));
         if (escola) filtrados = filtrados.filter(u => String(u.escola_id || '') === String(escola));
         if (perfil) filtrados = filtrados.filter(u => String(u.perfil) === perfil);
@@ -1121,7 +1180,13 @@ async function renderSaUsuários() {
         escola_id: parseInt(document.getElementById('sa-u-escola-new')?.value, 10) || null,
       };
       if (!body.nome || !body.email || !body.senha) { alert('Preencha nome, e-mail e senha.'); return; }
-      try { await api.adminPlatform.criarUsuario(body); document.getElementById('modal-sa-user')?.classList.remove('open'); doFilter(); }
+      try {
+        await api.adminPlatform.criarUsuario(body);
+        invalidateAdminCache('usuarios', 'escolas', 'dashboard', 'escola');
+        usuarios = await loadAdminUsuarios({});
+        document.getElementById('modal-sa-user')?.classList.remove('open');
+        doFilter();
+      }
       catch (e) { alert(e.message); }
     });
     renderUsersTable(usuarios, escolas);
@@ -1193,7 +1258,7 @@ function bindUserButtons(root) {
   });
   root.querySelectorAll('.btn-uu-tg,.btn-tu').forEach(btn => {
     btn.addEventListener('click', async () => {
-      try { await api.adminPlatform.toggleUsuario(btn.dataset.id); reRender(await renderSaUsuários()); }
+      try { await api.adminPlatform.toggleUsuario(btn.dataset.id); invalidateAdminCache('usuarios', 'escolas', 'dashboard', 'escola'); reRender(await renderSaUsuários()); }
       catch (e) { alert(e.message); }
     });
   });
@@ -1202,6 +1267,7 @@ function bindUserButtons(root) {
       if (!confirm(`Tirar "${btn.dataset.nome}" desta escola?`)) return;
       try {
         await api.adminPlatform.atribuirEscola(btn.dataset.id, null);
+        invalidateAdminCache('usuarios', 'escolas', 'dashboard', 'escola');
         reRender(await renderSaEscolaDetalhe(btn.dataset.escola));
         bindEscolaDetalhe();
       } catch (e) { alert(e.message); }
@@ -1211,7 +1277,7 @@ function bindUserButtons(root) {
 
 async function renderSaAuditoria() {
   let escolas = [], logs = [];
-  try { [escolas, logs] = await Promise.all([api.adminPlatform.escolas(), api.adminPlatform.auditoria({ limit: 100 })]); } catch {}
+  try { [escolas, logs] = await Promise.all([loadAdminEscolas(), api.adminPlatform.auditoria({ limit: 100 })]); } catch {}
   setTimeout(() => {
     const doFilter = async () => {
       const p = { limit: document.getElementById('sa-aud-limit')?.value || 100 };

@@ -1,4 +1,5 @@
 import base64
+import logging
 import re
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -16,6 +17,7 @@ from database import get_db
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 MFA_MANDATORY_PROFILES = frozenset({"admin", "diretor", "coordenador"})
+logger = logging.getLogger("atlas.auth")
 
 # Nome: apenas letras (com acentos), espaco, apostrofo e hifen (nomes compostos).
 # Bloqueia numeros, simbolos e emojis.
@@ -170,13 +172,52 @@ def _assert_safe_payload(data: dict) -> None:
         raise ValueError(f"Campos sensiveis nao permitidos no payload JWT: {sorted(leaked)}")
 
 
+def token_short_hash(token: str) -> str | None:
+    if not token:
+        return None
+    return sha256(token.encode()).hexdigest()[:12]
+
+
+def inspect_token_unverified(token: str) -> dict:
+    info = {
+        "header_alg": None,
+        "claim_type": None,
+        "claim_sub": None,
+        "claim_exp": None,
+    }
+    if not token:
+        return info
+    try:
+        header = jwt.get_unverified_header(token)
+        info["header_alg"] = header.get("alg")
+    except JWTError:
+        pass
+    try:
+        claims = jwt.get_unverified_claims(token)
+        info["claim_type"] = claims.get("type")
+        info["claim_sub"] = claims.get("sub")
+        info["claim_exp"] = claims.get("exp")
+    except JWTError:
+        pass
+    return info
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     _assert_safe_payload(data)
     now = datetime.utcnow()
     expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode = data.copy()
     to_encode.update({"iat": now, "exp": expire, "type": "access"})
-    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    token = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    logger.info(
+        "auth.access_token_created sub=%s type=%s alg=%s exp=%s token_hash=%s",
+        to_encode.get("sub"),
+        to_encode.get("type"),
+        settings.ALGORITHM,
+        expire.isoformat(),
+        token_short_hash(token),
+    )
+    return token
 
 
 def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -191,9 +232,20 @@ def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) 
 def decode_token(token: str) -> dict:
     try:
         return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-    except ExpiredSignatureError:
+    except ExpiredSignatureError as exc:
+        logger.info(
+            "auth.token_decode_failed error=%s token_hash=%s",
+            exc.__class__.__name__,
+            token_short_hash(token),
+        )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expirado")
-    except JWTError:
+    except JWTError as exc:
+        logger.info(
+            "auth.token_decode_failed error=%s detail=%s token_hash=%s",
+            exc.__class__.__name__,
+            str(exc)[:160],
+            token_short_hash(token),
+        )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalido")
 
 
@@ -209,10 +261,25 @@ def get_current_user(
 ):
     from models.models import Usuario
 
-    token = token or request.cookies.get("atlas_access")
-    if not token:
+    cookie_token = request.cookies.get("atlas_access")
+    auth_token = token
+    selected_token = cookie_token or auth_token
+    selected_source = "cookie" if cookie_token else ("authorization" if auth_token else "none")
+    info = inspect_token_unverified(selected_token or "")
+    logger.info(
+        "auth.token_validate_start cookie_present=%s authorization_present=%s source=%s "
+        "header_alg=%s claim_type=%s claim_sub=%s token_hash=%s",
+        bool(cookie_token),
+        bool(auth_token),
+        selected_source,
+        info.get("header_alg"),
+        info.get("claim_type"),
+        info.get("claim_sub"),
+        token_short_hash(selected_token or ""),
+    )
+    if not selected_token:
         raise HTTPException(status_code=401, detail="Token invalido")
-    payload = decode_token(token)
+    payload = decode_token(selected_token)
     if payload.get("type") != "access":
         raise HTTPException(status_code=401, detail="Token invalido")
     user_id: int = payload.get("sub")

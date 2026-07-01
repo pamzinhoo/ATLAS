@@ -103,7 +103,7 @@ export async function renderCalendário() {
     </div>`;
 
   setTimeout(() => {
-    syncSeedAndRender(canDelete);
+    renderMonth(canDelete);
     bindCalendarNotes(canAnnotate);
 
     document.getElementById('btn-sync-seed')?.addEventListener('click', async () => {
@@ -183,17 +183,6 @@ export async function renderCalendário() {
   }, 50);
 
   return html;
-}
-
-async function syncSeedAndRender(canDelete) {
-  const perfil = auth.getPerfil();
-  await renderMonth(canDelete);
-  if (['admin', 'diretor', 'coordenador', 'aluno', 'responsavel'].includes(perfil)) {
-    try {
-      const res = await api.calendario.syncSeed();
-      if (res?.importados) await renderMonth(canDelete);
-    } catch {}
-  }
 }
 
 function bindCalendarNotes(canAnnotate) {

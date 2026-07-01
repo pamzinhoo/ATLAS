@@ -1,0 +1,151 @@
+# ATLAS - Auditoria de Permissoes Backend
+
+Data: 2026-06-30
+
+Escopo: `backend/`, `backend/routers/`, `backend/models/`, `backend/middleware/`, `backend/utils/security.py`, `backend/seed.py`.
+
+## Resumo executivo
+
+- O backend ja possui um gate central em `utils.security.get_current_user`, com bloqueio para aluno/responsavel pendente fora da allowlist de cadastro.
+- A separacao entre `admin` global e perfis escolares esta razoavelmente aplicada nas rotas escolares principais (`admin.py`, `notas.py`, `frequencia.py`, `documentos.py`, `mural.py`, `calendario.py`).
+- Foi corrigido um bypass critico no chat WebSocket, que nao passava pelo mesmo controle de usuario ativo/status de acesso e aceitava `admin`/professor fora da turma.
+- Permanecem riscos importantes em modo suporte/impersonacao, exposicao de codigo de responsavel, health check de banco publico e consistencia de `block_support_mode` nas rotas de escrita.
+
+## Arquivos inspecionados
+
+- `backend/main.py`
+- `backend/utils/security.py`
+- `backend/middleware/security.py`
+- `backend/models/models.py`
+- `backend/schemas/schemas.py`
+- `backend/seed.py`
+- `backend/routers/admin.py`
+- `backend/routers/admin_global.py`
+- `backend/routers/atlas_ai.py`
+- `backend/routers/auth.py`
+- `backend/routers/biblioteca.py`
+- `backend/routers/calendario.py`
+- `backend/routers/chat.py`
+- `backend/routers/comunicados.py`
+- `backend/routers/conquistas.py`
+- `backend/routers/contracts.py`
+- `backend/routers/coordenador.py`
+- `backend/routers/cronograma.py`
+- `backend/routers/diario.py`
+- `backend/routers/documentos.py`
+- `backend/routers/frequencia.py`
+- `backend/routers/laboratorios.py`
+- `backend/routers/mural.py`
+- `backend/routers/notas.py`
+- `backend/routers/push_notifications.py`
+- `backend/routers/ranking.py`
+- `backend/routers/reunioes.py`
+- `backend/routers/risco.py`
+- `backend/routers/saude.py`
+- `backend/routers/suporte.py`
+- `backend/routers/tarefas.py`
+
+## Matriz de rotas protegidas
+
+| Area | Rotas protegidas | Perfis permitidos observados |
+|---|---|---|
+| Uploads privados | `GET /uploads/{file_path:path}`, `GET /uploads/mural/{file_path:path}` | usuario autenticado, com validacao especifica por recurso |
+| Calendario seed em `main.py` | `POST /api/calendario/sync-seed` | `admin`, `diretor`, `coordenador` (rota duplicada; ver observacao) |
+| Admin escolar | `/api/admin/metricas`, `/api/admin/alunos*`, `/api/admin/professores*`, `/api/admin/turmas*`, `/api/admin/disciplinas*`, `/api/admin/auditoria`, `/api/admin/usuarios*`, `/api/admin/profissionais*` | diretor; algumas leituras tambem coordenador; admin global nao entra pelas dependencias atuais |
+| Admin global | `/api/admin-global/dashboard`, `/escolas*`, `/suporte/*`, `/usuarios*`, `/planos*`, `/auditoria`, `/sistema`, `/comunicacao`, `/atlas-ai/*`, `/backups*`, `/sistema/reset-*` | `admin` |
+| Atualizacoes | `GET /api/admin-global/atualizacoes` | `admin`, `diretor`, `coordenador` |
+| Auth autenticado | `/api/auth/me`, `/logout`, `/logout-all`, `/consentimento`, `/mfa/disable`, `/mfa/backup-codes/regenerate`, `/mfa/status` | usuario autenticado |
+| Vinculos auth | `/api/auth/aluno/vincular-escola*`, `/api/auth/responsavel/vincular`, `/api/auth/escola/codigo` | aluno, responsavel ou diretor conforme rota |
+| Biblioteca | `/api/biblioteca/livros*`, `/emprestimos*` | autenticado para leitura; coordenador/diretor para acervo; aluno/coordenador/diretor para emprestimo; responsavel ve emprestimos do aluno vinculado |
+| Calendario | `/api/calendario/*` | autenticado para leitura; professor/coordenador/diretor para criar/editar; diretor/coordenador para excluir/sync |
+| Chat | `WS /api/chat/ws/{turma_id}`, `GET /api/chat/historico/{turma_id}` | aluno/responsavel da turma; professor vinculado; coordenador/diretor da escola; admin bloqueado apos correcao |
+| Comunicados | `/api/comunicados/*`, `/notificacoes*` | autenticado para leitura/notificacoes; professor/coordenador/diretor cria/upload; coordenador/diretor exclui |
+| Conquistas | `/api/conquistas/`, `/verificar/{aluno_id}` | autenticado com vinculo ao aluno; professor/coordenador/diretor para verificar |
+| Contracts admin | `/api/contracts/admin*` | `admin` |
+| Coordenador | `/api/coordenador/*` | coordenador/diretor para consultas; diretor para mutacoes estruturais |
+| Cronograma | `/api/cronograma/` | autenticado para leitura; coordenador/diretor para salvar |
+| Diario | `/api/diario/*` | professor/coordenador/diretor; exclusao/relatorio apenas coordenador/diretor |
+| Documentos | `/api/documentos/*` | aluno/responsavel/coordenador/diretor para listar/baixar; aluno/responsavel solicitam; coordenador/diretor assinam |
+| Frequencia | `/api/frequencia/*` | autenticado para leitura; professor/coordenador/diretor lancam; responsavel/professor/coordenador/diretor justificam; coordenador/diretor revisam |
+| Laboratorios | `/api/laboratorios/*` | autenticado para lista; professor/coordenador/diretor para reservas; coordenador/diretor para laboratorio |
+| Mural | `/api/mural/*` | autenticado para leitura; professor/coordenador/diretor para criar/fixar/excluir |
+| Notas | `/api/notas/*` | autenticado para leitura/boletim; professor/coordenador/diretor para lancar/editar |
+| Push | `/api/push/subscribe`, `/unsubscribe` | usuario autenticado |
+| Ranking | `/api/ranking/{turma_id}`, `/recalcular/{turma_id}` | autenticado com acesso a turma; professor/coordenador/diretor recalculam |
+| Reunioes | `/api/reunioes/*` | responsavel/professor/coordenador/diretor conforme rota |
+| Analytics/risco | `/api/analytics/risco-reprovacao`, `/desempenho-turma/{turma_id}` | professor/coordenador/diretor |
+| Saude | `/api/saude/chamados*` | aluno/responsavel criam; aluno/responsavel veem proprios; coordenador/diretor veem escola |
+| Suporte | `/api/suporte/tickets*` | autenticado cria/lista; diretor ve tickets da escola; admin atualiza |
+| Tarefas | `/api/tarefas/*` | autenticado para lista; professor/coordenador/diretor gerenciam/corrigem; aluno entrega |
+| ATLAS AI | `/api/atlas-ai/chat` | usuario autenticado |
+
+## Rotas publicas observadas
+
+| Rota | Status esperado |
+|---|---|
+| `GET /`, `GET /health` | publico aceitavel |
+| `GET /health/db` | publico, risco pendente |
+| `GET /uploads/fotos/{file_path:path}` | publico por design atual |
+| `GET /api/push/vapid-public-key` | publico por design |
+| `POST /api/contracts/`, `POST /api/contracts/public` | publico por design comercial |
+| `POST /api/auth/login`, `/cadastro`, `/refresh`, `/password-reset/*`, `/magic-link/*`, `/mfa/verify`, `/mfa/backup-verify`, `GET /google/*`, `GET /verify-email` | publico/controlado por token proprio |
+
+## Achados
+
+| Rota/arquivo | Risco encontrado | Perfil afetado | Impacto | Severidade | Recomendacao objetiva | Status |
+|---|---|---|---|---|---|---|
+| `backend/routers/chat.py` - `WS /api/chat/ws/{turma_id}` e `GET /api/chat/historico/{turma_id}` | WebSocket usava `decode_token` direto, nao validava usuario ativo/status pendente, permitia `admin` global e deixava professor acessar qualquer turma da mesma escola. | admin, professor, aluno/responsavel pendente | Vazamento de mensagens de turma e acesso interno sem vinculo completo. | critica | Reusar a mesma regra do HTTP: usuario ativo, cadastro ok, admin bloqueado, professor vinculado a disciplina/turma. | corrigido |
+| Varias rotas de escrita sem `block_support_mode` | O modo suporte adiciona `modo_suporte` ao usuario, mas muitas mutacoes nao dependem de `block_support_mode`. Exemplos: `biblioteca.py`, `calendario.py`, `frequencia.py`, `diario.py`, `laboratorios.py`, `ranking.py`, `reunioes.py`, `saude.py`, `suporte.py`, parte de `auth.py`. | admin em suporte, diretor/coordenador/professor/aluno/responsavel impersonado | Admin global em suporte pode executar alteracoes como se fosse o usuario alvo em rotas que nao bloqueiam suporte. | critica | Criar dependencia unica para mutacoes (`require_not_support_mode`) ou aplicar `block_support_mode` em todos os POST/PUT/PATCH/DELETE que alteram dados escolares/usuario. | pendente |
+| `backend/schemas/schemas.py` + `backend/routers/admin.py` - `GET /api/admin/alunos` | `AlunoOut` expoe `codigo_responsavel` integral. Esse codigo vincula responsavel ao aluno. | diretor, coordenador | Coordenador/diretor consegue visualizar token de vinculo familiar; se vazado, permite associacao indevida. | alta | Mascarar por padrao, exibir codigo completo apenas em fluxo explicito de regeneracao/entrega controlada e auditada. | pendente |
+| `backend/main.py` - `POST /api/calendario/sync-seed` | Rota duplicada permite `admin` global no decorator, enquanto `backend/routers/calendario.py` permite apenas diretor/coordenador. | admin global | Se a rota duplicada for alcançada por ordem de registro futura, admin global atua em calendario escolar, contrariando "admin global nao e diretor". | media | Remover a rota duplicada em `main.py` ou alinhar perfis para diretor/coordenador. | pendente |
+| `backend/main.py` - `GET /health/db` | Health check de banco esta sem autenticacao e executa query real. | publico | Permite enumerar disponibilidade do banco e diferenciar falha de API vs banco. | media | Manter `/health` publico e proteger `/health/db` ou disponibilizar apenas em DEV/ambiente interno. | pendente |
+| `backend/routers/chat.py` antes da correcao; padrao a verificar em futuros WS | WebSocket nao usava `get_current_user`, portanto nao herdava gates de pendencia. | aluno/responsavel sem vinculo | Bypass potencial da regra "sem vinculo nao acessa dados internos". | critica | Para novos WebSockets, centralizar autenticacao WebSocket com status de acesso e usuario ativo. | corrigido no chat atual |
+| `backend/routers/laboratorios.py` - `ensure_reservation_profile` | Coordenador/diretor que reserva laboratorio ganha registro `Professor` sintetico. | coordenador, diretor | Mistura papel administrativo com entidade professor; pode afetar consultas que assumem `Professor` como docente real. | media | Criar modelo/campo de solicitante separado no futuro ou marcar registros sinteticos de gestao; por ora auditar uso em relatorios. | pendente |
+| `backend/routers/biblioteca.py` - `POST /emprestimos` | Aluno pode criar emprestimo para si mesmo diretamente se livro disponivel. | aluno | Pode registrar retirada sem validacao operacional da biblioteca. Nao e vazamento entre escolas, mas e alteracao indevida possivel. | media | Se emprestimo exige aprovacao/operador, restringir criacao a coordenador/diretor e criar solicitacao separada para aluno. | pendente |
+| `backend/routers/suporte.py` - `GET /tickets` | Diretor ve tickets abertos da escola com descricao completa. | diretor | Pode expor conteudo sensivel de suporte pessoal se o ticket nao for escolar/administrativo. | media | Classificar tickets pessoais vs escolares ou restringir diretor a categorias escolares. | pendente |
+| `backend/routers/admin_global.py` - suporte/impersonacao | Modo suporte permite entrar como perfis escolares; ha auditoria, mas permissao efetiva depende de cada rota bloquear mutacao. | admin global e usuario alvo | Acao feita pelo admin pode parecer acao do usuario alvo nos dados de negocio. | alta | Alem de bloquear mutacoes, incluir `impersonated_by` em logs de auditoria de rotas sensiveis. | pendente |
+| `backend/routers/coordenador.py` | Ha ramos `if current_user.perfil.value == "admin"` em helpers/listagens, mas as dependencias `require_coord_features`/`require_director_features` nao permitem admin. | manutencao | Codigo morto pode confundir futuras alteracoes e reintroduzir admin em rotas escolares. | baixa | Remover ramos de admin em refatoracao futura ou adicionar teste que garanta admin bloqueado. | pendente |
+| `backend/routers/atlas_ai.py` | Chat autenticado aceita qualquer perfil com cadastro completo e pode enviar historico/mensagem a provedor externo se `OPENAI_API_KEY` existir. | todos os perfis | Possivel envio de dados pessoais digitados pelo usuario para terceiro. | media | Informar/limitar dados pessoais no backend, aplicar filtro de PII basico ou termo explicito para uso de IA. | pendente |
+
+## Pontos positivos confirmados
+
+- `utils.security.get_current_user` bloqueia aluno sem responsavel, aluno sem escola e responsavel sem aluno para rotas fora da allowlist.
+- `require_perfil` separa `admin` de `diretor` nas rotas escolares principais.
+- `admin.py` usa `escola_admin = require_perfil("diretor")`; admin global nao gerencia escola por esse router.
+- `notas.py`, `frequencia.py`, `documentos.py`, `ranking.py`, `risco.py` e `tarefas.py` fazem filtros por aluno/turma/escola na maior parte dos fluxos sensiveis.
+- Uploads privados em `main.py` tem validacao por tipo de recurso e usuario atual.
+- `seed.py` nao cria credenciais hardcoded e bloqueia reset em producao sem flag explicita.
+
+## Correcao aplicada nesta auditoria
+
+Arquivo alterado: `backend/routers/chat.py`
+
+- `admin` global deixou de acessar chat de turmas.
+- Usuario inativo nao abre WebSocket.
+- Aluno/responsavel pendente nao abre WebSocket.
+- Profissional sem `escola_id` nao acessa turma.
+- Professor so acessa chat da turma se tiver disciplina ativa vinculada.
+- `GET /api/chat/historico/{turma_id}` passou a usar a mesma regra de professor/turma.
+
+Motivo: era uma falha critica pequena e isolada, com bypass direto de permissao no backend.
+
+## Validacoes
+
+- Comando solicitado: `py -m compileall backend`
+- Resultado: nao executado com sucesso porque `py` nao esta instalado/disponivel no PATH deste ambiente (`No installed Python found!`).
+- Tentativa adicional: `python --version`
+- Resultado: `python` tambem nao esta disponivel no PATH.
+- Testes encontrados: `test_student_access.py`, `tests/login.spec.ts`, `tests/example.spec.ts`, `tests/config-api-base.test.js`.
+- Nao ha script `npm test` em `package.json`.
+- `node --test tests/config-api-base.test.js`: executado; 2 passaram e 1 falhou porque `frontend/config.js` acessa `localStorage`, mas o teste VM nao fornece mock de `localStorage`.
+- `test_student_access.py`: nao executado pelo bloqueio de Python no PATH.
+- `tests/login.spec.ts`: nao executado; depende de servidor local em `http://localhost:3000` e credenciais E2E.
+- `tests/example.spec.ts`: nao executado; teste de exemplo acessa `https://playwright.dev/`, fora do escopo backend/local.
+
+## Proximos passos recomendados
+
+1. Corrigir o bloqueio de modo suporte em todas as rotas de escrita antes de novas features.
+2. Remover/alinhar a rota duplicada `POST /api/calendario/sync-seed` em `main.py`.
+3. Mascarar ou retirar `codigo_responsavel` de respostas listadas.
+4. Proteger `GET /health/db` fora de DEV.
+5. Criar testes backend minimos para: admin global bloqueado em rotas escolares, diretor limitado a escola, professor limitado a turma/disciplina, aluno/responsavel sem vinculo bloqueados.

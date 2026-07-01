@@ -54,6 +54,22 @@ function safeIconName(value) {
 }
 
 let deferredPwaPrompt = null;
+let lastRouteCacheUserKey = null;
+
+function currentRouteCacheUserKey() {
+  const user = auth.user || {};
+  return `${user.id || user.usuario_id || 'anon'}:${user.perfil || 'anon'}:${user.escola_id || 'sem-escola'}`;
+}
+
+function syncRouteCacheUser() {
+  const key = currentRouteCacheUserKey();
+  if (lastRouteCacheUserKey && lastRouteCacheUserKey !== key) {
+    router.clearCache?.();
+  }
+  lastRouteCacheUserKey = key;
+}
+
+window.atlasCacheUserKey = currentRouteCacheUserKey;
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
@@ -1283,7 +1299,7 @@ async function init() {
 }
 
 // Expor navegaÃ§Ã£o globalmente para uso nos templates
-window.atlasNav = (route) => router.navigate(route);
+window.atlasNav = (route, options) => router.navigate(route, options);
 window.atlasCanAccessRoute = (route) => canAccessRoute(route);
 window.atlasHandleBlockedRoute = (route) => {
   if (auth.isAccessBlocked()) return renderAccessGate();
@@ -1761,6 +1777,7 @@ async function showApp(preloadedMe = null) {
     }
     me = normalizeUserPayload(me || {});
     auth.updateFromMe(me);
+    syncRouteCacheUser();
     perfil = me.perfil || perfil;
     if (label) label.textContent = (auth.getNome() || me.nome || 'Usuário').split(' ')[0].toUpperCase();
     renderSupportBanner();
@@ -1805,6 +1822,8 @@ async function showApp(preloadedMe = null) {
 }
 
 function hideApp(showExpired = false) {
+  router.clearCache?.();
+  lastRouteCacheUserKey = null;
   const appNode = document.getElementById('app');
   const loginNode = document.getElementById('login-page');
   if (appNode) appNode.style.display = 'none';

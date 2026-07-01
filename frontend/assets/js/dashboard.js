@@ -432,7 +432,7 @@ async function renderRespDash(nome) {
 
   try {
     [me, freq, notas, conquistas, tarefas] = await Promise.all([
-      api.auth.me(),
+      Promise.resolve(auth.user || {}),
       alunoId ? api.frequencia.percentual(alunoId) : Promise.resolve(freq),
       api.notas.list({ ano_letivo: new Date().getFullYear() }),
       api.get('/conquistas/'),

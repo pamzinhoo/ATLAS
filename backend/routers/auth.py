@@ -25,6 +25,7 @@ from utils.security import (
     MFA_MANDATORY_PROFILES, encrypt_totp_secret, decrypt_totp_secret,
     generate_totp_secret, verify_totp, totp_provisioning_uri,
     validate_nome_seguro, validate_email_formato, validate_senha_caracteres, validate_senha_forte,
+    inspect_token_unverified,
 )
 from utils.planos import check_limite_plano
 
@@ -1213,6 +1214,44 @@ def get_me(
         "suporte_sessao_id": getattr(current_user, "suporte_sessao_id", None),
         "mfa_enabled": bool(getattr(current_user, "mfa_enabled", False)),
         "mfa_mandatory": current_user.perfil.value in MFA_MANDATORY_PROFILES,
+    }
+
+
+@router.get("/debug-token")
+def debug_token(request: Request, db: Session = Depends(get_db)):
+    if not settings.DEV_MODE:
+        raise HTTPException(status_code=404, detail="Nao encontrado")
+
+    auth_header = request.headers.get("authorization") or ""
+    auth_token = auth_header.split(" ", 1)[1].strip() if auth_header.lower().startswith("bearer ") else None
+    cookie_token = request.cookies.get(ACCESS_COOKIE)
+    token = cookie_token or auth_token
+    info = inspect_token_unverified(token or "")
+    decode_ok = False
+    decode_error = None
+    user_found = False
+
+    if token:
+        try:
+            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            decode_ok = True
+            user_id = int(payload.get("sub") or 0)
+            user_found = bool(db.query(Usuario.id).filter(Usuario.id == user_id, Usuario.ativo == True).first())
+        except JWTError as exc:
+            decode_error = f"{exc.__class__.__name__}: {str(exc)[:160]}"
+        except Exception as exc:
+            decode_error = exc.__class__.__name__
+
+    return {
+        "cookie_presente": bool(cookie_token),
+        "authorization_presente": bool(auth_token),
+        "header_alg": info.get("header_alg"),
+        "claim_type": info.get("claim_type"),
+        "claim_sub": info.get("claim_sub"),
+        "claim_exp": info.get("claim_exp"),
+        "decode_ok": decode_ok,
+        "decode_error": decode_error,
+        "user_found": user_found,
     }
 
 

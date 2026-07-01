@@ -1,13 +1,59 @@
 const routes = {};
 const routeCache = new Map();
+const ROUTE_CACHE_TTL_MS = 45 * 1000;
 let navigationId = 0;
+let activeRoute = null;
+
+function now() {
+  return Date.now();
+}
+
+function getUserCacheKey() {
+  if (typeof window.atlasCacheUserKey === 'function') {
+    return window.atlasCacheUserKey();
+  }
+  return 'anonymous';
+}
+
+function isCacheEntryValid(entry, userKey) {
+  return entry
+    && entry.userKey === userKey
+    && now() - entry.createdAt <= ROUTE_CACHE_TTL_MS
+    && Array.isArray(entry.nodes)
+    && entry.nodes.length > 0;
+}
+
+function saveActiveRoute(container) {
+  if (!activeRoute || !container?.childNodes?.length) return;
+  routeCache.set(activeRoute, {
+    nodes: Array.from(container.childNodes),
+    createdAt: now(),
+    userKey: getUserCacheKey(),
+  });
+}
+
+function logPerf(route, start, source) {
+  if (!window.ATLAS_PERF_DEBUG) return;
+  console.debug(`[atlas:router] ${route} ${source} ${Math.round(performance.now() - start)}ms`);
+}
+
+export function clearRouteCache() {
+  routeCache.clear();
+  activeRoute = null;
+}
 
 export const router = {
   register(name, handler) {
     routes[name] = handler;
   },
 
-  async navigate(route) {
+  clearCache() {
+    clearRouteCache();
+  },
+
+  async navigate(route, options = {}) {
+    const start = performance.now();
+    const forceRefresh = options === true || !!options.forceRefresh;
     if (typeof window.atlasCanAccessRoute === 'function' && !window.atlasCanAccessRoute(route)) {
       window.atlasCurrentRoute = route;
       if (typeof window.atlasHandleBlockedRoute === 'function') {
@@ -29,35 +75,50 @@ export const router = {
     if (!container) return;
 
     const currentNavigation = ++navigationId;
-    const cachedHtml = routeCache.get(route);
+    const userKey = getUserCacheKey();
+    const cachedRoute = routeCache.get(route);
+    const canUseCache = !forceRefresh && route !== activeRoute && isCacheEntryValid(cachedRoute, userKey);
     let loadingTimer = null;
 
-    if (cachedHtml) {
-      container.innerHTML = cachedHtml;
+    if (canUseCache) {
+      saveActiveRoute(container);
+      container.replaceChildren(...cachedRoute.nodes);
+      activeRoute = route;
       document.getElementById('content-area')?.scrollTo(0, 0);
-      window.dispatchEvent(new CustomEvent('atlas:page-loaded', { detail: { route } }));
-    } else {
-      loadingTimer = setTimeout(() => {
-        if (currentNavigation === navigationId) {
-          container.innerHTML = '<div class="loading"><div class="spinner"></div> Carregando...</div>';
-        }
-      }, 120);
+      logPerf(route, start, 'cache-hit');
+      return;
     }
+
+    saveActiveRoute(container);
+    if (forceRefresh) routeCache.delete(route);
+
+    loadingTimer = setTimeout(() => {
+      if (currentNavigation === navigationId) {
+        container.innerHTML = '<div class="loading"><div class="spinner"></div> Carregando...</div>';
+      }
+    }, 120);
 
     try {
       const html = await handler();
       if (currentNavigation !== navigationId) return;
       if (loadingTimer) clearTimeout(loadingTimer);
       container.innerHTML = html || '';
-      routeCache.set(route, html || '');
+      activeRoute = route;
+      routeCache.set(route, {
+        nodes: Array.from(container.childNodes),
+        createdAt: now(),
+        userKey,
+      });
       // Scroll to top
       document.getElementById('content-area')?.scrollTo(0, 0);
       // Fire init event
       window.dispatchEvent(new CustomEvent('atlas:page-loaded', { detail: { route } }));
+      logPerf(route, start, 'handler');
     } catch (e) {
       if (currentNavigation !== navigationId) return;
       if (loadingTimer) clearTimeout(loadingTimer);
       container.innerHTML = `<div style="color:#dc2626;padding:20px">Erro ao carregar: ${e.message}</div>`;
+      logPerf(route, start, 'error');
     }
   },
 };
