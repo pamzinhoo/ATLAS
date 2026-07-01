@@ -48,6 +48,13 @@ function stopRefreshAttempts() {
   window.dispatchEvent(new CustomEvent('atlas:logout', { detail: 'expired' }));
 }
 
+function apiFetch(path, options = {}) {
+  return fetch(`${API_BASE}${path}`, {
+    ...options,
+    credentials: 'include',
+  });
+}
+
 async function request(method, path, body = null, isForm = false) {
   const headers = {};
   if (body && !isForm) headers['Content-Type'] = 'application/json';
@@ -60,7 +67,7 @@ async function request(method, path, body = null, isForm = false) {
 
   let res;
   try {
-    res = await fetch(`${API_BASE}${path}`, opts);
+    res = await apiFetch(path, opts);
   } catch {
     throw new Error('Sem conexão com o servidor. Verifique sua internet ou tente novamente.');
   }
@@ -104,10 +111,7 @@ async function tryRefresh() {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
-        const res = await fetch(`${API_BASE}/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-        });
+        const res = await apiFetch('/auth/refresh', { method: 'POST' });
         if (res.ok) {
           const data = await res.json().catch(() => null);
           if (data?.mfa_required) {

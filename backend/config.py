@@ -10,6 +10,13 @@ def _split_csv(value: str) -> list[str]:
     return [item.strip() for item in (value or "").split(",") if item.strip()]
 
 
+def _is_deployed_runtime_env() -> bool:
+    return bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID") or os.getenv("RENDER_EXTERNAL_HOSTNAME"))
+
+
+PRODUCTION_FRONTEND_ORIGINS = ("https://atlasschoolhub.netlify.app",)
+
+
 class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./atlas.db"
     # Pool do SQLAlchemy. Padrão seguro para Supabase session pooler atual: 10 + 5 = 15 conexões.
@@ -57,6 +64,7 @@ class Settings(BaseSettings):
         origins.extend(_split_csv(self.ALLOWED_ORIGINS))
         if self.FRONTEND_URL:
             origins.append(self.FRONTEND_URL.strip())
+        origins.extend(PRODUCTION_FRONTEND_ORIGINS)
         if self.DEV_MODE:
             origins.extend([
                 "http://localhost:3000",
@@ -69,9 +77,12 @@ class Settings(BaseSettings):
             ])
         return list(dict.fromkeys([origin for origin in origins if origin]))
 
+    def deployed_runtime(self) -> bool:
+        return _is_deployed_runtime_env() or not self.DEV_MODE
+
     def cookie_secure(self) -> bool:
         value = self.COOKIE_SECURE
-        if not self.DEV_MODE and self._backend_is_https():
+        if self.deployed_runtime() and self._backend_is_https():
             return True
         if isinstance(value, bool):
             return value
@@ -83,7 +94,7 @@ class Settings(BaseSettings):
         value = (self.COOKIE_SAMESITE or "lax").lower().strip()
         if value not in {"lax", "strict", "none"}:
             value = "lax"
-        if value == "lax" and self.cookie_secure() and (not self.DEV_MODE or self._auth_is_cross_site()):
+        if self.cookie_secure() and self._auth_is_cross_site():
             return "none"
         if value == "none" and not self.cookie_secure():
             return "lax"
@@ -93,21 +104,29 @@ class Settings(BaseSettings):
         return (urlparse(self.BACKEND_URL or "").scheme or "").lower() == "https"
 
     def _auth_is_cross_site(self) -> bool:
-        frontend_host = urlparse(self.FRONTEND_URL or "").hostname or ""
         backend_host = urlparse(self.BACKEND_URL or "").hostname or ""
-        if not frontend_host or not backend_host:
+        if not backend_host:
             return False
         local_hosts = {"localhost", "127.0.0.1", "::1"}
-        if frontend_host in local_hosts or backend_host in local_hosts:
+        if backend_host in local_hosts:
             return False
-        return frontend_host != backend_host
+        frontend_origins = []
+        if self.FRONTEND_URL:
+            frontend_origins.append(self.FRONTEND_URL)
+        frontend_origins.extend(_split_csv(self.ALLOWED_ORIGINS))
+        frontend_origins.extend(PRODUCTION_FRONTEND_ORIGINS)
+        for origin in frontend_origins:
+            frontend_host = urlparse(origin or "").hostname or ""
+            if frontend_host and frontend_host not in local_hosts and frontend_host != backend_host:
+                return True
+        return False
 
     class Config:
         env_file = ("env", ".env")
 
 
 settings = Settings()
-_IS_RENDER = bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID") or os.getenv("RENDER_EXTERNAL_HOSTNAME"))
+_IS_RENDER = _is_deployed_runtime_env()
 
 # Em DEV_MODE, permitir qualquer dominio de e-mail para facilitar testes
 if settings.DEV_MODE:
