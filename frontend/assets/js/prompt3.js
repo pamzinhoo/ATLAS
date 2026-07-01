@@ -69,7 +69,7 @@ export async function renderPrompt3Suporte() {
   return `
     <div class="page-header"><h2>Suporte</h2></div>
     <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
-      <p style="color:var(--text-light);margin:0">${canSeeSchool ? 'Diretor acompanha apenas tickets da propria escola.' : 'Voce acompanha apenas os seus tickets.'}</p>
+      <p style="color:var(--text-light);margin:0">${canSeeSchool ? 'Diretor acompanha apenas tickets da própria escola.' : 'Você acompanha apenas os seus tickets.'}</p>
       <button class="btn btn-primary" id="btn-p3-ticket-add">+ Abrir Ticket</button>
     </div>
     <div class="card">
@@ -165,7 +165,7 @@ export async function renderPrompt3Atualizacoes() {
   return `
     <div class="page-header"><h2>Atualizacoes do Sistema</h2></div>
     <div class="card">
-      <p style="color:var(--text-light);margin-bottom:14px">Central de aviso. Nao instala nada.</p>
+      <p style="color:var(--text-light);margin-bottom:14px">Central de aviso. Não instala nada.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Versao</th><th>Titulo</th><th>Descricao</th><th>Data de implementacao</th><th>Acoes</th></tr></thead>
@@ -255,7 +255,7 @@ export async function renderPrompt3Saude() {
   const canView = ['aluno', 'responsavel', 'coordenador', 'diretor', 'admin'].includes(perfil);
 
   if (perfil === 'professor') {
-    return `<div class="page-header"><h2>Saude</h2></div><div class="card"><p style="color:var(--text-light)">Professor nao possui acesso a este modulo.</p></div>`;
+    return `<div class="page-header"><h2>Saúde</h2></div><div class="card"><p style="color:var(--text-light)">Professor não possui acesso a este módulo.</p></div>`;
   }
 
   let chamados = [];

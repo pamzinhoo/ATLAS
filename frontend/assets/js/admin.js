@@ -302,11 +302,8 @@ async function renderSaContratos() {
 async function renderSaSuporte() {
   let escolas = [];
   try { escolas = await loadAdminEscolas(); } catch {}
-  let tickets = adminStore('tickets', [
-    { id: 1, escola: escolas[0]?.nome || 'Escola Teste', titulo: 'Vinculação de responsável', categoria: 'Login', prioridade: 'Alta', status: 'aberto', responsavel: 'Admin', criador: 'Diretor', mensagem: 'Responsável não consegue vincular aluno.', data: new Date().toISOString() },
-    { id: 2, escola: escolas[1]?.nome || 'Escola Exemplo', titulo: 'PIX da cantina', categoria: 'Cantina', prioridade: 'Média', status: 'andamento', responsavel: 'Suporte', criador: 'Admin', mensagem: 'Validar QR Code PIX.', data: new Date().toISOString() },
-  ]);
-  const escolaPadrao = escolas[0]?.nome || 'Escola Teste ATLAS';
+  let tickets = adminStore('tickets', []);
+  const escolaPadrao = escolas[0]?.nome || 'Escola vinculada';
   setTimeout(() => {
     document.getElementById('btn-ticket-add')?.addEventListener('click', () => {
       document.getElementById('ticket-modal')?.classList.add('open');
@@ -368,9 +365,7 @@ export function renderDiretorSuporte() {
 async function renderSaComunicacao() {
   let escolas = [];
   try { escolas = await loadAdminEscolas(); } catch {}
-  let msgs = adminStore('comunicados_globais', [
-    { id: 1, titulo: 'Boas-vindas ao ATLAS', conteudo: 'Comunicado inicial da plataforma.', destino: 'Todas as escolas', canal: 'Interno', status: 'publicado', data: new Date().toISOString() },
-  ]);
+  let msgs = adminStore('comunicados_globais', []);
   setTimeout(() => {
     document.getElementById('btn-com-enviar')?.addEventListener('click', async () => {
       const titulo = document.getElementById('com-titulo')?.value?.trim();
@@ -492,11 +487,11 @@ async function renderSaModoSuporte() {
             <td>${esc(PERFIL_LABEL[u.perfil] || u.perfil)}</td>
             <td>${esc(u.escola_nome || '-')}</td>
             <td>${esc(u.turma || u.matricula || '-')}</td>
-            <td><button class="btn btn-primary btn-sm" data-suporte-entrar="${u.id}">Entrar como este usuario</button></td>
-          </tr>`).join('') || '<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">Nenhum usuario encontrado.</td></tr>';
+            <td><button class="btn btn-primary btn-sm" data-suporte-entrar="${u.id}">Entrar como este usuário</button></td>
+          </tr>`).join('') || '<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">Nenhum usuário encontrado.</td></tr>';
         tbody.querySelectorAll('[data-suporte-entrar]').forEach(btn => {
           btn.addEventListener('click', async () => {
-            const motivo = document.getElementById('ms-motivo')?.value?.trim() || 'Suporte tecnico';
+            const motivo = document.getElementById('ms-motivo')?.value?.trim() || 'Suporte técnico';
             btn.disabled = true;
             try {
               await api.adminPlatform.entrarModoSuporte(btn.dataset.suporteEntrar, { motivo });
@@ -509,7 +504,7 @@ async function renderSaModoSuporte() {
           });
         });
       } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">${esc(e.message || 'Erro ao carregar usuarios.')}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">${esc(e.message || 'Erro ao carregar usuários.')}</td></tr>`;
       }
     };
 
@@ -522,7 +517,7 @@ async function renderSaModoSuporte() {
     carregar();
   }, 100);
 
-  return `<div class="page-header"><h2>Modo Suporte</h2></div><div class="card" style="margin-bottom:16px"><div class="form-row"><div class="field"><label>Escola</label><select id="ms-escola"><option value="">Todas</option>${escolaOpts}</select></div><div class="field"><label>Perfil</label><select id="ms-perfil"><option value="">Todos</option><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option><option value="professor">Professor</option><option value="aluno">Aluno</option></select></div><div class="field"><label>Busca</label><input id="ms-search" placeholder="Nome, email, matricula ou turma"></div><div class="field" style="grid-column:1/-1"><label>Motivo do acesso</label><textarea id="ms-motivo" rows="3" placeholder="Suporte tecnico / validacao pos-deploy"></textarea></div></div><button class="btn btn-primary" id="btn-ms-buscar">Buscar usuarios</button><p style="color:var(--text-light);margin-top:8px">Sessao temporaria com auditoria e bloqueio de acoes sensiveis.</p></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Escola</th><th>Turma / Matricula</th><th>Acao</th></tr></thead><tbody id="ms-users-body"><tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">Carregando...</td></tr></tbody></table></div></div>`;
+  return `<div class="page-header"><h2>Modo Suporte</h2></div><div class="card" style="margin-bottom:16px"><div class="form-row"><div class="field"><label>Escola</label><select id="ms-escola"><option value="">Todas</option>${escolaOpts}</select></div><div class="field"><label>Perfil</label><select id="ms-perfil"><option value="">Todos</option><option value="diretor">Diretor</option><option value="coordenador">Coordenador</option><option value="professor">Professor</option><option value="aluno">Aluno</option></select></div><div class="field"><label>Busca</label><input id="ms-search" placeholder="Nome, e-mail, matrícula ou turma"></div><div class="field" style="grid-column:1/-1"><label>Motivo do acesso</label><textarea id="ms-motivo" rows="3" placeholder="Suporte técnico / validação pós-deploy"></textarea></div></div><button class="btn btn-primary" id="btn-ms-buscar">Buscar usuários</button><p style="color:var(--text-light);margin-top:8px">Sessão temporária com auditoria e bloqueio de ações sensíveis.</p></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Escola</th><th>Turma / Matrícula</th><th>Ação</th></tr></thead><tbody id="ms-users-body"><tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-light)">Carregando...</td></tr></tbody></table></div></div>`;
 }
 
 function escolaFields(prefix, values = {}) {
@@ -1091,7 +1086,7 @@ async function renderSaEscolaDetalhe(id) {
       <div class="section-title" style="margin-bottom:14px">Usuários desta Escola (${users.length})</div>
       <div class="table-wrap"><table>
         <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Criado em</th><th>Ações</th></tr></thead>
-        <tbody>${users.map(u => userRow(u, false, {}, true, e.id)).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:24px">Nenhum usuario nesta escola</td></tr>'}</tbody>
+        <tbody>${users.map(u => userRow(u, false, {}, true, e.id)).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:24px">Nenhum usuário nesta escola</td></tr>'}</tbody>
       </table></div>
     </div>`;
 }
@@ -1240,7 +1235,7 @@ function renderUsersTable(usuarios, escolas) {
   wrap.innerHTML = `
     <div class="table-wrap"><table>
       <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Escola</th><th>Status</th><th>Criado em</th><th>Ações</th></tr></thead>
-      <tbody>${usuarios.map(u => userRow(u, true, escolaMap)).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-light);padding:30px">Nenhum usuario encontrado</td></tr>'}</tbody>
+      <tbody>${usuarios.map(u => userRow(u, true, escolaMap)).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-light);padding:30px">Nenhum usuário encontrado</td></tr>'}</tbody>
     </table></div>
     <div style="font-size:0.86em;color:var(--text-light);margin-top:8px;text-align:right">${usuarios.length} usuario(s)</div>`;
   bindUserButtons(wrap);
@@ -1361,7 +1356,7 @@ async function renderSaSistema() {
         </div>
         <div style="margin-top:16px;padding:14px;background:var(--bg);border-radius:10px;border:1px solid var(--border)">
           <div style="font-size:0.86em;font-weight:700;color:var(--text-light);margin-bottom:8px">Acesso Restrito</div>
-          <div style="font-size:0.86em;color:var(--text-light);line-height:1.7">Painel exclusivo para desenvolvedores. O perfil admin nao aparece nas listagens de usuarios.</div>
+          <div style="font-size:0.86em;color:var(--text-light);line-height:1.7">Painel exclusivo para desenvolvedores. O perfil admin não aparece nas listagens de usuários.</div>
         </div>
         <button class="btn btn-danger" id="btn-reset-all-data" style="width:100%;margin-top:16px">Limpar banco geral</button>
       </div>

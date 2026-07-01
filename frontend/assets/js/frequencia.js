@@ -290,7 +290,7 @@ async function renderEnviarJustificativaEscola() {
       </div>
       <button class="btn btn-primary" id="btn-criar-justificativa">Registrar justificativa</button>
     </div>
-    <p style="color:var(--text-light);font-size:13px">A justificativa fica pendente para Coordenacao, Direcao ou Admin avaliar na aba Administracao.</p>`;
+    <p style="color:var(--text-light);font-size:13px">A justificativa fica pendente para Coordenação, Direção ou Admin avaliar na aba Administração.</p>`;
 }
 
 async function renderEnviarJustificativaResponsavel() {

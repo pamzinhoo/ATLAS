@@ -143,7 +143,7 @@ export function renderManual() {
   const perfis = [
     { nome: 'Aluno', desc: 'Consulta notas, tarefas, mural, frequencia, calendario, ranking, saude e recursos escolares.' },
     { nome: 'Responsável', desc: 'Acompanha o desempenho do estudante, justificativas, reunioes, comunicados e documentos.' },
-    { nome: 'Professor', desc: 'Registra frequencia, lanca notas, publica tarefas, usa diario, mural, laboratorios e reunioes.' },
+    { nome: 'Professor', desc: 'Registra frequência, lança notas, publica tarefas, usa diário, mural, laboratórios e reuniões.' },
     { nome: 'Coordenação e direcao', desc: 'Gerenciam turmas, documentos, justificativas, cronogramas, analytics e acompanhamento escolar.' },
   ];
 
@@ -188,7 +188,7 @@ export function renderManual() {
       </section>
 
       <section>
-        <h3 style="margin:0 0 12px;color:var(--text)">O que voce encontra no sistema</h3>
+        <h3 style="margin:0 0 12px;color:var(--text)">O que você encontra no sistema</h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">
           ${acessos.map(item => `
             <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:18px;box-shadow:0 2px 10px rgba(15,23,42,.05)">
@@ -218,15 +218,15 @@ export function renderManual() {
         <h3 style="margin:0 0 12px;color:var(--text)">Orientações de uso</h3>
         <div class="contact-grid">
           <div class="contact-item"><strong>Mantenha seus dados atualizados:</strong><br>Revise informações pessoais, documentos e vinculos para evitar falhas em comunicação e acesso.</div>
-          <div class="contact-item"><strong>Acompanhe as notificações:</strong><br>O sino e a caixa de entrada ajudam a nao perder avisos, reunioes, prazos e mudancas na rotina escolar.</div>
-          <div class="contact-item"><strong>Use cada modulo conforme seu perfil:</strong><br>Algumas areas aparecem apenas para determinados usuarios, como diario, analytics e administração.</div>
-          <div class="contact-item"><strong>Saia com seguranca:</strong><br>Ao usar dispositivos compartilhados, finalize a sessão no menu lateral para proteger os dados da conta.</div>
+          <div class="contact-item"><strong>Acompanhe as notificações:</strong><br>O sino e a caixa de entrada ajudam a não perder avisos, reuniões, prazos e mudanças na rotina escolar.</div>
+          <div class="contact-item"><strong>Use cada módulo conforme seu perfil:</strong><br>Algumas áreas aparecem apenas para determinados usuários, como diário, analytics e administração.</div>
+          <div class="contact-item"><strong>Saia com segurança:</strong><br>Ao usar dispositivos compartilhados, finalize a sessão no menu lateral para proteger os dados da conta.</div>
         </div>
       </section>
 
       <section style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:20px">
         <h3 style="margin:0 0 10px;color:var(--text)">Se precisar de ajuda</h3>
-        <p style="margin:0 0 12px;color:var(--text-light);line-height:1.7">Se alguma informação nao aparecer corretamente, confirme se voce entrou com o perfil certo e tente acessar novamente a area desejada. Em caso de duvidas operacionais, consulte a pagina de contatos ou fale com a secretaria, coordenação ou suporte tecnico da escola.</p>
+        <p style="margin:0 0 12px;color:var(--text-light);line-height:1.7">Se alguma informação não aparecer corretamente, confirme se você entrou com o perfil certo e tente acessar novamente a área desejada. Em caso de dúvidas operacionais, consulte a página de contatos ou fale com a secretaria, coordenação ou suporte técnico da escola.</p>
         <div style="display:flex;flex-wrap:wrap;gap:10px">
           <button class="btn btn-secondary" type="button" onclick="window.atlasNav && window.atlasNav('contatos')">
             <i class="ph ph-phone"></i> Abrir contatos
@@ -331,7 +331,7 @@ export function renderFuncoes() {
       icon: 'storefront',
       label: 'Cantina',
       route: 'cantina',
-      desc: 'Cardapio e controle de tickets pagos pelo responsavel.',
+      desc: 'Cardápio e controle de tickets pagos pelo responsável.',
       itens: ['Cardapio da cantina', 'Pagamento de tickets', 'Saldo do aluno', 'Histórico de tickets'],
     },
   ];
@@ -341,7 +341,7 @@ export function renderFuncoes() {
     { icon: 'chat-circle',    label: 'Chat da Turma',  route: 'chat' },
     { icon: 'calendar',       label: 'Calendário',     route: 'calendario' },
     { icon: 'trophy',         label: 'Ranking',        route: 'ranking' },
-    { icon: 'flask',          label: 'Laboratorios',   route: 'laboratorios' },
+    { icon: 'flask',          label: 'Laboratórios',   route: 'laboratorios' },
   ];
   const atalhosVisiveis = atalhos.filter(f => window.atlasCanAccessRoute?.(f.route) !== false);
 
@@ -463,11 +463,11 @@ export async function renderSaúde() {
       ` : ''}
       <div class="card" style="margin-bottom:16px;border-left:4px solid var(--primary)">
         <h3 style="margin-bottom:8px">Psicologo escolar</h3>
-        <p>Espaco para solicitar acolhimento, acompanhamento emocional ou orientação com a equipe responsavel.</p>
+        <p>Espaço para solicitar acolhimento, acompanhamento emocional ou orientação com a equipe responsável.</p>
         ${isAluno ? `
           <div class="field" style="margin-top:14px">
             <label>Motivo do atendimento</label>
-            <textarea id="psicologo-mensagem" rows="4" maxlength="500" placeholder="Escreva brevemente o que voce precisa falar com o psicologo escolar."></textarea>
+            <textarea id="psicologo-mensagem" rows="4" maxlength="500" placeholder="Escreva brevemente o que você precisa falar com o psicólogo escolar."></textarea>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:14px">
             <button class="btn btn-primary" id="btn-enviar-chamado-psicologo" type="button">Solicitar atendimento</button>
