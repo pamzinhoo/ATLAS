@@ -674,7 +674,10 @@ async function init() {
       const fresh = await api.auth.me();
       me = normalizeUserPayload(fresh || me);
       auth.updateFromMe(me);
-    } catch {}
+    } catch (e) {
+      _clearPendingLocalSession();
+      throw new Error(e?.message || 'Codigo validado, mas a sessao nao foi criada. Faca login novamente.');
+    }
     try {
       await showApp(me);
     } catch (e) {
@@ -721,13 +724,28 @@ async function init() {
       const output = document.getElementById('mfa-backup-codes-output');
       const copyBtn = document.getElementById('mfa-copy-backup-codes');
       const continueBtn = document.getElementById('mfa-continue-after-backup');
+      const backupErr = document.createElement('div');
+      backupErr.className = 'login-error';
+      continueBtn?.before(backupErr);
       if (output) output.value = codes.join('\n');
       copyBtn?.addEventListener('click', async () => {
         output?.select();
         try { await navigator.clipboard?.writeText(codes.join('\n')); } catch {}
         copyBtn.textContent = 'Codigos copiados';
       });
-      continueBtn?.addEventListener('click', () => _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required }));
+      continueBtn?.addEventListener('click', async () => {
+        continueBtn.disabled = true;
+        continueBtn.textContent = 'Entrando...';
+        backupErr.classList.remove('visible');
+        try {
+          await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
+        } catch (e) {
+          backupErr.textContent = e.message || 'Nao foi possivel iniciar a sessao. Faca login novamente.';
+          backupErr.classList.add('visible');
+          continueBtn.disabled = false;
+          continueBtn.textContent = 'Ja guardei, entrar';
+        }
+      });
       output?.focus();
       return true;
     }
@@ -830,7 +848,7 @@ async function init() {
         const result = await api.auth.mfa.verify(input.value.trim());
         await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
-        err.textContent = e.message || 'Codigo incorreto.';
+        err.textContent = e.message || 'Codigo incorreto ou sessao nao criada. Faca login novamente.';
         err.classList.add('visible');
         btn.disabled = false;
         btn.textContent = 'Verificar';
@@ -871,7 +889,7 @@ async function init() {
         const result = await api.auth.mfa.backupVerify(input.value.trim());
         await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
-        err.textContent = e.message || 'Codigo invalido ou ja utilizado.';
+        err.textContent = e.message || 'Codigo invalido, ja utilizado ou sessao nao criada.';
         err.classList.add('visible');
         btn.disabled = false;
         btn.textContent = 'Usar codigo';
@@ -1171,6 +1189,7 @@ async function init() {
   });
 
   window.addEventListener('atlas:logout', (e) => {
+    _clearPendingLocalSession();
     hideApp(e.detail === 'expired');
   });
 

@@ -17,12 +17,25 @@ const MFA_PENDING_STORAGE_KEY = 'atlas_mfa_pending_token';
 let mfaPendingToken = typeof sessionStorage !== 'undefined'
   ? sessionStorage.getItem(MFA_PENDING_STORAGE_KEY)
   : null;
+let refreshPromise = null;
+let refreshStopped = false;
 
 function setMfaPendingToken(token) {
   mfaPendingToken = token || null;
   if (typeof sessionStorage === 'undefined') return;
   if (mfaPendingToken) sessionStorage.setItem(MFA_PENDING_STORAGE_KEY, mfaPendingToken);
   else sessionStorage.removeItem(MFA_PENDING_STORAGE_KEY);
+}
+
+function resetRefreshState() {
+  refreshStopped = false;
+}
+
+function stopRefreshAttempts() {
+  if (refreshStopped) return;
+  refreshStopped = true;
+  setMfaPendingToken(null);
+  window.dispatchEvent(new CustomEvent('atlas:logout', { detail: 'expired' }));
 }
 
 async function request(method, path, body = null, isForm = false) {
@@ -43,12 +56,12 @@ async function request(method, path, body = null, isForm = false) {
   }
 
   // Estas rotas nunca devem tentar refresh automático em 401
-  const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google') || path.startsWith('/auth/mfa/') || path.startsWith('/auth/password-reset') || path.startsWith('/auth/magic-link');
+  const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/logout') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google') || path.startsWith('/auth/mfa/') || path.startsWith('/auth/password-reset') || path.startsWith('/auth/magic-link');
 
   if (res.status === 401 && !isAuthRoute) {
     const refreshed = await tryRefresh();
     if (refreshed) return request(method, path, body, isForm);
-    window.dispatchEvent(new CustomEvent('atlas:logout', { detail: 'expired' }));
+    stopRefreshAttempts();
     throw new Error('Sessão expirada. Faça login novamente.');
   }
 
@@ -62,21 +75,39 @@ async function request(method, path, body = null, isForm = false) {
     setMfaPendingToken(data.mfa_pending_token);
   } else if (path.startsWith('/auth/mfa/verify') || path.startsWith('/auth/mfa/backup-verify') || path.startsWith('/auth/mfa/confirm')) {
     setMfaPendingToken(null);
+    resetRefreshState();
   } else if (path.startsWith('/auth/login') || path.startsWith('/auth/logout')) {
     setMfaPendingToken(null);
+    if (path.startsWith('/auth/login')) resetRefreshState();
   }
   return data;
 }
 
 async function tryRefresh() {
-  try {
-    const res = await fetch(`${API_BASE}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-    });
-    if (!res.ok) return false;
-    return true;
-  } catch { return false; }
+  if (refreshStopped) return false;
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+        });
+        if (res.ok) {
+          resetRefreshState();
+          return true;
+        }
+        if ([401, 403, 429].includes(res.status)) {
+          stopRefreshAttempts();
+        }
+        return false;
+      } catch {
+        return false;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+  }
+  return refreshPromise;
 }
 
 export const api = {
