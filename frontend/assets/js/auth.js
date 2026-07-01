@@ -5,7 +5,7 @@ export const auth = {
 
   async login(email, senha, lembrar) {
     const data = await api.auth.login(email, senha, lembrar);
-    this.storeSession(data, lembrar);
+    if (!data?.mfa_required) this.storeSession(data, lembrar);
     return data;
   },
 

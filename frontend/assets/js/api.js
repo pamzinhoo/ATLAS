@@ -13,10 +13,24 @@ const API_BASE =
   (typeof window !== 'undefined' && window.ATLAS_CONFIG?.apiUrl) ||
   DEFAULT_API_BASE;
 const API_ORIGIN = API_BASE.replace(/\/api\/?$/, '');
+const MFA_PENDING_STORAGE_KEY = 'atlas_mfa_pending_token';
+let mfaPendingToken = typeof sessionStorage !== 'undefined'
+  ? sessionStorage.getItem(MFA_PENDING_STORAGE_KEY)
+  : null;
+
+function setMfaPendingToken(token) {
+  mfaPendingToken = token || null;
+  if (typeof sessionStorage === 'undefined') return;
+  if (mfaPendingToken) sessionStorage.setItem(MFA_PENDING_STORAGE_KEY, mfaPendingToken);
+  else sessionStorage.removeItem(MFA_PENDING_STORAGE_KEY);
+}
 
 async function request(method, path, body = null, isForm = false) {
   const headers = {};
   if (body && !isForm) headers['Content-Type'] = 'application/json';
+  if (mfaPendingToken && path.startsWith('/auth/mfa/')) {
+    headers['X-ATLAS-MFA-Pending'] = mfaPendingToken;
+  }
 
   const opts = { method, headers, credentials: 'include' };
   if (body) opts.body = isForm ? body : JSON.stringify(body);
@@ -29,7 +43,7 @@ async function request(method, path, body = null, isForm = false) {
   }
 
   // Estas rotas nunca devem tentar refresh automático em 401
-  const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google') || path.startsWith('/auth/mfa/verify') || path.startsWith('/auth/mfa/backup-verify') || path.startsWith('/auth/password-reset') || path.startsWith('/auth/magic-link');
+  const isAuthRoute = path.startsWith('/auth/login') || path.startsWith('/auth/refresh') || path.startsWith('/auth/google') || path.startsWith('/auth/mfa/') || path.startsWith('/auth/password-reset') || path.startsWith('/auth/magic-link');
 
   if (res.status === 401 && !isAuthRoute) {
     const refreshed = await tryRefresh();
@@ -43,7 +57,15 @@ async function request(method, path, body = null, isForm = false) {
     throw new Error(err.detail || 'Erro na requisição');
   }
   if (res.status === 204) return null;
-  return res.json();
+  const data = await res.json();
+  if (data?.mfa_pending_token) {
+    setMfaPendingToken(data.mfa_pending_token);
+  } else if (path.startsWith('/auth/mfa/verify') || path.startsWith('/auth/mfa/backup-verify') || path.startsWith('/auth/mfa/confirm')) {
+    setMfaPendingToken(null);
+  } else if (path.startsWith('/auth/login') || path.startsWith('/auth/logout')) {
+    setMfaPendingToken(null);
+  }
+  return data;
 }
 
 async function tryRefresh() {

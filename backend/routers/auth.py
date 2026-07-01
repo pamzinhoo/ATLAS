@@ -222,7 +222,7 @@ def _clear_mfa_pending_cookie(response: Response) -> None:
 
 
 def _validate_mfa_pending(request: Request) -> dict:
-    token = request.cookies.get(MFA_PENDING_COOKIE)
+    token = request.cookies.get(MFA_PENDING_COOKIE) or request.headers.get("x-atlas-mfa-pending")
     if not token:
         raise HTTPException(status_code=401, detail="Sessao MFA expirada. Faca login novamente.")
     try:
@@ -710,10 +710,12 @@ def _google_finish_html(
         }
         mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
         if getattr(user, "mfa_enabled", False) or mfa_mandatory:
+            mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
             token_data.update({
                 "mfa_required": True,
                 "mfa_mandatory": mfa_mandatory,
                 "mfa_setup_required": mfa_mandatory and not getattr(user, "mfa_enabled", False),
+                "mfa_pending_token": mfa_token,
             })
     
     payload = {
@@ -739,7 +741,6 @@ window.location.replace(`${{frontendUrl}}#atlas_google=${{encoded}}`);
         mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
         if getattr(user, "mfa_enabled", False) or mfa_mandatory:
             _clear_auth_cookies(html_response)
-            mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
             _set_mfa_pending_cookie(html_response, mfa_token)
         else:
             tokens = _build_token_response(user)
@@ -793,6 +794,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
             "mfa_required": True,
             "mfa_mandatory": mfa_mandatory,
             "mfa_setup_required": mfa_mandatory and not getattr(user, "mfa_enabled", False),
+            "mfa_pending_token": mfa_token,
         }
 
     tokens = _build_token_response(user)
@@ -1137,6 +1139,7 @@ def refresh_token(
                 "mfa_required": True,
                 "mfa_mandatory": True,
                 "mfa_setup_required": True,
+                "mfa_pending_token": mfa_token,
             }
         tokens = _build_token_response(user)
         new_rt = _store_refresh_token(
@@ -2065,6 +2068,7 @@ def magic_link_confirm(
             "mfa_required": True,
             "mfa_mandatory": mfa_mandatory,
             "mfa_setup_required": mfa_mandatory and not getattr(user, "mfa_enabled", False),
+            "mfa_pending_token": mfa_token,
         }
 
     tokens = _build_token_response(user)
