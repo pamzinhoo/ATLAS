@@ -17,7 +17,7 @@ from database import get_db
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 logger = logging.getLogger("atlas.auth")
 
-MFA_MANDATORY_PROFILES = frozenset({"admin", "diretor", "coordenador"})
+MFA_MANDATORY_PROFILES = frozenset({"admin"})
 
 # Nome: apenas letras (com acentos), espaco, apostrofo e hifen (nomes compostos).
 # Bloqueia numeros, simbolos e emojis.

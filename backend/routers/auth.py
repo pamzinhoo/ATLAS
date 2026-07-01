@@ -81,6 +81,14 @@ def _is_admin_user(user: Optional[Usuario]) -> bool:
     return bool(user and user.perfil == PerfilEnum.admin)
 
 
+def _mfa_mandatory_for_user(user: Usuario) -> bool:
+    return user.perfil.value in MFA_MANDATORY_PROFILES
+
+
+def _requires_mfa_login_challenge(user: Usuario) -> bool:
+    return _is_admin_user(user) and (getattr(user, "mfa_enabled", False) or _mfa_mandatory_for_user(user))
+
+
 def _access_max_age_seconds(user: Optional[Usuario] = None) -> int:
     minutes = settings.ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES if _is_admin_user(user) else settings.ACCESS_TOKEN_EXPIRE_MINUTES
     return minutes * 60
@@ -715,8 +723,8 @@ def _google_finish_html(
             "access_status": access["status"],
             "access_token_responsavel": access.get("token"),
         }
-        mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
-        if getattr(user, "mfa_enabled", False) or mfa_mandatory:
+        mfa_mandatory = _mfa_mandatory_for_user(user)
+        if _requires_mfa_login_challenge(user):
             mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
             token_data.update({
                 "mfa_required": True,
@@ -745,14 +753,15 @@ window.location.replace(`${{frontendUrl}}#atlas_google=${{encoded}}`);
 </body>
 </html>""")
     if user:
-        mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
-        if getattr(user, "mfa_enabled", False) or mfa_mandatory:
+        mfa_mandatory = _mfa_mandatory_for_user(user)
+        if _requires_mfa_login_challenge(user):
             _clear_auth_cookies(html_response)
             _set_mfa_pending_cookie(html_response, mfa_token)
         else:
             tokens = _build_token_response(user)
+            _clear_mfa_pending_cookie(html_response)
             _set_auth_cookies(html_response, tokens, user)
-        if db is not None and not (getattr(user, "mfa_enabled", False) or mfa_mandatory):
+        if db is not None and not _requires_mfa_login_challenge(user):
             family_id = str(uuid.uuid4())
             _store_refresh_token(
                 db, user, tokens.refresh_token, family_id,
@@ -791,9 +800,9 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     db.add(log)
     db.commit()
 
-    mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
+    mfa_mandatory = _mfa_mandatory_for_user(user)
     # MFA: perfis obrigatorios nunca recebem sessao completa antes do segundo fator.
-    if getattr(user, "mfa_enabled", False) or mfa_mandatory:
+    if _requires_mfa_login_challenge(user):
         mfa_token = _create_mfa_pending_token(user.id, bool(body.lembrar))
         _clear_auth_cookies(response)
         _set_mfa_pending_cookie(response, mfa_token)
@@ -813,6 +822,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     )
     db.flush()
     db.commit()
+    _clear_mfa_pending_cookie(response)
     _set_auth_cookies(response, tokens, user, lembrar=bool(body.lembrar))
 
     return _build_full_login_dict(db, user)
@@ -1136,7 +1146,7 @@ def refresh_token(
     else:
         # Rotação normal: revoga o atual, emite novo na mesma família
         db_token.revoked_at = datetime.utcnow()
-        if user.perfil.value in MFA_MANDATORY_PROFILES and not getattr(user, "mfa_enabled", False):
+        if _mfa_mandatory_for_user(user) and not getattr(user, "mfa_enabled", False):
             _audit(db, user.id, "refresh_mfa_setup_pendente", ip)
             db.commit()
             mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
@@ -1157,6 +1167,7 @@ def refresh_token(
         db_token.replaced_by_id = new_rt.id
         _audit(db, user.id, "refresh", ip)
         db.commit()
+        _clear_mfa_pending_cookie(response)
         _set_auth_cookies(response, tokens, user)
 
     # Retorna dados completos como em /auth/me
@@ -2104,9 +2115,9 @@ def magic_link_confirm(
     db_token.used_at = now
     magic_link_confirm_attempts.pop(ip or "", None)
 
-    # If MFA is enabled, do NOT bypass it — issue MFA pending token instead
-    mfa_mandatory = user.perfil.value in MFA_MANDATORY_PROFILES
-    if getattr(user, "mfa_enabled", False) or mfa_mandatory:
+    # Admin MFA is not bypassed: issue an MFA pending token instead.
+    mfa_mandatory = _mfa_mandatory_for_user(user)
+    if _requires_mfa_login_challenge(user):
         _audit(db, user.id, "magic_link_confirmado_mfa_pendente", ip)
         db.commit()
         mfa_token = _create_mfa_pending_token(user.id, lembrar=False)
@@ -2129,6 +2140,7 @@ def magic_link_confirm(
     _audit(db, user.id, "magic_link_confirmado", ip)
     db.commit()
     db.refresh(user)
+    _clear_mfa_pending_cookie(response)
     _set_auth_cookies(response, tokens, user, lembrar=False)
 
     return _build_full_login_dict(db, user)
