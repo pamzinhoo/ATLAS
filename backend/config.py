@@ -1,6 +1,7 @@
 from secrets import token_urlsafe
 from pydantic_settings import BaseSettings
 from typing import List, Union
+import os
 import sys
 from urllib.parse import urlparse
 
@@ -106,6 +107,7 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+_IS_RENDER = bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID") or os.getenv("RENDER_EXTERNAL_HOSTNAME"))
 
 # Em DEV_MODE, permitir qualquer dominio de e-mail para facilitar testes
 if settings.DEV_MODE:
@@ -113,12 +115,12 @@ if settings.DEV_MODE:
 
 PYTHON_PATH = sys.executable
 if not settings.SECRET_KEY:
-    if settings.DEV_MODE:
+    if settings.DEV_MODE and not _IS_RENDER:
         settings.SECRET_KEY = token_urlsafe(48)
     else:
         raise RuntimeError("SECRET_KEY deve ser definido fora do codigo em producao.")
 
-if not settings.DEV_MODE:
+if not settings.DEV_MODE or _IS_RENDER:
     if len(settings.SECRET_KEY) < 48:
         raise RuntimeError("SECRET_KEY de producao deve ter pelo menos 48 caracteres aleatorios.")
     if settings.DATABASE_URL.startswith("sqlite"):

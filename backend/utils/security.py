@@ -1,4 +1,5 @@
 import base64
+import logging
 import re
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -14,6 +15,7 @@ from config import settings
 from database import get_db
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+logger = logging.getLogger("atlas.auth.jwt")
 
 MFA_MANDATORY_PROFILES = frozenset({"admin", "diretor", "coordenador"})
 
@@ -172,13 +174,47 @@ def _assert_safe_payload(data: dict) -> None:
         raise ValueError(f"Campos sensiveis nao permitidos no payload JWT: {sorted(leaked)}")
 
 
+def _token_debug_id(token: str | None) -> str:
+    if not token:
+        return "ausente"
+    return f"len={len(token)} sha256={sha256(token.encode()).hexdigest()[:12]}"
+
+
+def _jwt_unverified_debug(token: str | None) -> dict:
+    if not token:
+        return {}
+    debug: dict = {}
+    try:
+        header = jwt.get_unverified_header(token)
+        debug["header_alg"] = header.get("alg")
+        debug["header_typ"] = header.get("typ")
+        debug["header_kid"] = header.get("kid")
+    except Exception as exc:
+        debug["header_error"] = f"{exc.__class__.__name__}: {exc}"
+    try:
+        claims = jwt.get_unverified_claims(token)
+        debug["claim_type"] = claims.get("type")
+        debug["claim_sub"] = claims.get("sub")
+        debug["claim_exp"] = claims.get("exp")
+    except Exception as exc:
+        debug["claims_error"] = f"{exc.__class__.__name__}: {exc}"
+    return debug
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     _assert_safe_payload(data)
     now = datetime.utcnow()
     expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode = data.copy()
     to_encode.update({"iat": now, "exp": expire, "type": "access"})
-    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    token = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    logger.warning(
+        "JWT access criado: alg=%s type=access sub=%s token=%s",
+        settings.ALGORITHM,
+        to_encode.get("sub"),
+        _token_debug_id(token),
+    )
+    return token
 
 
 def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -187,15 +223,44 @@ def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) 
     expire = now + (expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
     to_encode = data.copy()
     to_encode.update({"iat": now, "exp": expire, "type": "refresh"})
-    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    token = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    logger.warning(
+        "JWT refresh criado: alg=%s type=refresh sub=%s token=%s",
+        settings.ALGORITHM,
+        to_encode.get("sub"),
+        _token_debug_id(token),
+    )
+    return token
 
 
 def decode_token(token: str) -> dict:
+    logger.warning(
+        "JWT decode iniciado: alg_config=%s token=%s debug=%s",
+        settings.ALGORITHM,
+        _token_debug_id(token),
+        _jwt_unverified_debug(token),
+    )
     try:
         return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-    except ExpiredSignatureError:
+    except ExpiredSignatureError as exc:
+        logger.warning(
+            "JWT decode falhou: erro=%s detalhe=%s alg_config=%s token=%s debug=%s",
+            exc.__class__.__name__,
+            str(exc),
+            settings.ALGORITHM,
+            _token_debug_id(token),
+            _jwt_unverified_debug(token),
+        )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expirado")
-    except JWTError:
+    except JWTError as exc:
+        logger.warning(
+            "JWT decode falhou: erro=%s detalhe=%s alg_config=%s token=%s debug=%s",
+            exc.__class__.__name__,
+            str(exc),
+            settings.ALGORITHM,
+            _token_debug_id(token),
+            _jwt_unverified_debug(token),
+        )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalido")
 
 
@@ -211,7 +276,17 @@ def get_current_user(
 ):
     from models.models import Usuario
 
-    token = token or request.cookies.get("atlas_access")
+    cookie_token = request.cookies.get("atlas_access")
+    bearer_token = token
+    token_source = "atlas_access" if cookie_token else "authorization"
+    token = cookie_token or bearer_token
+    logger.warning(
+        "Auth cookie recebido: atlas_access=%s authorization_presente=%s origem_usada=%s cookie_debug=%s",
+        "sim" if cookie_token else "nao",
+        "sim" if request.headers.get("authorization") else "nao",
+        token_source,
+        _jwt_unverified_debug(cookie_token),
+    )
     if not token:
         raise HTTPException(status_code=401, detail="Token invalido")
     payload = decode_token(token)
