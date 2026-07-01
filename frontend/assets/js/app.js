@@ -675,7 +675,15 @@ async function init() {
       me = normalizeUserPayload(fresh || me);
       auth.updateFromMe(me);
     } catch {}
-    await showApp(me);
+    try {
+      await showApp(me);
+    } catch (e) {
+      forceAppVisible();
+      const page = document.getElementById('page-content');
+      if (page) {
+        page.innerHTML = `<div class="card"><h2>Login concluído</h2><p>O painel abriu em modo seguro porque ocorreu um erro na tela inicial: ${e?.message || e}</p></div>`;
+      }
+    }
   }
 
   async function _showMfaSetupStep() {
@@ -814,6 +822,7 @@ async function init() {
     const err = document.getElementById('mfa-totp-error');
     input?.focus();
     async function _submitMfa() {
+      if (btn?.disabled) return;
       btn.disabled = true;
       btn.textContent = 'Verificando...';
       err.classList.remove('visible');
@@ -854,6 +863,7 @@ async function init() {
     const err = document.getElementById('mfa-backup-error');
     input?.focus();
     async function _submitBackup() {
+      if (btn?.disabled) return;
       btn.disabled = true;
       btn.textContent = 'Verificando...';
       err.classList.remove('visible');
@@ -1378,7 +1388,7 @@ function renderSupportBanner() {
 }
 
 async function safeNavigateAfterLogin(perfil) {
-  const route = 'dashboard';
+  const route = perfil === 'admin' ? 'sa-dashboard' : 'dashboard';
   try {
     await router.navigate(route);
   } catch (e) {
