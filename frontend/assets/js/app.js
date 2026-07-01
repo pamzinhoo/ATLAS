@@ -704,6 +704,13 @@ async function init() {
     api.auth.mfa.clearPendingToken();
     auth.storeSession(me, !!options.lembrar);
     try {
+      const freshMe = await api.auth.me();
+      me = normalizeUserPayload(freshMe || me);
+      auth.storeSession(me, !!options.lembrar);
+    } catch {
+      throw new Error('Codigo validado, mas a sessao definitiva nao foi confirmada. Faca login novamente.');
+    }
+    try {
       await showApp(me);
     } catch (e) {
       forceAppVisible();

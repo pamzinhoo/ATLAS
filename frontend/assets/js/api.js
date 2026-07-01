@@ -38,6 +38,10 @@ function resetRefreshState() {
   refreshStopped = false;
 }
 
+function markRefreshStopped() {
+  refreshStopped = true;
+}
+
 function stopRefreshAttempts() {
   if (refreshStopped) return;
   refreshStopped = true;
@@ -70,7 +74,7 @@ async function request(method, path, body = null, isForm = false) {
     }
     const refreshed = await tryRefresh();
     if (refreshed) return request(method, path, body, isForm);
-    stopRefreshAttempts();
+    if (path.startsWith('/auth/me')) stopRefreshAttempts();
     throw new Error('Sessão expirada. Faça login novamente.');
   }
 
@@ -105,11 +109,17 @@ async function tryRefresh() {
           credentials: 'include',
         });
         if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.mfa_required) {
+            if (data.mfa_pending_token) setMfaPendingToken(data.mfa_pending_token);
+            markRefreshStopped();
+            return false;
+          }
           resetRefreshState();
           return true;
         }
         if ([401, 403, 429].includes(res.status) && !hasMfaPendingToken()) {
-          stopRefreshAttempts();
+          markRefreshStopped();
         }
         return false;
       } catch {
