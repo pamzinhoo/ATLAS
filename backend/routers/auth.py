@@ -12,12 +12,13 @@ import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from jose import JWTError, jwt
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from config import settings
 from database import get_db
 from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema, EmailVerificationToken, RefreshToken, MFABackupCode, PasswordResetToken, MagicLinkToken
-from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate, MfaCodeBody, MfaBackupBody, MfaDisableBody, PasswordResetRequestBody, PasswordResetConfirmBody, MagicLinkRequestBody, MagicLinkConfirmBody, CodigoEscolarRequest, CodigoResponsavelRequest
+from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate, MfaCodeBody, MfaBackupBody, MfaDisableBody, MfaSetupBody, PasswordResetRequestBody, PasswordResetConfirmBody, MagicLinkRequestBody, MagicLinkConfirmBody, CodigoEscolarRequest, CodigoResponsavelRequest
 from utils.security import (
     verify_password, hash_password, create_access_token, create_refresh_token,
     decode_token, validate_email_domain, get_current_user, require_perfil,
@@ -54,6 +55,7 @@ SUPPORT_RETURN_COOKIE = "atlas_support_return"
 MFA_PENDING_COOKIE = "atlas_mfa_pending"
 EMAIL_VERIFICATION_EXPIRE_HOURS = 24
 MFA_PENDING_EXPIRE_MINUTES = 5
+MFA_PENDING_SETUP_EXPIRE_MINUTES = 15
 MFA_BACKUP_CODE_COUNT = 8
 PASSWORD_RESET_EXPIRE_MINUTES = 20
 reset_request_attempts: dict[str, dict] = {}
@@ -197,8 +199,62 @@ def _revoke_family(db: Session, family_id: str) -> None:
     ).update({"revoked_at": datetime.utcnow()}, synchronize_session=False)
 
 
+SENSITIVE_AUDIT_KEYS = {
+    "access_token",
+    "refresh_token",
+    "token",
+    "senha",
+    "password",
+    "mfa_secret",
+    "secret",
+    "totp_code",
+    "backup_code",
+    "codigo",
+    "codigo_responsavel",
+    "reset_token",
+    "magic_link_token",
+    "p256dh",
+    "auth_key",
+}
+
+
+def _mask_token(value: object) -> str | None:
+    raw = str(value or "")
+    if not raw:
+        return None
+    if len(raw) <= 8:
+        return "***"
+    return f"{raw[:4]}...{raw[-4:]}"
+
+
+def _mask_email(value: object) -> str | None:
+    raw = str(value or "").strip()
+    if "@" not in raw:
+        return _mask_token(raw)
+    local, domain = raw.split("@", 1)
+    prefix = local[:2] if len(local) > 1 else local[:1]
+    return f"{prefix}***@{domain}"
+
+
+def _safe_audit_payload(data: Optional[dict]) -> Optional[dict]:
+    if not data:
+        return data
+    safe = {}
+    for key, value in data.items():
+        key_l = str(key).lower()
+        if key_l in SENSITIVE_AUDIT_KEYS or "token" in key_l or "secret" in key_l:
+            safe[key] = _mask_token(value)
+        elif "email" in key_l:
+            safe[key] = _mask_email(value)
+        elif isinstance(value, dict):
+            safe[key] = _safe_audit_payload(value)
+        else:
+            safe[key] = value
+    return safe
+
+
 def _audit(db: Session, user_id: int, acao: str, ip: Optional[str] = None, dados: Optional[dict] = None) -> None:
-    db.add(Auditoria(usuario_id=user_id, acao=acao, ip=ip, dados_novos=dados))
+    db.add(Auditoria(usuario_id=user_id, acao=acao, ip=ip, dados_novos=_safe_audit_payload(dados)))
 
 
 # ── MFA helpers ──────────────────────────────────────────────────────────────
@@ -266,6 +322,12 @@ def _get_mfa_setup_user(request: Request, db: Session) -> tuple[Usuario, bool, b
         user = db.query(Usuario).filter(Usuario.id == int(payload.get("sub") or 0), Usuario.ativo == True).first()
         if not user:
             raise HTTPException(status_code=401, detail="Usuario nao encontrado")
+        try:
+            token_session_version = int(payload.get("session_version") or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=401, detail="Token invalido")
+        if token_session_version != int(getattr(user, "session_version", 0) or 0):
+            raise HTTPException(status_code=401, detail="Token invalido")
         return user, False, False
 
     payload = _validate_mfa_pending(request)
@@ -275,6 +337,18 @@ def _get_mfa_setup_user(request: Request, db: Session) -> tuple[Usuario, bool, b
     if user.perfil.value not in MFA_MANDATORY_PROFILES:
         raise HTTPException(status_code=403, detail="Bootstrap MFA permitido apenas para perfis obrigatorios.")
     return user, True, bool(payload.get("lembrar", False))
+
+
+def _mfa_pending_is_expired(user: Usuario) -> bool:
+    created_at = getattr(user, "mfa_pending_created_at", None)
+    if not created_at:
+        return bool(getattr(user, "mfa_pending_secret_enc", None))
+    return created_at.replace(tzinfo=None) < datetime.utcnow() - timedelta(minutes=MFA_PENDING_SETUP_EXPIRE_MINUTES)
+
+
+def _clear_mfa_pending_setup(user: Usuario) -> None:
+    user.mfa_pending_secret_enc = None
+    user.mfa_pending_created_at = None
 
 
 def _raise_if_mfa_locked(key: str) -> None:
@@ -454,7 +528,7 @@ def _ensure_student_account(db: Session, user: Usuario) -> None:
     aluno = db.query(Aluno).filter(Aluno.usuario_id == user.id).first()
 
     if aluno:
-        if not aluno.codigo_responsavel:
+        if not aluno.codigo_responsavel and not aluno.responsaveis:
             aluno.codigo_responsavel = _generate_unique_responsavel_code(db)
             db.flush()
         return
@@ -476,6 +550,25 @@ def _ensure_responsavel_account(db: Session, user: Usuario) -> Optional[Responsa
     db.add(responsavel)
     db.flush()
     return responsavel
+
+
+def _get_available_aluno_by_codigo(db: Session, codigo: str) -> Aluno:
+    aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == codigo).with_for_update().first()
+    if not aluno:
+        raise HTTPException(status_code=404, detail="Codigo invalido.")
+    if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id).with_for_update().first():
+        raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
+    return aluno
+
+
+def _link_responsavel_to_aluno(db: Session, responsavel: Responsavel, aluno: Aluno) -> None:
+    if responsavel.aluno_id and responsavel.aluno_id != aluno.id:
+        raise HTTPException(status_code=409, detail="Este responsavel ja esta vinculado a um aluno.")
+    if responsavel.aluno_id == aluno.id:
+        return
+    responsavel.aluno_id = aluno.id
+    aluno.codigo_responsavel = None
+    db.flush()
 
 
 def _login_key(email: str, request: Request) -> str:
@@ -798,6 +891,8 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
         raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
     if not user or not verify_password(body.senha, user.senha_hash):
         _register_failed_login(key)
+        _audit(db, user.id if user else None, "login_falha", request.client.host if request.client else None, {"email": email})
+        db.commit()
         raise HTTPException(status_code=400, detail="E-mail ou senha incorretos")
     if not user.ativo:
         raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
@@ -871,11 +966,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         codigo = (body.codigo_responsavel or "").strip().upper()
         if not codigo:
             raise HTTPException(status_code=400, detail="Informe o codigo do aluno para cadastrar responsavel.")
-        aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == codigo).first()
-        if not aluno:
-            raise HTTPException(status_code=404, detail="Codigo do aluno invalido.")
-        if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id).first():
-            raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
+        aluno = _get_available_aluno_by_codigo(db, codigo)
         check_limite_plano(db, aluno.usuario.escola_id if aluno.usuario else None, "responsaveis")
 
     user = _create_default_user(
@@ -897,7 +988,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
     if perfil == "responsavel" and aluno:
         responsavel = db.query(Responsavel).filter(Responsavel.usuario_id == user.id).first()
         if responsavel:
-            responsavel.aluno_id = aluno.id
+            _link_responsavel_to_aluno(db, responsavel, aluno)
     user.email_verificado = perfil != "responsavel"
     log = Auditoria(
         usuario_id=user.id,
@@ -905,7 +996,11 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         ip=request.client.host if request.client else None,
     )
     db.add(log)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
     db.refresh(user)
     tokens = _build_token_response(user)
     family_id = str(uuid.uuid4())
@@ -958,15 +1053,9 @@ def verify_email(token: str, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Verificacao invalida.")
 
     if verification.codigo_responsavel:
-        aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == verification.codigo_responsavel).first()
-        if not aluno:
-            raise HTTPException(status_code=404, detail="Codigo do aluno invalido.")
-        if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id, Responsavel.usuario_id != user.id).first():
-            raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
+        aluno = _get_available_aluno_by_codigo(db, verification.codigo_responsavel)
         responsavel = _ensure_responsavel_account(db, user)
-        if responsavel.aluno_id and responsavel.aluno_id != aluno.id:
-            raise HTTPException(status_code=409, detail="Este responsavel ja esta vinculado a um aluno.")
-        responsavel.aluno_id = aluno.id
+        _link_responsavel_to_aluno(db, responsavel, aluno)
 
     user.email_verificado = True
     verification.used_at = datetime.utcnow()
@@ -977,7 +1066,11 @@ def verify_email(token: str, request: Request, db: Session = Depends(get_db)):
         registro_id=user.id,
         ip=request.client.host if request.client else None,
     ))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
     return HTMLResponse("<h2>E-mail verificado com sucesso.</h2><p>Voce ja pode voltar ao ATLAS.</p>")
 
 
@@ -1094,7 +1187,14 @@ def refresh_token(
     body: Optional[RefreshRequest] = Body(None),
     db: Session = Depends(get_db),
 ):
-    refresh_value = (body.refresh_token if body else None) or request.cookies.get(REFRESH_COOKIE)
+    cookie_refresh = request.cookies.get(REFRESH_COOKIE)
+    body_refresh = body.refresh_token if body else None
+    if body_refresh and not settings.local_dev_runtime():
+        _audit(db, None, "refresh_body_rejeitado", request.client.host if request.client else None)
+        db.commit()
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Token invalido")
+    refresh_value = cookie_refresh or body_refresh
     if not refresh_value:
         _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Token invalido")
@@ -1116,6 +1216,8 @@ def refresh_token(
         raise HTTPException(status_code=401, detail="Token invalido")
     user = db.query(Usuario).filter(Usuario.id == user_id).first()
     if not user or not user.ativo:
+        _audit(db, user.id if user else None, "refresh_usuario_inativo", request.client.host if request.client else None)
+        db.commit()
         _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Usuario nao encontrado")
     try:
@@ -1124,11 +1226,15 @@ def refresh_token(
         _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Token invalido")
     if token_session_version != int(getattr(user, "session_version", 0) or 0):
+        _audit(db, user.id, "refresh_session_version_antigo", request.client.host if request.client else None)
+        db.commit()
         _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Token invalido")
 
     ip = request.client.host if request.client else None
     ua = request.headers.get("user-agent")
+    if body_refresh and not cookie_refresh:
+        _audit(db, user.id, "refresh_body_dev_fallback", ip)
 
     # 2. Busca registro no banco pelo hash
     token_hash = hash_token(refresh_value)
@@ -1349,30 +1455,40 @@ def get_escola_codigo(
 @router.post("/responsavel/vincular")
 def vincular_responsavel(
     body: CodigoResponsavelRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("responsavel")),
 ):
     codigo = (body.codigo or "").strip().upper()
     if not codigo:
         raise HTTPException(status_code=400, detail="Informe o codigo de responsavel.")
-    aluno = db.query(Aluno).filter(Aluno.codigo_responsavel == codigo).first()
-    if not aluno:
-        raise HTTPException(status_code=404, detail="Codigo invalido.")
-    if db.query(Responsavel).filter(Responsavel.aluno_id == aluno.id, Responsavel.usuario_id != current_user.id).first():
-        raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
+    try:
+        aluno = _get_available_aluno_by_codigo(db, codigo)
+    except HTTPException as exc:
+        _audit(
+            db,
+            current_user.id,
+            "vincular_responsavel_falha",
+            request.client.host if request.client else None,
+            {"status_code": exc.status_code, "codigo_responsavel": codigo},
+        )
+        db.commit()
+        raise
 
     responsavel = _ensure_responsavel_account(db, current_user)
-    if responsavel.aluno_id and responsavel.aluno_id != aluno.id:
-        raise HTTPException(status_code=409, detail="Este responsavel ja esta vinculado a um aluno.")
-    responsavel.aluno_id = aluno.id
+    _link_responsavel_to_aluno(db, responsavel, aluno)
     db.add(Auditoria(
         usuario_id=current_user.id,
         acao="vincular_responsavel",
         tabela_afetada="responsaveis",
         registro_id=responsavel.id,
-        dados_novos={"aluno_id": aluno.id, "codigo": codigo},
+        dados_novos={"aluno_id": aluno.id},
     ))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
     return {
         "message": "Responsavel vinculado ao aluno.",
         "aluno_id": aluno.id,
@@ -1546,17 +1662,37 @@ def mfa_backup_verify(body: MfaBackupBody, request: Request, response: Response,
 
 
 @router.post("/mfa/setup", response_model=dict)
-def mfa_setup(request: Request, db: Session = Depends(get_db)):
+def mfa_setup(request: Request, body: Optional[MfaSetupBody] = Body(None), db: Session = Depends(get_db)):
     current_user, pending_bootstrap, _ = _get_mfa_setup_user(request, db)
     if getattr(current_user, "mfa_enabled", False):
         raise HTTPException(status_code=400, detail="MFA ja esta ativado. Desative primeiro para reconfigurar.")
 
-    if current_user.mfa_secret_enc:
+    if not pending_bootstrap:
+        senha = body.senha if body else None
+        if not senha or not verify_password(senha, current_user.senha_hash):
+            raise HTTPException(status_code=400, detail="Senha atual obrigatoria para iniciar setup MFA.")
+
+    if current_user.mfa_pending_secret_enc and _mfa_pending_is_expired(current_user):
+        _clear_mfa_pending_setup(current_user)
+        _audit(db, current_user.id, "mfa_setup_expirado", request.client.host if request.client else None)
+        db.commit()
+
+    if current_user.mfa_pending_secret_enc:
+        secret = decrypt_totp_secret(current_user.mfa_pending_secret_enc)
+    elif current_user.mfa_secret_enc:
         secret = decrypt_totp_secret(current_user.mfa_secret_enc)
+        current_user.mfa_pending_secret_enc = current_user.mfa_secret_enc
+        current_user.mfa_secret_enc = None
+        current_user.mfa_pending_created_at = datetime.utcnow()
+        db.commit()
     else:
         secret = generate_totp_secret()
-        current_user.mfa_secret_enc = encrypt_totp_secret(secret)
+        current_user.mfa_pending_secret_enc = encrypt_totp_secret(secret)
+        current_user.mfa_pending_created_at = datetime.utcnow()
         db.commit()
+
+    _audit(db, current_user.id, "mfa_setup_iniciado", request.client.host if request.client else None, {"bootstrap": pending_bootstrap})
+    db.commit()
 
     uri = totp_provisioning_uri(secret, current_user.email)
     return {
@@ -1572,17 +1708,33 @@ def mfa_confirm(body: MfaCodeBody, request: Request, response: Response, db: Ses
     current_user, pending_bootstrap, lembrar = _get_mfa_setup_user(request, db)
     if getattr(current_user, "mfa_enabled", False):
         raise HTTPException(status_code=400, detail="MFA ja esta ativado.")
-    if not current_user.mfa_secret_enc:
+    pending_secret_enc = current_user.mfa_pending_secret_enc or current_user.mfa_secret_enc
+    if not pending_secret_enc:
         raise HTTPException(status_code=400, detail="Inicie o setup do MFA antes de confirmar.")
+    if current_user.mfa_pending_secret_enc and _mfa_pending_is_expired(current_user):
+        _clear_mfa_pending_setup(current_user)
+        _audit(db, current_user.id, "mfa_setup_expirado", request.client.host if request.client else None)
+        db.commit()
+        raise HTTPException(status_code=400, detail="Setup MFA expirado. Inicie a configuracao novamente.")
 
-    secret = decrypt_totp_secret(current_user.mfa_secret_enc)
+    ip = request.client.host if request.client else None
+    mfa_key = f"mfa_setup|{current_user.id}"
+    _raise_if_mfa_locked(mfa_key)
+
+    secret = decrypt_totp_secret(pending_secret_enc)
     if not verify_totp(secret, body.totp_code):
+        _register_mfa_failure(mfa_key)
+        _audit(db, current_user.id, "mfa_setup_codigo_incorreto", ip)
+        db.commit()
         raise HTTPException(status_code=400, detail="Codigo incorreto. Verifique o horario do dispositivo e tente novamente.")
 
+    _clear_mfa_failures(mfa_key)
     current_user.mfa_enabled = True
+    current_user.mfa_secret_enc = pending_secret_enc
+    _clear_mfa_pending_setup(current_user)
     codes = _generate_backup_codes(db, current_user)
     db.flush()
-    _audit(db, current_user.id, "mfa_ativado")
+    _audit(db, current_user.id, "mfa_ativado", ip)
 
     if pending_bootstrap:
         _clear_mfa_pending_cookie(response)
@@ -1593,18 +1745,30 @@ def mfa_confirm(body: MfaCodeBody, request: Request, response: Response, db: Ses
             current_user,
             tokens.refresh_token,
             family_id,
-            ip_address=request.client.host if request.client else None,
+            ip_address=ip,
             user_agent=request.headers.get("user-agent"),
         )
         db.flush()
-        _audit(db, current_user.id, "mfa_bootstrap_sucesso", request.client.host if request.client else None)
+        _audit(db, current_user.id, "mfa_bootstrap_sucesso", ip)
         db.commit()
         _set_auth_cookies(response, tokens, current_user, lembrar=lembrar)
         result = _build_full_login_dict(db, current_user)
         result["backup_codes"] = codes
         return result
 
+    invalidate_user_sessions(db, current_user)
+    tokens = _build_token_response(current_user)
+    family_id = str(uuid.uuid4())
+    _store_refresh_token(
+        db,
+        current_user,
+        tokens.refresh_token,
+        family_id,
+        ip_address=ip,
+        user_agent=request.headers.get("user-agent"),
+    )
     db.commit()
+    _set_auth_cookies(response, tokens, current_user)
 
     return {
         "message": "MFA ativado com sucesso.",
@@ -1613,7 +1777,13 @@ def mfa_confirm(body: MfaCodeBody, request: Request, response: Response, db: Ses
 
 
 @router.post("/mfa/disable", response_model=dict)
-def mfa_disable(body: MfaDisableBody, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+def mfa_disable(
+    body: MfaDisableBody,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
     if not getattr(current_user, "mfa_enabled", False):
         raise HTTPException(status_code=400, detail="MFA nao esta ativado.")
     if current_user.perfil.value in MFA_MANDATORY_PROFILES:
@@ -1629,12 +1799,38 @@ def mfa_disable(body: MfaDisableBody, db: Session = Depends(get_db), current_use
 
     current_user.mfa_enabled = False
     current_user.mfa_secret_enc = None
+    _clear_mfa_pending_setup(current_user)
     db.query(MFABackupCode).filter(MFABackupCode.usuario_id == current_user.id).delete(synchronize_session=False)
     db.flush()
-    _audit(db, current_user.id, "mfa_desativado")
+    ip = request.client.host if request.client else None
+    _audit(db, current_user.id, "mfa_desativado", ip)
+    invalidate_user_sessions(db, current_user)
+    tokens = _build_token_response(current_user)
+    family_id = str(uuid.uuid4())
+    _store_refresh_token(
+        db,
+        current_user,
+        tokens.refresh_token,
+        family_id,
+        ip_address=ip,
+        user_agent=request.headers.get("user-agent"),
+    )
     db.commit()
+    _set_auth_cookies(response, tokens, current_user)
 
     return {"message": "MFA desativado com sucesso."}
+
+
+@router.post("/mfa/setup/cancel", response_model=dict)
+def mfa_setup_cancel(db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+    if getattr(current_user, "mfa_enabled", False):
+        raise HTTPException(status_code=400, detail="MFA ja esta ativado.")
+    if current_user.mfa_pending_secret_enc:
+        _clear_mfa_pending_setup(current_user)
+        db.flush()
+        _audit(db, current_user.id, "mfa_setup_cancelado")
+        db.commit()
+    return {"message": "Setup MFA cancelado."}
 
 
 @router.post("/mfa/backup-codes/regenerate", response_model=dict)

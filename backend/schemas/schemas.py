@@ -43,41 +43,63 @@ class TokenResponse(BaseModel):
 class RefreshRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    refresh_token: str
+    refresh_token: Optional[str] = None
 
 
 class MfaCodeBody(BaseModel):
-    totp_code: str
+    model_config = ConfigDict(extra="forbid")
+
+    totp_code: str = Field(min_length=6, max_length=8)
 
 
 class MfaBackupBody(BaseModel):
-    backup_code: str
+    model_config = ConfigDict(extra="forbid")
+
+    backup_code: str = Field(min_length=5, max_length=20)
 
 
 class MfaDisableBody(BaseModel):
-    senha: str
-    totp_code: str
+    model_config = ConfigDict(extra="forbid")
+
+    senha: str = Field(min_length=1, max_length=128)
+    totp_code: str = Field(min_length=6, max_length=8)
+
+
+class MfaSetupBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    senha: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
 
 class PasswordResetRequestBody(BaseModel):
-    email: str
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=5, max_length=200)
 
 
 class PasswordResetConfirmBody(BaseModel):
-    token: str
-    nova_senha: str
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=20, max_length=500)
+    nova_senha: str = Field(min_length=8, max_length=128)
 
 
 class MagicLinkRequestBody(BaseModel):
-    email: str
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=5, max_length=200)
 
 
 class MagicLinkConfirmBody(BaseModel):
-    token: str
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=20, max_length=500)
 
 
 class SuporteEntrarRequest(BaseModel):
-    motivo: Optional[str] = None
+    model_config = ConfigDict(extra="forbid")
+
+    motivo: Optional[str] = Field(default=None, max_length=500)
 
 
 class SuporteEntrarResponse(BaseModel):
@@ -88,6 +110,8 @@ class SuporteEntrarResponse(BaseModel):
 
 
 class FinalizarSuporteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     suporte_sessao_id: Optional[int] = None
 
 
@@ -263,15 +287,17 @@ class DisciplinaOut(DisciplinaBase):
 
 # ── Aluno ─────────────────────────────────────────────────────────────────────
 class AlunoCreate(BaseModel):
-    nome: str
-    email: str
-    senha: str
-    matricula: str
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str = Field(min_length=3, max_length=200)
+    email: str = Field(min_length=5, max_length=200)
+    senha: str = Field(min_length=8, max_length=128)
+    matricula: str = Field(min_length=1, max_length=50)
     turma_id: Optional[int] = None
-    data_nascimento: Optional[str] = None
-    cpf: Optional[str] = None
-    endereco: Optional[str] = None
-    telefone: Optional[str] = None
+    data_nascimento: Optional[str] = Field(default=None, max_length=20)
+    cpf: Optional[str] = Field(default=None, max_length=14)
+    endereco: Optional[str] = Field(default=None, max_length=500)
+    telefone: Optional[str] = Field(default=None, max_length=30)
 
 
 class AlunoOut(BaseModel):
@@ -351,13 +377,15 @@ class ProfessorOut(BaseModel):
 
 # ── Nota ──────────────────────────────────────────────────────────────────────
 class NotaBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     aluno_id: int
     disciplina_id: int
     bimestre: int
     nota_1: Optional[float] = None
     nota_2: Optional[float] = None
     nota_recuperacao: Optional[float] = None
-    observacao: Optional[str] = None
+    observacao: Optional[str] = Field(default=None, max_length=1000)
     ano_letivo: int
 
 
@@ -366,10 +394,12 @@ class NotaCreate(NotaBase):
 
 
 class NotaUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     nota_1: Optional[float] = None
     nota_2: Optional[float] = None
     nota_recuperacao: Optional[float] = None
-    observacao: Optional[str] = None
+    observacao: Optional[str] = Field(default=None, max_length=1000)
 
 
 class NotaOut(NotaBase):
@@ -383,11 +413,13 @@ class NotaOut(NotaBase):
 
 # ── Frequência ────────────────────────────────────────────────────────────────
 class FrequenciaCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     aluno_id: int
     disciplina_id: int
-    data: str
+    data: str = Field(min_length=8, max_length=20)
     presente: bool = True
-    observacao: Optional[str] = None
+    observacao: Optional[str] = Field(default=None, max_length=1000)
 
 
 class FrequenciaOut(FrequenciaCreate):
@@ -398,10 +430,21 @@ class FrequenciaOut(FrequenciaCreate):
         from_attributes = True
 
 
+class FrequenciaBatchRegistro(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aluno_id: int
+    presente: bool = True
+    justificado: bool = False
+    observacao: Optional[str] = Field(default=None, max_length=1000)
+
+
 class FrequenciaBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     disciplina_id: int
-    data: str
-    registros: List[dict]
+    data: str = Field(min_length=8, max_length=20)
+    registros: List[FrequenciaBatchRegistro] = Field(min_length=1, max_length=200)
 
 
 # ── Comunicado ────────────────────────────────────────────────────────────────
@@ -498,10 +541,12 @@ class EventoOut(EventoCreate):
 
 # ── Laboratório ───────────────────────────────────────────────────────────────
 class LaboratorioCreate(BaseModel):
-    nome: str
-    tipo: str
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str = Field(min_length=2, max_length=120)
+    tipo: str = Field(min_length=2, max_length=50)
     capacidade: Optional[int] = None
-    descricao: Optional[str] = None
+    descricao: Optional[str] = Field(default=None, max_length=500)
 
 
 class LaboratorioOut(LaboratorioCreate):
@@ -513,12 +558,14 @@ class LaboratorioOut(LaboratorioCreate):
 
 
 class ReservaCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     laboratorio_id: int
-    data: str
-    horario_inicio: str
-    horario_fim: str
+    data: str = Field(min_length=8, max_length=20)
+    horario_inicio: str = Field(min_length=4, max_length=10)
+    horario_fim: str = Field(min_length=4, max_length=10)
     turma_id: Optional[int] = None
-    objetivo: Optional[str] = None
+    objetivo: Optional[str] = Field(default=None, max_length=1000)
 
 
 class ReservaOut(ReservaCreate):

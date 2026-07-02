@@ -98,8 +98,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     STRICT_POST_PREFIXES = (
         "/api/auth/cadastro",
         "/api/auth/refresh",
+        "/api/auth/mfa/setup",
+        "/api/auth/mfa/confirm",
+        "/api/auth/responsavel/vincular",
         "/api/auth/password-reset",
         "/api/auth/magic-link",
+        "/api/push/subscribe",
         "/api/contracts/public",
         "/api/contracts/",
         "/api/suporte/tickets",
@@ -110,6 +114,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         path = request.url.path.rstrip("/") or "/"
         method = request.method.upper()
         ip = _client_ip(request)
+
+        if getenv("ATLAS_DISABLE_RATE_LIMIT", "").lower() in {"1", "true", "yes", "on"}:
+            return await call_next(request)
 
         if path == "/api/auth/login" and method == "POST":
             now = datetime.utcnow()

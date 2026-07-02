@@ -167,7 +167,7 @@ export const api = {
       hasPendingToken: () => hasMfaPendingToken(),
       verify: (totp_code) => request('POST', '/auth/mfa/verify', { totp_code }),
       backupVerify: (backup_code) => request('POST', '/auth/mfa/backup-verify', { backup_code }),
-      setup: () => request('POST', '/auth/mfa/setup'),
+      setup: (senha = null) => request('POST', '/auth/mfa/setup', senha ? { senha } : {}),
       confirm: (totp_code) => request('POST', '/auth/mfa/confirm', { totp_code }),
       disable: (senha, totp_code) => request('POST', '/auth/mfa/disable', { senha, totp_code }),
       regenerateBackupCodes: (totp_code) => request('POST', '/auth/mfa/backup-codes/regenerate', { totp_code }),

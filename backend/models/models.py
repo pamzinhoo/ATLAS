@@ -47,6 +47,8 @@ class Usuario(Base):
     email_verification_tokens = relationship("EmailVerificationToken", back_populates="usuario")
     mfa_enabled = Column(Boolean, default=False)
     mfa_secret_enc = Column(String(500), nullable=True)
+    mfa_pending_secret_enc = Column(String(500), nullable=True)
+    mfa_pending_created_at = Column(DateTime(timezone=True), nullable=True)
     provider = Column(String(50), nullable=True)
     provider_sub = Column(String(500), nullable=True)
     refresh_tokens = relationship("RefreshToken", back_populates="usuario", cascade="all, delete-orphan")
@@ -196,6 +198,10 @@ class Coordenador(Base):
 
 class Responsavel(Base):
     __tablename__ = "responsaveis"
+    __table_args__ = (
+        UniqueConstraint("aluno_id", name="uq_responsaveis_aluno_id"),
+    )
+
     id = Column(Integer, primary_key=True, index=True)
     usuario_id = Column(Integer, ForeignKey("usuarios.id"), unique=True, nullable=False)
     aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=True)
