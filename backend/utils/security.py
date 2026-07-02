@@ -166,6 +166,16 @@ def hash_token(raw: str) -> str:
     return sha256(raw.encode()).hexdigest()
 
 
+def invalidate_user_sessions(db: Session, user) -> None:
+    from models.models import RefreshToken
+
+    user.session_version = int(getattr(user, "session_version", 0) or 0) + 1
+    db.query(RefreshToken).filter(
+        RefreshToken.usuario_id == user.id,
+        RefreshToken.revoked_at == None,
+    ).update({"revoked_at": datetime.utcnow()}, synchronize_session=False)
+
+
 def _assert_safe_payload(data: dict) -> None:
     leaked = _JWT_FORBIDDEN_KEYS & set(data.keys())
     if leaked:
@@ -312,6 +322,12 @@ def get_current_user(
     user = db.query(Usuario).filter(Usuario.id == int(user_id)).first()
     if not user or not user.ativo:
         raise HTTPException(status_code=401, detail="Usuario nao encontrado ou inativo")
+    try:
+        token_session_version = int(payload.get("session_version") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=401, detail="Token invalido")
+    if token_session_version != int(getattr(user, "session_version", 0) or 0):
+        raise HTTPException(status_code=401, detail="Token invalido")
 
     setattr(user, "modo_suporte", bool(payload.get("modo_suporte")))
     setattr(user, "impersonated_by", int(payload["impersonated_by"]) if payload.get("impersonated_by") else None)

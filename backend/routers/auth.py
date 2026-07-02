@@ -22,6 +22,7 @@ from utils.security import (
     verify_password, hash_password, create_access_token, create_refresh_token,
     decode_token, validate_email_domain, get_current_user, require_perfil,
     get_user_access_status, hash_token,
+    invalidate_user_sessions,
     MFA_MANDATORY_PROFILES, encrypt_totp_secret, decrypt_totp_secret,
     generate_totp_secret, verify_totp, totp_provisioning_uri,
     validate_nome_seguro, validate_email_formato, validate_senha_caracteres, validate_senha_forte,
@@ -324,6 +325,7 @@ def _generate_backup_codes(db: Session, user: Usuario) -> list[str]:
 
 def _build_full_login_dict(db: Session, user: Usuario) -> dict:
     access = get_user_access_status(user)
+    code_fields = _responsavel_code_fields(user, access)
     return {
         "perfil": user.perfil.value,
         "nome": user.nome,
@@ -332,13 +334,13 @@ def _build_full_login_dict(db: Session, user: Usuario) -> dict:
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
         "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil),
-        "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
+        "codigo_responsavel": code_fields["codigo_responsavel"],
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
         "escola_vinculada_em": user.escola_vinculada_em,
         "email_verificado": bool(user.email_verificado),
         "access_status": access["status"],
-        "access_token_responsavel": access.get("token"),
+        "access_token_responsavel": code_fields["access_token_responsavel"],
     }
 
 
@@ -525,6 +527,7 @@ def _build_token_response(user: Usuario) -> TokenResponse:
         "sub": str(user.id),
         "perfil": user.perfil.value,
         "escola_id": user.escola_id,
+        "session_version": int(getattr(user, "session_version", 0) or 0),
     }
     access_delta = timedelta(minutes=settings.ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES if _is_admin_user(user) else settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     refresh_delta = timedelta(minutes=settings.ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES) if _is_admin_user(user) else None
@@ -539,6 +542,15 @@ def _build_token_response(user: Usuario) -> TokenResponse:
         pacotes=list(user.escola.pacotes or []) if user.escola else [],
         pacote_redes_sociais_links=user.escola.pacote_redes_sociais_links if user.escola else None,
     )
+
+
+def _responsavel_code_fields(user: Usuario, access: dict) -> dict:
+    if user.perfil == PerfilEnum.aluno and access.get("status") == "pending_responsible" and user.aluno:
+        return {
+            "codigo_responsavel": user.aluno.codigo_responsavel,
+            "access_token_responsavel": access.get("token"),
+        }
+    return {"codigo_responsavel": None, "access_token_responsavel": None}
 
 
 def _create_default_user(
@@ -706,6 +718,7 @@ def _google_finish_html(
         aluno_turma = user.aluno.turma if user.aluno else None
         responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
         access = get_user_access_status(user)
+        code_fields = _responsavel_code_fields(user, access)
         
         token_data = {
             "perfil": user.perfil.value,
@@ -715,13 +728,13 @@ def _google_finish_html(
             "escola_nome": user.escola.nome if user.escola else None,
             "pacotes": list(user.escola.pacotes or []) if user.escola else [],
             "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
-            "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
+            "codigo_responsavel": code_fields["codigo_responsavel"],
             "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
             "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
             "escola_vinculada_em": user.escola_vinculada_em,
             "email_verificado": bool(user.email_verificado),
             "access_status": access["status"],
-            "access_token_responsavel": access.get("token"),
+            "access_token_responsavel": code_fields["access_token_responsavel"],
         }
         mfa_mandatory = _mfa_mandatory_for_user(user)
         if _requires_mfa_login_challenge(user):
@@ -885,7 +898,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         responsavel = db.query(Responsavel).filter(Responsavel.usuario_id == user.id).first()
         if responsavel:
             responsavel.aluno_id = aluno.id
-    user.email_verificado = True
+    user.email_verificado = perfil != "responsavel"
     log = Auditoria(
         usuario_id=user.id,
         acao="cadastro",
@@ -909,6 +922,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
     aluno_turma = user.aluno.turma if user.aluno else None
     responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
     access = get_user_access_status(user)
+    code_fields = _responsavel_code_fields(user, access)
 
     return {
         "perfil": user.perfil.value,
@@ -918,14 +932,14 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
         "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
-        "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
+        "codigo_responsavel": code_fields["codigo_responsavel"],
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
         "escola_vinculada_em": user.escola_vinculada_em,
         "email_verificado": bool(user.email_verificado),
         "email_verification_sent": email_sent,
         "access_status": access["status"],
-        "access_token_responsavel": access.get("token"),
+        "access_token_responsavel": code_fields["access_token_responsavel"],
     }
 
 
@@ -1104,6 +1118,14 @@ def refresh_token(
     if not user or not user.ativo:
         _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Usuario nao encontrado")
+    try:
+        token_session_version = int(payload.get("session_version") or 0)
+    except (TypeError, ValueError):
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Token invalido")
+    if token_session_version != int(getattr(user, "session_version", 0) or 0):
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Token invalido")
 
     ip = request.client.host if request.client else None
     ua = request.headers.get("user-agent")
@@ -1175,6 +1197,7 @@ def refresh_token(
     aluno_turma = user.aluno.turma if user.aluno else None
     responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
     access = get_user_access_status(user)
+    code_fields = _responsavel_code_fields(user, access)
 
     return {
         "perfil": user.perfil.value,
@@ -1184,13 +1207,13 @@ def refresh_token(
         "escola_nome": user.escola.nome if user.escola else None,
         "pacotes": list(user.escola.pacotes or []) if user.escola else [],
         "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil),
-        "codigo_responsavel": user.aluno.codigo_responsavel if user.aluno else None,
+        "codigo_responsavel": code_fields["codigo_responsavel"],
         "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
         "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
         "escola_vinculada_em": user.escola_vinculada_em,
         "email_verificado": bool(user.email_verificado),
         "access_status": access["status"],
-        "access_token_responsavel": access.get("token"),
+        "access_token_responsavel": code_fields["access_token_responsavel"],
     }
 
 
@@ -1203,6 +1226,7 @@ def get_me(
     aluno_turma = current_user.aluno.turma if current_user.aluno else None
     responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
     access = get_user_access_status(current_user)
+    code_fields = _responsavel_code_fields(current_user, access)
     return {
         "id": current_user.id,
         "nome": current_user.nome,
@@ -1218,7 +1242,7 @@ def get_me(
         "aluno_nome": current_user.nome if current_user.aluno else None,
         "aluno_turma_id": aluno_turma.id if aluno_turma else None,
         "aluno_turma_nome": aluno_turma.nome if aluno_turma else None,
-        "codigo_responsavel": current_user.aluno.codigo_responsavel if current_user.aluno else None,
+        "codigo_responsavel": code_fields["codigo_responsavel"],
         "responsavel_vinculado": bool(current_user.responsavel and current_user.responsavel.aluno_id),
         "responsavel_aluno_id": current_user.responsavel.aluno_id if current_user.responsavel else None,
         "responsavel_aluno_nome": responsavel_aluno.usuario.nome if responsavel_aluno and responsavel_aluno.usuario else None,
@@ -1228,7 +1252,7 @@ def get_me(
         "escola_vinculada_em": current_user.escola_vinculada_em,
         "email_verificado": bool(current_user.email_verificado),
         "access_status": access["status"],
-        "access_token_responsavel": access.get("token"),
+        "access_token_responsavel": code_fields["access_token_responsavel"],
         "modo_suporte": bool(getattr(current_user, "modo_suporte", False)),
         "impersonated_by": getattr(current_user, "impersonated_by", None),
         "suporte_sessao_id": getattr(current_user, "suporte_sessao_id", None),
@@ -1239,7 +1263,7 @@ def get_me(
 
 @router.get("/debug-token")
 def debug_token(request: Request, db: Session = Depends(get_db)):
-    if not settings.DEV_MODE:
+    if not settings.debug_endpoints_enabled():
         raise HTTPException(status_code=404, detail="Nao encontrado")
 
     auth_header = request.headers.get("authorization") or ""
@@ -1328,8 +1352,6 @@ def vincular_responsavel(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("responsavel")),
 ):
-    if not current_user.email_verificado:
-        raise HTTPException(status_code=403, detail="Confirme seu e-mail para continuar.")
     codigo = (body.codigo or "").strip().upper()
     if not codigo:
         raise HTTPException(status_code=400, detail="Informe o codigo de responsavel.")
@@ -1823,10 +1845,7 @@ def password_reset_confirm(body: PasswordResetConfirmBody, request: Request, res
     db_token.used_at = now
 
     # Revoke all active refresh tokens — forces re-authentication on all devices
-    db.query(RefreshToken).filter(
-        RefreshToken.usuario_id == user.id,
-        RefreshToken.revoked_at.is_(None),
-    ).update({"revoked_at": now}, synchronize_session=False)
+    invalidate_user_sessions(db, user)
 
     _audit(db, user.id, "password_reset_concluido", ip)
     db.commit()

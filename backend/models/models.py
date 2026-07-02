@@ -29,6 +29,7 @@ class Usuario(Base):
     telefone = Column(String(20), nullable=True)
     consentimento_lgpd = Column(Boolean, default=False)
     email_verificado = Column(Boolean, default=False)
+    session_version = Column(Integer, default=0)
     escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True)
     escola_vinculada_em = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

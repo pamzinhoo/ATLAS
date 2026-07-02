@@ -24,7 +24,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
-        if not settings.DEV_MODE:
+        if not settings.local_dev_runtime():
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
             # CSP conservadora para API; não força política no frontend estático.
             if request.url.path.startswith("/api"):
@@ -40,7 +40,7 @@ class CsrfProtectionMiddleware(BaseHTTPMiddleware):
                 origin = request.headers.get("origin")
                 referer = request.headers.get("referer")
                 source = origin or referer
-                if not source and not settings.DEV_MODE:
+                if not source and not settings.local_dev_runtime():
                     return JSONResponse(status_code=403, content={"detail": "Origem ausente"})
                 if source:
                     source_origin = _origin(source)

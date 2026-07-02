@@ -1,5 +1,10 @@
 import { api } from './api.js';
 
+function persistableUser(user = {}) {
+  const { codigo_responsavel, access_token_responsavel, ...safeUser } = user || {};
+  return safeUser;
+}
+
 export const auth = {
   user: null,
 
@@ -51,7 +56,7 @@ export const auth = {
       impersonated_by: data.impersonated_by || null,
       suporte_sessao_id: data.suporte_sessao_id || null,
     };
-    store.setItem('atlas_user', JSON.stringify(this.user));
+    store.setItem('atlas_user', JSON.stringify(persistableUser(this.user)));
   },
 
   async logout() {
@@ -153,7 +158,7 @@ export const auth = {
     };
     const rawLocal = localStorage.getItem('atlas_user');
     const targetStore = rawLocal ? localStorage : sessionStorage;
-    targetStore.setItem('atlas_user', JSON.stringify(this.user));
+    targetStore.setItem('atlas_user', JSON.stringify(persistableUser(this.user)));
   },
 
   getAccessStatus() {

@@ -47,10 +47,11 @@ from models.models import (
     Comunicado,
     SuporteSessao,
 )
-from schemas.schemas import FinalizarSuporteRequest, SuporteEntrarRequest, AdminUsuarioCreate, ResetSenhaRequest
+from schemas.schemas import FinalizarSuporteRequest, SuporteEntrarRequest, AdminUsuarioCreate, ResetSenhaRequest, AtribuirEscolaRequest
 from utils.security import (
     block_support_mode, create_access_token, decode_token, hash_password, require_perfil,
     validate_email_domain, validate_nome_seguro, validate_email_formato, validate_senha_caracteres, validate_senha_forte,
+    invalidate_user_sessions,
 )
 from utils.planos import check_limite_plano, planos_da_escola
 
@@ -972,6 +973,11 @@ def create_usuario(body: AdminUsuarioCreate, db: Session = Depends(get_db), curr
     _tipo_limite = {"aluno": "alunos", "professor": "professores", "responsavel": "responsaveis"}.get(perfil_val)
     if _tipo_limite:
         check_limite_plano(db, escola_id, _tipo_limite)
+    turma_id = data.get("turma_id")
+    if turma_id:
+        turma = db.query(Turma).filter(Turma.id == turma_id, Turma.ativo == True).first()
+        if not turma or turma.escola_id != escola_id:
+            raise HTTPException(403, "Turma nao pertence a escola informada")
 
     user = Usuario(
         nome=nome,
@@ -998,7 +1004,7 @@ def create_usuario(body: AdminUsuarioCreate, db: Session = Depends(get_db), curr
             usuario_id=user.id,
             matricula=matricula,
             codigo_responsavel=_generate_unique_responsavel_code(db),
-            turma_id=data.get("turma_id"),
+            turma_id=turma_id,
         ))
     elif perfil_val == "responsavel":
         db.add(Responsavel(usuario_id=user.id))
@@ -1017,6 +1023,7 @@ def toggle_usuario(user_id: int, db: Session = Depends(get_db), current_user: Us
     if user.perfil == PerfilEnum.admin:
         raise HTTPException(403, "Admin nao pode ser gerenciado por esta tela")
     user.ativo = not user.ativo
+    invalidate_user_sessions(db, user)
     _log(db, current_user, "update", "usuarios", user.id, {"ativo": user.ativo})
     db.commit()
     return {"ativo": user.ativo}
@@ -1035,22 +1042,26 @@ def reset_senha(user_id: int, body: ResetSenhaRequest, db: Session = Depends(get
     if not validate_senha_caracteres(nova):
         raise HTTPException(400, "Senha contem caracteres invalidos (use letras, numeros ou simbolos comuns).")
     user.senha_hash = hash_password(nova)
+    invalidate_user_sessions(db, user)
     _log(db, current_user, "update", "usuarios", user.id, {"senha": "reset"})
     db.commit()
     return {"message": "Senha redefinida com sucesso"}
 
 
 @router.put("/usuarios/{user_id}/escola")
-def atribuir_escola(user_id: int, body: dict, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+def atribuir_escola(user_id: int, body: AtribuirEscolaRequest, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
     user = db.query(Usuario).filter(Usuario.id == user_id).first()
     if not user:
         raise HTTPException(404, "Usuario nao encontrado")
     if user.perfil == PerfilEnum.admin:
         raise HTTPException(403, "Admin nao pode ser vinculado a escola")
-    escola_id = body.get("escola_id")
+    escola_id = body.escola_id
     if escola_id and not db.query(Escola).filter(Escola.id == escola_id).first():
         raise HTTPException(404, "Escola nao encontrada")
+    changed = user.escola_id != escola_id
     user.escola_id = escola_id
+    if changed:
+        invalidate_user_sessions(db, user)
     _log(db, current_user, "update", "usuarios", user.id, {"escola_id": escola_id})
     db.commit()
     return {"message": "Escola atribuida"}
@@ -1466,8 +1477,8 @@ def baixar_backup(filename: str, _=Depends(admin_only)):
 
 @router.post("/sistema/reset-test-data")
 def reset_test_data(_=Depends(admin_only)):
-    if not settings.DEV_MODE and not settings.ENABLE_DANGEROUS_ADMIN_ACTIONS:
-        raise HTTPException(403, "Reset de dados esta desabilitado em producao.")
+    if not settings.dangerous_admin_actions_allowed():
+        raise HTTPException(403, "Reset de dados esta habilitado apenas em desenvolvimento local explicito.")
     from seed import seed
 
     seed(reset=True)
@@ -1476,8 +1487,8 @@ def reset_test_data(_=Depends(admin_only)):
 
 @router.post("/sistema/reset-all-data")
 def reset_all_data(_=Depends(admin_only)):
-    if not settings.DEV_MODE and not settings.ENABLE_DANGEROUS_ADMIN_ACTIONS:
-        raise HTTPException(403, "Reset total esta desabilitado em producao.")
+    if not settings.dangerous_admin_actions_allowed():
+        raise HTTPException(403, "Reset total esta habilitado apenas em desenvolvimento local explicito.")
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     return {"message": "Banco totalmente limpo."}

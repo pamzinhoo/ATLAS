@@ -20,6 +20,7 @@ from utils.security import (
     validate_email_formato,
     validate_senha_caracteres,
     validate_senha_forte,
+    invalidate_user_sessions,
 )
 from utils.planos import check_limite_plano
 
@@ -287,6 +288,7 @@ def delete_aluno(aluno_id: int, db: Session = Depends(get_db), current_user=Depe
     if eid is not None and aluno.usuario and aluno.usuario.escola_id != eid:
         raise HTTPException(403, "Acesso negado")
     aluno.usuario.ativo = False
+    invalidate_user_sessions(db, aluno.usuario)
     db.commit()
     return {"message": "Aluno desativado"}
 
@@ -372,6 +374,7 @@ def delete_professor(prof_id: int, db: Session = Depends(get_db), current_user=D
     if eid is not None and prof.usuario and prof.usuario.escola_id != eid:
         raise HTTPException(403, "Acesso negado")
     prof.usuario.ativo = False
+    invalidate_user_sessions(db, prof.usuario)
     db.commit()
     return {"message": "Professor desativado"}
 
@@ -537,8 +540,12 @@ def update_usuario(user_id: int, body: UsuarioUpdate, db: Session = Depends(get_
     user = q.first()
     if not user:
         raise HTTPException(404, "Usuário não encontrado")
-    for k, v in body.model_dump(exclude_none=True).items():
+    dados = body.model_dump(exclude_none=True)
+    old_ativo = user.ativo
+    for k, v in dados.items():
         setattr(user, k, v)
+    if "ativo" in dados and user.ativo != old_ativo:
+        invalidate_user_sessions(db, user)
     db.commit()
     db.refresh(user)
     return user

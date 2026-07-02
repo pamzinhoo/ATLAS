@@ -12,8 +12,8 @@ from models.models import Escola
 
 
 def reset_database():
-    if not settings.DEV_MODE and os.getenv("ALLOW_PROD_SEED_RESET") != "true":
-        raise RuntimeError("Reset de seed bloqueado em producao. Defina ALLOW_PROD_SEED_RESET=true apenas se tiver certeza.")
+    if not settings.dangerous_admin_actions_allowed():
+        raise RuntimeError("Reset de seed bloqueado. Requer DEV_MODE local e ENABLE_DANGEROUS_ADMIN_ACTIONS=true.")
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
 

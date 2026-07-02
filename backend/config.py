@@ -15,6 +15,7 @@ def _is_deployed_runtime_env() -> bool:
 
 
 PRODUCTION_FRONTEND_ORIGINS = ("https://atlasschoolhub.netlify.app",)
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 class Settings(BaseSettings):
@@ -65,7 +66,7 @@ class Settings(BaseSettings):
         if self.FRONTEND_URL:
             origins.append(self.FRONTEND_URL.strip())
         origins.extend(PRODUCTION_FRONTEND_ORIGINS)
-        if self.DEV_MODE:
+        if self.local_dev_runtime():
             origins.extend([
                 "http://localhost:3000",
                 "http://127.0.0.1:3000",
@@ -77,8 +78,21 @@ class Settings(BaseSettings):
             ])
         return list(dict.fromkeys([origin for origin in origins if origin]))
 
+    def local_dev_runtime(self) -> bool:
+        if not self.DEV_MODE or _is_deployed_runtime_env():
+            return False
+        backend_host = urlparse(self.BACKEND_URL or "").hostname or ""
+        frontend_host = urlparse(self.FRONTEND_URL or "").hostname or ""
+        return (not backend_host or backend_host in LOCAL_HOSTS) and (not frontend_host or frontend_host in LOCAL_HOSTS)
+
     def deployed_runtime(self) -> bool:
-        return _is_deployed_runtime_env() or not self.DEV_MODE
+        return _is_deployed_runtime_env() or not self.local_dev_runtime()
+
+    def debug_endpoints_enabled(self) -> bool:
+        return self.local_dev_runtime()
+
+    def dangerous_admin_actions_allowed(self) -> bool:
+        return self.local_dev_runtime() and bool(self.ENABLE_DANGEROUS_ADMIN_ACTIONS)
 
     def cookie_secure(self) -> bool:
         value = self.COOKIE_SECURE
@@ -107,8 +121,7 @@ class Settings(BaseSettings):
         backend_host = urlparse(self.BACKEND_URL or "").hostname or ""
         if not backend_host:
             return False
-        local_hosts = {"localhost", "127.0.0.1", "::1"}
-        if backend_host in local_hosts:
+        if backend_host in LOCAL_HOSTS:
             return False
         frontend_origins = []
         if self.FRONTEND_URL:
@@ -117,7 +130,7 @@ class Settings(BaseSettings):
         frontend_origins.extend(PRODUCTION_FRONTEND_ORIGINS)
         for origin in frontend_origins:
             frontend_host = urlparse(origin or "").hostname or ""
-            if frontend_host and frontend_host not in local_hosts and frontend_host != backend_host:
+            if frontend_host and frontend_host not in LOCAL_HOSTS and frontend_host != backend_host:
                 return True
         return False
 
@@ -128,18 +141,18 @@ class Settings(BaseSettings):
 settings = Settings()
 _IS_RENDER = _is_deployed_runtime_env()
 
-# Em DEV_MODE, permitir qualquer dominio de e-mail para facilitar testes
-if settings.DEV_MODE:
+# Em desenvolvimento local, permitir qualquer dominio de e-mail para facilitar testes
+if settings.local_dev_runtime():
     settings.ALLOWED_EMAIL_DOMAINS = [""]  # sufixo vazio = qualquer email
 
 PYTHON_PATH = sys.executable
 if not settings.SECRET_KEY:
-    if settings.DEV_MODE and not _IS_RENDER:
+    if settings.local_dev_runtime() and not _IS_RENDER:
         settings.SECRET_KEY = token_urlsafe(48)
     else:
         raise RuntimeError("SECRET_KEY deve ser definido fora do codigo em producao.")
 
-if not settings.DEV_MODE or _IS_RENDER:
+if not settings.local_dev_runtime() or _IS_RENDER:
     if len(settings.SECRET_KEY) < 48:
         raise RuntimeError("SECRET_KEY de producao deve ter pelo menos 48 caracteres aleatorios.")
     if settings.DATABASE_URL.startswith("sqlite"):

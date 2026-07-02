@@ -6,12 +6,16 @@ from models.models import PerfilEnum
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
 class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: str
     senha: str
     lembrar: bool = False
 
 
 class CadastroRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     nome: str
     email: str
     senha: str
@@ -37,6 +41,8 @@ class TokenResponse(BaseModel):
 
 
 class RefreshRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     refresh_token: str
 
 
@@ -108,6 +114,8 @@ class UsuarioOut(UsuarioBase):
 
 
 class UsuarioUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     nome: Optional[str] = None
     telefone: Optional[str] = None
     foto_url: Optional[str] = None
@@ -180,6 +188,12 @@ class ResetSenhaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     senha: str = Field(min_length=8, max_length=128)
+
+
+class AtribuirEscolaRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    escola_id: Optional[int] = None
 
 
 class TicketSuporteCreate(BaseModel):

@@ -72,6 +72,7 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "usuarios", "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "usuarios", "escola_vinculada_em", "TIMESTAMP NULL")
         _add_col_if_missing(conn, insp, "usuarios", "email_verificado", "BOOLEAN DEFAULT FALSE")
+        _add_col_if_missing(conn, insp, "usuarios", "session_version", "INTEGER DEFAULT 0")
         if first_email_verification_migration and "usuarios" in insp.get_table_names():
             conn.execute(text("UPDATE usuarios SET email_verificado = TRUE"))
 
@@ -195,13 +196,15 @@ def _run_migrations():
 
 _run_migrations()
 
+_debug_docs_enabled = settings.debug_endpoints_enabled()
+
 app = FastAPI(
     title="ATLAS API",
     description="Ambiente Tecnológico de Logística Acadêmica e Serviços",
     version="2.0.0",
-    docs_url="/docs" if settings.DEV_MODE else None,
-    redoc_url="/redoc" if settings.DEV_MODE else None,
-    openapi_url="/openapi.json" if settings.DEV_MODE else None,
+    docs_url="/docs" if _debug_docs_enabled else None,
+    redoc_url="/redoc" if _debug_docs_enabled else None,
+    openapi_url="/openapi.json" if _debug_docs_enabled else None,
 )
 
 app.add_middleware(SecurityHeadersMiddleware)
