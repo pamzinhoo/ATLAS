@@ -20,13 +20,13 @@
 | SEC-003 | Alta | Sessoes | `/api/admin-global/usuarios/{id}/senha`, `/toggle`, `/escola` | Corrigido na Fase 1: `session_version` e revogacao de refresh em acoes criticas | Tokens antigos deixam de ser aceitos apos mudanca sensivel | P0 |
 | SEC-004 | Alta | Responsavel | `/api/auth/cadastro`, `/responsavel/vincular` | Corrigido na Fase 1: responsavel novo nasce com `email_verificado=false` sem bloquear login basico | Sistema deixa de fingir verificacao de email; vinculo por codigo permanece | P0 |
 | SEC-005 | Media | Debug/Auth | `/api/auth/debug-token` | Endpoint sem auth em `DEV_MODE` retorna claims e status de decode | Ajuda enumeracao/diagnostico indevido se DEV_MODE vazar | P1 |
-| SEC-006 | Media | Banco/Concorrencia | `Responsavel.aluno_id`, cadastro/vinculo responsavel | Unicidade de aluno-responsavel e aplicada so por codigo Python, nao por constraint | Corrida pode criar mais de um responsavel para mesmo aluno | P1 |
-| SEC-007 | Media | Validacao | `schemas.py`, `admin_global.py`, `push_notifications.py` | Parcialmente corrigido na Fase 1: schemas auth/admin sensiveis e atribuicao de escola foram endurecidos | Reduz mass assignment em perfil/escola/status no recorte critico; validacoes antigas seguem para Fase 2/3 | P1 |
-| SEC-008 | Media | Reservas | `/api/laboratorios/reservas` | `turma_id` da reserva nao e validado contra a escola | Inconsistencia multi-escola e possivel referencia cruzada | P1 |
-| SEC-009 | Media | MFA | `/api/auth/mfa/setup` | Endpoint retorna segredo TOTP bruto enquanto setup nao e concluido | Exposicao do seed MFA em tela/local se sessao estiver comprometida | P2 |
-| SEC-010 | Media | Refresh Token | `/api/auth/refresh` | Refresh token tambem e aceito no body, alem do cookie HttpOnly | Encoraja fluxo menos seguro e aumenta chance de token fora do cookie | P2 |
-| SEC-011 | Baixa | Logs/Auditoria | `utils/security.py`, `notas.py` | Logs registram metadados de JWT e auditoria guarda payload de notas | Vazamento operacional de dados pessoais/academicos em logs | P2 |
-| SEC-012 | Baixa | Push | `/api/push/subscribe` | Campos de subscription nao tem limite/formato | Abuso de armazenamento e dados malformados | P3 |
+| SEC-006 | Media | Banco/Concorrencia | `Responsavel.aluno_id`, cadastro/vinculo responsavel | Fase 3 adicionou auditoria segura de duplicados legados antes do indice unico | Deploy consegue detectar duplicados sem apagar dados; saneamento manual ainda e operacional | P1 |
+| SEC-007 | Media | Validacao | `schemas.py`, `admin_global.py`, `push_notifications.py` | Fase 3 tipou `FrequenciaBatch.registros`; schemas sensiveis priorizados rejeitam extras | Reduz mass assignment e payloads malformados no batch de frequencia | P1 |
+| SEC-008 | Media | Reservas | `/api/laboratorios/reservas` | Corrigido na Fase 2: `turma_id` e validado contra a escola e professor precisa vinculo com a turma | Bloqueia referencia cruzada entre escolas em reservas | P1 |
+| SEC-009 | Media | MFA | `/api/auth/mfa/setup` | Fase 3 adicionou expiracao/limpeza do segredo pendente e senha obrigatoria no setup autenticado | Reduz janela de abuso do segredo pendente; segredo ainda aparece uma vez para provisionamento | P2 |
+| SEC-010 | Media | Refresh Token | `/api/auth/refresh` | Fase 3 documentou contrato web/mobile: producao web cookie-only; mobile precisa fluxo dedicado | Evita body generico inseguro fora de dev local | P2 |
+| SEC-011 | Baixa | Logs/Auditoria | `utils/security.py`, `notas.py`, `auth.py` | Fase 4 adicionou mascaramento para auditorias novas de auth/MFA/vinculo e eventos sensiveis | Reduz risco de tokens/codigos/segredos em auditoria; payloads academicos antigos seguem para fase futura | P3 |
+| SEC-012 | Baixa | Push | `/api/push/subscribe` | Corrigido na Fase 3: limite por usuario, endpoint HTTPS, chaves limitadas, dedupe e unsubscribe proprio | Reduz abuso de armazenamento e payloads malformados | P3 |
 | SEC-013 | Informativa | Uploads | `/uploads/fotos/*` | Fotos sao publicas por design | Confirmar se nunca armazenam arquivo privado ou documento | P3 |
 
 ## Achados detalhados
@@ -133,6 +133,15 @@
 - Quem poderia abusar: usuarios que tenham o mesmo codigo e tentem vincular em paralelo; tambem pode ocorrer por falha operacional.
 - Como confirmar de forma segura: em banco de teste, simular duas transacoes concorrentes com o mesmo `codigo_responsavel` e observar se ambas conseguem inserir/atualizar antes de uma constraint bloquear.
 - Correcao recomendada: adicionar constraint unica parcial/estrategia equivalente para `responsaveis.aluno_id` quando nao nulo, ou formalizar suporte a multiplos responsaveis e ajustar regras.
+- Status Fase 2: Corrigido para a regra atual de 1 responsavel por aluno.
+- Status antes/depois: antes, cadastro e `/responsavel/vincular` faziam apenas consulta antes do commit; depois, ambos usam busca com lock, helper unico de vinculo, rodam `flush()` antes do commit, convertem `IntegrityError` em `409`, limpam `aluno.codigo_responsavel` apos o uso e o modelo/migracao criam `uq_responsaveis_aluno_id` quando nao ha duplicados legados.
+- Arquivos alterados: `backend/models/models.py`, `backend/main.py`, `backend/routers/auth.py`.
+- Status Fase 3: Mitigacao operacional adicionada.
+- Status antes/depois Fase 3: antes, a migracao pulava o indice unico se houvesse duplicados, mas nao havia ferramenta dedicada para listar os registros; depois, `tools/audit_responsavel_duplicates.py` lista `aluno_id`, responsaveis e e-mails duplicados sem alterar dados e retorna exit code 1 quando encontra conflito.
+- Arquivos alterados na Fase 3: `tools/audit_responsavel_duplicates.py`.
+- Como corrigir manualmente: rodar o script em staging/producao com a `DATABASE_URL` correta, revisar cada aluno duplicado com a escola, decidir qual responsavel permanece vinculado, desvincular/regularizar os demais por processo administrativo e so entao aplicar/confirmar o indice unico.
+- Como validar: tentar cadastrar/vincular dois responsaveis com o mesmo codigo; o segundo deve receber `409`. Conferir que aluno ja vinculado nao recebe novo codigo em login e que o banco possui indice unico quando nao ha duplicados.
+- Risco residual: se o banco existente ja tiver alunos com mais de um responsavel, a migracao ainda pula o indice unico para nao derrubar deploy; esses registros precisam ser saneados manualmente antes da constraint.
 - Risco de quebrar funcionalidade ao corrigir: medio; bancos existentes podem ter duplicados que precisam ser reconciliados.
 
 ### SEC-007  Validacao de entrada inconsistente em schemas e rotas antigas
@@ -150,8 +159,14 @@
 - Status Fase 1: Parcialmente corrigido na Fase 1 para o recorte sensivel de autorizacao/mass assignment.
 - Status antes/depois: antes, auth aceitava campos extras e `/admin-global/usuarios/{id}/escola` usava `body: dict`; depois, `LoginRequest`, `CadastroRequest`, `RefreshRequest`, `UsuarioUpdate` e `AtribuirEscolaRequest` usam `extra="forbid"`, e atribuicao de escola usa schema tipado. Criacao admin de aluno agora valida que `turma_id` pertence a `escola_id` informada.
 - Arquivos alterados: `backend/schemas/schemas.py`, `backend/routers/admin_global.py`, `backend/routers/admin.py`.
+- Status Fase 2: Parcialmente ampliado para MFA, reset/magic link, suporte, aluno, notas, frequencia, laboratorios/reservas e push subscriptions.
+- Status antes/depois Fase 2: antes, esses modelos aceitavam campos extras ou strings sem limite; depois, usam `ConfigDict(extra="forbid")` e limites basicos com `Field(...)` nos payloads de entrada priorizados.
+- Arquivos alterados na Fase 2: `backend/schemas/schemas.py`, `backend/routers/push_notifications.py`.
+- Status Fase 3: Ampliado para batch de frequencia.
+- Status antes/depois Fase 3: antes, `FrequenciaBatch.registros` era `List[dict]` e a rota acessava `reg["aluno_id"]`/`reg.get(...)`; depois, `FrequenciaBatchRegistro` tipa `aluno_id`, `presente`, `justificado` e `observacao`, rejeita extras e limita tamanho/lista.
+- Arquivos alterados na Fase 3: `backend/schemas/schemas.py`, `backend/routers/frequencia.py`.
 - Como validar: enviar campos extras como `perfil`, `escola_id`, `ativo`, `email_verificado` em login/cadastro/refresh e confirmar 422; enviar campo extra na atribuicao de escola e confirmar 422; criar aluno admin com `turma_id` de outra escola e confirmar 403.
-- Risco residual: schemas antigos fora do recorte de Fase 1, como batches, push subscriptions e modelos escolares amplos, ainda precisam endurecimento nas Fases 2/3.
+- Risco residual: ainda faltam enums/validacoes mais estritas em outros schemas antigos fora do recorte de frequencia/push/auth.
 - Risco de quebrar funcionalidade ao corrigir: medio; frontend pode estar enviando campos extras que hoje sao ignorados.
 
 ### SEC-008  Reserva aceita `turma_id` sem validar pertencimento
@@ -166,6 +181,10 @@
 - Quem poderia abusar: professor, coordenador ou diretor autenticado que envie `turma_id` manualmente.
 - Como confirmar de forma segura: em staging com duas escolas, criar reserva usando laboratorio permitido e `turma_id` de outra escola; verificar se grava.
 - Correcao recomendada: quando `turma_id` vier no body, buscar `Turma` ativa e exigir `Turma.escola_id == escola_id`; para professor, opcionalmente exigir vinculo com a turma.
+- Status Fase 2: Corrigido.
+- Status antes/depois: antes, `Reserva(**body.model_dump())` gravava qualquer `turma_id`; depois, a rota busca `Turma` ativa, exige `Turma.escola_id == escola_id` e, para professor, exige disciplina ativa vinculada a mesma turma.
+- Arquivos alterados: `backend/routers/laboratorios.py`, `backend/schemas/schemas.py`.
+- Como validar: criar reserva com laboratorio da escola correta e `turma_id` de outra escola deve retornar `403`; professor sem disciplina na turma tambem deve receber `403`.
 - Risco de quebrar funcionalidade ao corrigir: baixo; apenas bloqueia referencias invalidas.
 
 ### SEC-009  Setup MFA retorna segredo TOTP bruto
@@ -180,6 +199,14 @@
 - Quem poderia abusar: pessoa com acesso ao navegador durante setup ou codigo malicioso no frontend.
 - Como confirmar de forma segura: iniciar setup MFA em conta de teste e verificar que a chave aparece no campo `mfa-setup-secret`.
 - Correcao recomendada: retornar QR/secret apenas uma vez, limpar segredo pendente apos timeout, exigir senha para setup quando ja autenticado e registrar auditoria com IP; nunca armazenar no frontend.
+- Status Fase 2: Corrigido parcialmente.
+- Status antes/depois: antes, o segredo ficava em `usuarios.mfa_secret_enc` ainda com `mfa_enabled=false`; depois, setup grava em `mfa_pending_secret_enc`, confirmacao valida TOTP antes de mover para `mfa_secret_enc`, falhas entram no rate limit de MFA e ativacao/desativacao invalida sessoes antigas emitindo novos cookies para a sessao atual.
+- Arquivos alterados: `backend/models/models.py`, `backend/main.py`, `backend/routers/auth.py`, `backend/schemas/schemas.py`.
+- Status Fase 3: Endurecido.
+- Status antes/depois Fase 3: antes, o segredo pendente nao tinha timestamp, podia ficar salvo indefinidamente e setup autenticado nao exigia senha; depois, `mfa_pending_created_at` registra criacao, setup/confirm limpam segredo expirado em 15 minutos, setup autenticado exige senha atual e `/mfa/setup/cancel` permite limpar pendencia.
+- Arquivos alterados na Fase 3: `backend/models/models.py`, `backend/main.py`, `backend/routers/auth.py`, `backend/schemas/schemas.py`, `frontend/assets/js/api.js`.
+- Como validar: iniciar setup e enviar TOTP invalido deve manter `mfa_enabled=false`; enviar TOTP valido deve ativar MFA, limpar `mfa_pending_secret_enc` e retornar backup codes; desativar MFA deve exigir senha + TOTP.
+- Risco residual: o segredo TOTP ainda e retornado uma vez em texto para provisionamento do app autenticador; reduzir para QR-only ou exibicao one-time mais controlada fica para fase futura.
 - Risco de quebrar funcionalidade ao corrigir: baixo a medio; usuarios ainda precisam conseguir configurar app autenticador.
 
 ### SEC-010  Refresh token tambem pode ser enviado no body
@@ -194,13 +221,21 @@
 - Quem poderia abusar: atacante que consiga induzir implementacao cliente insegura ou explorar XSS em cliente que guardou refresh fora do cookie.
 - Como confirmar de forma segura: em ambiente local, chamar refresh com cookie e depois com body usando token de teste; confirmar ambos aceitos.
 - Correcao recomendada: aceitar refresh somente pelo cookie HttpOnly para o frontend web; se houver cliente nativo, separar endpoint/fluxo com armazenamento seguro e escopo explicito.
-- Risco de quebrar funcionalidade ao corrigir: medio se houver app mobile/Capacitor usando body.
+- Status Fase 2: Corrigido com compatibilidade local.
+- Status antes/depois: antes, `/api/auth/refresh` aceitava token no body em qualquer ambiente; depois, body e rejeitado fora de `settings.local_dev_runtime()`, e o fallback local gera auditoria `refresh_body_dev_fallback`.
+- Arquivos alterados: `backend/routers/auth.py`, `backend/schemas/schemas.py`.
+- Status Fase 3: Decisao documentada.
+- Status antes/depois Fase 3: antes, o relatorio principal citava risco mobile mas nao havia contrato documentado fora dele; depois, `docs/security-audit.md` define web producao cookie-only, body apenas em dev local e mobile/Capacitor como fluxo dedicado futuro, sem aceitar body generico.
+- Arquivos alterados na Fase 3: `docs/security-audit.md`.
+- Como validar: em producao/staging nao local, refresh com body e sem cookie deve retornar `401`; refresh via cookie continua funcionando.
+- Risco residual: se o app Capacitor depender de body em producao, precisa de fluxo proprio com armazenamento seguro antes de remover o fallback local.
+- Risco de quebrar funcionalidade ao corrigir: medio se houver cliente mobile usando body em ambiente nao local.
 
 ### SEC-011  Logs e auditoria podem carregar dados pessoais/academicos
 
 - Severidade: Baixa
 - Area: Logs, Auditoria, LGPD
-- Arquivo(s): `backend/utils/security.py`, `backend/routers/notas.py`
+- Arquivo(s): `backend/utils/security.py`, `backend/routers/notas.py`, `backend/routers/auth.py`, `backend/routers/laboratorios.py`, `backend/routers/push_notifications.py`
 - Endpoint(s): Auth e notas
 - Trecho/funcao relacionada: logs de refresh/decode com metadados em `backend/utils/security.py:242` e `252`; auditoria de notas com `dados_novos=body.model_dump()` em `backend/routers/notas.py:165` e `193`.
 - Problema: nao ha tokens brutos nos logs, mas ha hash curto/claims nao verificadas e payloads academicos completos em auditoria.
@@ -208,6 +243,11 @@
 - Quem poderia abusar: pessoa com acesso a logs, banco de auditoria ou observabilidade.
 - Como confirmar de forma segura: gerar login/refresh e lancamento de nota em ambiente local; revisar logs e tabela `auditoria` sem imprimir dados reais de producao.
 - Correcao recomendada: reduzir logs JWT para evento + hash curto somente em debug controlado; classificar campos de auditoria, mascarar/minimizar dados pessoais e definir retencao.
+- Status Fase 4: Parcialmente corrigido no recorte de eventos sensiveis novos.
+- Status antes/depois Fase 4: antes, `_audit` gravava `dados_novos` sem filtro comum; depois, `_safe_audit_payload()` mascara tokens, segredos, codigos, senhas, chaves push e e-mails em auditorias novas. Foram adicionados eventos para login falho, refresh rejeitado por body/inativo/session_version, setup MFA iniciado/expirado/falho, falha de vinculo responsavel e rejeicoes cross-school em reservas.
+- Arquivos alterados na Fase 4: `backend/routers/auth.py`, `backend/routers/laboratorios.py`, `backend/routers/push_notifications.py`, `backend/middleware/security.py`.
+- Como validar: revisar os eventos em auditoria e confirmar ausencia de senha, refresh/access token, segredo MFA, codigo completo de responsavel e chaves push completas.
+- Risco residual: auditorias antigas de notas e outros payloads academicos ainda podem conter dados completos; precisa politica de minimizacao/retencao mais ampla.
 - Risco de quebrar funcionalidade ao corrigir: baixo; pode reduzir diagnostico se nao houver logs alternativos.
 
 ### SEC-012  Push subscription sem limites de tamanho/formato
@@ -222,6 +262,12 @@
 - Quem poderia abusar: qualquer usuario autenticado.
 - Como confirmar de forma segura: enviar valores longos em staging e verificar que sao persistidos.
 - Correcao recomendada: adicionar `Field(max_length=...)`, validar endpoint `https://`, limitar quantidade de subscriptions por usuario e remover entradas antigas.
+- Status Fase 2: Corrigido parcialmente com `extra="forbid"` e limites basicos.
+- Status Fase 3: Corrigido no recorte atual.
+- Status antes/depois Fase 3: antes, usuario autenticado podia criar muitas subscriptions e endpoint nao era validado como URL HTTPS; depois, a rota limita a 5 subscriptions por usuario, atualiza endpoint existente, valida `https://`, limita tamanhos, audita criacao/atualizacao/remocao e unsubscribe remove apenas subscription do proprio usuario.
+- Arquivos alterados: `backend/routers/push_notifications.py`.
+- Como validar: enviar endpoint `http://...` deve retornar 400; enviar sexta subscription para o mesmo usuario deve retornar 409; unsubscribe de endpoint inexistente/proprio retorna `deleted=false` sem afetar outros usuarios.
+- Risco residual: nao ha validacao criptografica das chaves Web Push; formato base64url mais estrito pode ser adicionado em fase futura.
 - Risco de quebrar funcionalidade ao corrigir: baixo.
 
 ### SEC-013  Uploads de fotos sao publicos
@@ -260,13 +306,32 @@
 - Checagem manual por leitura: usuario desativado e tokens com `session_version` antigo sao rejeitados em `get_current_user` e `/auth/refresh`; reset de senha self-service/admin e desativacoes admin/diretor chamam `invalidate_user_sessions`; responsavel novo nasce com `email_verificado=false`; codigo de responsavel so retorna para aluno pendente e nao e persistido no storage; reset destrutivo exige runtime local + `ENABLE_DANGEROUS_ADMIN_ACTIONS=true`; schemas sensiveis de auth/admin rejeitam campos extras.
 - Validacao manual recomendada em staging: executar os cenarios listados em cada achado corrigido antes de publicar em producao, especialmente reset/desativacao com tokens antigos e cadastro/vinculo de responsavel.
 
+## Validacao da Fase 2
+
+- Testes executados: `& 'C:\Users\pichau\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m py_compile backend\main.py backend\models\models.py backend\routers\auth.py backend\routers\laboratorios.py backend\routers\push_notifications.py backend\schemas\schemas.py` passou.
+- Git hygiene: `git diff --check` passou sem erros; exibiu apenas avisos de conversao LF/CRLF do Windows. `git status --short` mostrou somente os arquivos alterados nesta fase.
+- Testes tentados e nao concluidos: `python -m py_compile backend\main.py backend\models\models.py backend\routers\auth.py backend\routers\laboratorios.py backend\routers\push_notifications.py backend\schemas\schemas.py` nao rodou porque `python` nao esta no PATH.
+- Checagem manual por leitura: refresh por body agora falha fora de `local_dev_runtime()`; vinculo de responsavel usa lock, limpa `codigo_responsavel` e depende de indice unico quando aplicavel; setup MFA usa segredo pendente separado e so ativa apos TOTP valido; reserva valida turma contra escola e vinculo do professor; schemas priorizados rejeitam payload extra.
+- Validacao manual recomendada em staging: testar reuso de codigo de responsavel, refresh via cookie versus body em ambiente nao local, setup/confirmacao/desativacao de MFA, e reserva com `turma_id` de outra escola.
+
+## Validacao da Fase 3
+
+- Testes executados: `& 'C:\Users\pichau\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m py_compile backend\main.py backend\models\models.py backend\routers\auth.py backend\routers\frequencia.py backend\routers\push_notifications.py backend\schemas\schemas.py tools\audit_responsavel_duplicates.py` passou.
+- Testes executados: validacao ES module de `frontend\assets\js\api.js` passou com `node --input-type=module --check`.
+- Git hygiene: `git diff --check` passou sem erros; exibiu apenas avisos de conversao LF/CRLF do Windows. `git status --short` mostrou somente arquivos alterados nas Fases 2/3 e o novo `tools/audit_responsavel_duplicates.py`.
+- Testes tentados e nao concluidos: `python -m py_compile backend\main.py backend\models\models.py backend\routers\auth.py backend\routers\frequencia.py backend\routers\push_notifications.py backend\schemas\schemas.py tools\audit_responsavel_duplicates.py` nao rodou porque `python` nao esta no PATH.
+- Checagem manual por leitura: o app nao aplica indice unico se houver duplicados legados; `tools/audit_responsavel_duplicates.py` gera relatorio sem destruicao; setup MFA autenticado exige senha e pending expira em 15 minutos; push limita quantidade por usuario e valida endpoint HTTPS; refresh mobile ficou documentado como fluxo dedicado futuro; `FrequenciaBatch.registros` deixou de ser `List[dict]`.
+- Validacao manual recomendada em staging: rodar o utilitario de duplicados com `DATABASE_URL` real antes do deploy, testar setup MFA expirado, testar sexta subscription de push e payload extra no batch de frequencia.
+
 ## Validacao da Fase 4
 
-- Status: testes automatizados adicionados e executados com sucesso usando `C:\Program Files\LibreOffice\program\python.exe`.
-- Arquivos adicionados: `tests/security/__init__.py`, `tests/security/test_phase4_security.py`.
-- Cobertura adicionada: diretor bloqueado em admin global; responsavel sem vinculo bloqueado; aluno sem responsavel/escola bloqueado; usuario desativado rejeitado; `/api/auth/me` sem tokens/senha hash; lista escolar filtrada por escola; reset destrutivo bloqueado sem flag explicita; codigo de responsavel nao exposto para diretor; refresh sem registro rejeitado; reset admin revoga access antigo e refresh ativo.
-- Comandos executados em 2026-07-02: `python -m compileall backend` equivalente com Python absoluto passou; `python -m unittest tests.security.test_phase4_security` equivalente com Python absoluto passou com 10 testes; `git diff --check` passou.
-- Risco residual: `/api/auth/refresh` ainda aceita refresh token no body alem do cookie HttpOnly; manter apenas cookie deve ser avaliado separadamente para nao quebrar clientes mobile/Capacitor.
+- Testes criados: `tests/security/test_phase4_security.py` com 8 testes estaticos para rate limit, auditoria mascarada, MFA/frequencia/push, reservas cross-school e utilitario de duplicados.
+- Testes executados: `& 'C:\Users\pichau\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m unittest tests.security.test_phase4_security` passou com 8 testes.
+- Testes executados: `& 'C:\Users\pichau\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m py_compile backend\main.py backend\models\models.py backend\middleware\security.py backend\routers\auth.py backend\routers\frequencia.py backend\routers\laboratorios.py backend\routers\push_notifications.py backend\schemas\schemas.py tools\audit_responsavel_duplicates.py tests\security\test_phase4_security.py` passou.
+- Testes executados: `node --input-type=module --check` em `frontend\assets\js\api.js` passou.
+- Testes tentados e nao concluidos: `python -m unittest tests.security.test_phase4_security` nao rodou porque `python` nao esta no PATH. Os `venv` locais existem, mas falharam com `Acesso negado`; por isso os testes foram mantidos estaticos e executaveis no runtime empacotado, sem dependencia de FastAPI/SQLAlchemy.
+- Rate limit: ampliado no middleware existente para `/api/auth/mfa/setup`, `/api/auth/mfa/confirm`, `/api/auth/responsavel/vincular` e `/api/push/subscribe`; pode ser desativado em teste com `ATLAS_DISABLE_RATE_LIMIT=true`.
+- Auditoria: eventos sensiveis novos usam mascaramento via `_safe_audit_payload`; nao armazenam senha, token, segredo MFA, codigo completo de responsavel ou chaves push completas.
 
 ## Plano de correcao recomendado
 
@@ -279,18 +344,30 @@
   - Concluido parcialmente: schemas sensiveis de auth/admin foram endurecidos; schemas antigos amplos seguem nas fases seguintes.
 
 - Fase 2: riscos medios
-  - Adicionar constraint/estrategia transacional para vinculo de responsavel.
-  - Validar `turma_id` em reservas de laboratorio.
-  - Restringir refresh token ao cookie HttpOnly ou separar fluxo mobile.
-  - Endurecer setup MFA com senha/one-time display/expiracao.
+  - Concluido: constraint/estrategia transacional para vinculo de responsavel, com pendencia de saneamento se houver duplicados legados.
+  - Concluido: validacao de `turma_id` em reservas de laboratorio.
+  - Concluido: refresh token restrito ao cookie HttpOnly fora de dev local.
+  - Concluido parcialmente: setup MFA com segredo pendente separado, confirmacao obrigatoria e invalidacao de sessoes; expiracao automatica/senha antes do setup fica para Fase 3.
 
 - Fase 3: endurecimento geral
-  - Migrar schemas antigos para `extra="forbid"`, `Field(...)`, enums e modelos tipados para batches.
-  - Definir politica de dados em auditoria e mascaramento/minimizacao.
-  - Limitar e validar push subscriptions.
+  - Concluido: `FrequenciaBatch.registros` tipado e com rejeicao de extras.
+  - Concluido operacionalmente: utilitario seguro para detectar bancos com mais de um responsavel por aluno antes de exigir indice unico.
+  - Documentado: mobile/Capacitor precisa de fluxo dedicado; body generico segue rejeitado fora de dev local.
+  - Concluido: expiracao/limpeza de `mfa_pending_secret_enc` e senha antes de iniciar novo setup MFA em sessoes ja autenticadas.
+  - Concluido: limite e validacao basica de push subscriptions.
+
+- Fase 4: hardening remanescente
+  - Concluido parcialmente: camada minima de testes automatizados de seguranca criada e executada.
+  - Concluido parcialmente: rate limit ampliado para endpoints criticos de MFA, responsavel e push.
+  - Concluido parcialmente: auditoria de eventos sensiveis novos com mascaramento/minimizacao.
+  - Pendente: definir politica de dados em auditoria e mascaramento/minimizacao para payloads academicos antigos.
+  - Criar fluxo mobile/Capacitor explicito se houver app nativo real usando refresh fora de cookie.
+  - Validar chaves Web Push com formato base64url e retencao/limpeza de subscriptions antigas.
+  - Reduzir exposicao do segredo MFA para QR-only/one-time display mais controlado.
   - Documentar prefixos publicos/privados de upload e impedir uso indevido de `uploads/fotos`.
 
-- Fase 4: testes automatizados de seguranca
+- Fase 5: integracao e cobertura ampliada
+  - Evoluir testes estaticos para testes de integracao FastAPI/TestClient quando dependencias backend estiverem executaveis no ambiente.
   - Testes de permissao por perfil para rotas criticas.
   - Testes de isolamento multi-escola trocando IDs.
   - Testes de refresh token apos reset/desativacao/troca de escola.

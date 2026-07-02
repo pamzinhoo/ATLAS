@@ -3,7 +3,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from database import get_db
-from models.models import Laboratorio, Reserva, Usuario, Professor
+from models.models import Auditoria, Disciplina, Laboratorio, Reserva, Turma, Usuario, Professor
 from schemas.schemas import LaboratorioCreate, LaboratorioOut, ReservaCreate, ReservaOut
 from utils.security import get_current_user, normalizar_escola_id_usuario, require_perfil
 
@@ -60,6 +60,17 @@ def ensure_reservation_profile(db: Session, user: Usuario) -> Professor:
     db.add(prof)
     db.flush()
     return prof
+
+
+def audit_reserva_rejeitada(db: Session, current_user: Usuario, motivo: str, detalhe: dict | None = None) -> None:
+    db.add(Auditoria(
+        usuario_id=current_user.id,
+        escola_id=current_user.escola_id,
+        acao="reserva_rejeitada",
+        tabela_afetada="reservas",
+        dados_novos={"motivo": motivo, **(detalhe or {})},
+    ))
+    db.commit()
 
 router = APIRouter(tags=["Laboratórios"])
 
@@ -126,7 +137,6 @@ def create_reserva(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
-    prof = ensure_reservation_profile(db, current_user)
     lab = db.query(Laboratorio).filter(Laboratorio.id == body.laboratorio_id, Laboratorio.ativo == True).first()
     if not lab:
         raise HTTPException(404, "Espaco reservavel nao encontrado")
@@ -134,7 +144,28 @@ def create_reserva(
     if escola_id is None:
         raise HTTPException(403, "Usuario sem escola vinculada")
     if lab.escola_id and lab.escola_id != escola_id:
+        audit_reserva_rejeitada(db, current_user, "laboratorio_outra_escola", {"laboratorio_id": body.laboratorio_id})
         raise HTTPException(403, "Acesso negado para espaco de outra escola")
+    if body.turma_id:
+        turma = db.query(Turma).filter(Turma.id == body.turma_id, Turma.ativo == True).first()
+        if not turma:
+            raise HTTPException(404, "Turma nao encontrada")
+        if turma.escola_id != escola_id:
+            audit_reserva_rejeitada(db, current_user, "turma_outra_escola", {"turma_id": body.turma_id})
+            raise HTTPException(403, "Acesso negado para turma de outra escola")
+        if current_user.perfil.value == "professor":
+            if not current_user.professor:
+                raise HTTPException(403, "Professor sem vinculo")
+            has_turma = db.query(Disciplina.id).filter(
+                Disciplina.turma_id == turma.id,
+                Disciplina.professor_id == current_user.professor.id,
+                Disciplina.ativo == True,
+            ).first()
+            if not has_turma:
+                audit_reserva_rejeitada(db, current_user, "professor_sem_turma", {"turma_id": body.turma_id})
+                raise HTTPException(403, "Professor sem vinculo com esta turma")
+
+    prof = ensure_reservation_profile(db, current_user)
 
     conflict_q = db.query(Reserva).join(Reserva.professor).join(Professor.usuario).filter(
         Reserva.laboratorio_id == body.laboratorio_id,

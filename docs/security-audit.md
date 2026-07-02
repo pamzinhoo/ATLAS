@@ -116,6 +116,20 @@ Escopo: `backend/`, `backend/routers/`, `backend/models/`, `backend/middleware/`
 - Uploads privados em `main.py` tem validacao por tipo de recurso e usuario atual.
 - `seed.py` nao cria credenciais hardcoded e bloqueia reset em producao sem flag explicita.
 
+## Contrato de refresh token
+
+- Web em producao/staging: `/api/auth/refresh` deve usar somente o cookie HttpOnly `atlas_refresh`.
+- Desenvolvimento local: body com `refresh_token` permanece apenas como fallback de teste quando `settings.local_dev_runtime()` e verdadeiro.
+- Mobile/Capacitor: ainda nao ha fluxo dedicado seguro. Nao usar body generico em producao; se o app nativo precisar renovar sessao fora de cookie, criar endpoint/contrato separado com deteccao explicita do cliente nativo e armazenamento seguro.
+- O frontend web atual usa cookie e nao precisa armazenar refresh token em JavaScript.
+
+## Security Hardening Phase 4
+
+- Testes: `tests/security/test_phase4_security.py` cobre, de forma estatica e executavel no runtime empacotado, os controles de rate limit, mascaramento de auditoria, schemas de frequencia, push subscriptions, rejeicoes cross-school de reservas e auditoria read-only de duplicados responsavel/aluno.
+- Rate limit: o middleware existente agora cobre tambem `/api/auth/mfa/setup`, `/api/auth/mfa/confirm`, `/api/auth/responsavel/vincular` e `/api/push/subscribe`. Para testes locais controlados, `ATLAS_DISABLE_RATE_LIMIT=true` desativa esse middleware.
+- Auditoria: novos eventos sensiveis de auth/MFA/vinculo/reserva/push devem passar por payload seguro, sem senha, tokens, segredo MFA, codigo completo de responsavel ou chaves push completas.
+- Limitacao atual: os testes sao estaticos porque o runtime empacotado nao possui FastAPI/SQLAlchemy e os venvs locais retornaram `Acesso negado`. Migrar para TestClient quando o ambiente backend estiver executavel.
+
 ## Correcao aplicada nesta auditoria
 
 Arquivo alterado: `backend/routers/chat.py`

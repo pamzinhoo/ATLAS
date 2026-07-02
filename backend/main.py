@@ -62,6 +62,32 @@ def _create_index_if_missing(conn, insp, table: str, index_name: str, columns: s
     conn.execute(text(f"CREATE INDEX {index_name} ON {table} ({columns})"))
 
 
+def _create_unique_index_if_missing(conn, insp, table: str, index_name: str, columns: str):
+    current_insp = inspect(conn)
+    if table not in current_insp.get_table_names():
+        return
+
+    existing = {idx["name"] for idx in current_insp.get_indexes(table)}
+    if index_name in existing:
+        return
+
+    table_cols = {c["name"] for c in current_insp.get_columns(table)}
+    requested_cols = [
+        col.strip().split()[0].strip('`"')
+        for col in columns.split(",")
+        if col.strip()
+    ]
+    missing_cols = [col for col in requested_cols if col not in table_cols]
+    if missing_cols:
+        print(
+            f"[migrations] Pulando indice unico {index_name}: "
+            f"coluna(s) ausente(s) em {table}: {', '.join(missing_cols)}"
+        )
+        return
+
+    conn.execute(text(f"CREATE UNIQUE INDEX {index_name} ON {table} ({columns})"))
+
+
 def _run_migrations():
     import random
     from routers.auth import gerar_codigo_responsavel
@@ -112,6 +138,8 @@ def _run_migrations():
             RefreshToken.__table__.create(bind=engine)
         _add_col_if_missing(conn, insp, "usuarios", "mfa_enabled", "BOOLEAN DEFAULT FALSE")
         _add_col_if_missing(conn, insp, "usuarios", "mfa_secret_enc", "VARCHAR(500) NULL")
+        _add_col_if_missing(conn, insp, "usuarios", "mfa_pending_secret_enc", "VARCHAR(500) NULL")
+        _add_col_if_missing(conn, insp, "usuarios", "mfa_pending_created_at", "TIMESTAMP NULL")
         _add_col_if_missing(conn, insp, "usuarios", "provider", "VARCHAR(50) NULL")
         _add_col_if_missing(conn, insp, "usuarios", "provider_sub", "VARCHAR(500) NULL")
         if "mfa_backup_codes" not in insp.get_table_names():
@@ -193,6 +221,18 @@ def _run_migrations():
         _create_index_if_missing(conn, insp, "contract_leads", "ix_contract_leads_status_created", "status, created_at")
         _create_index_if_missing(conn, insp, "auditoria", "ix_auditoria_usuario_created", "usuario_id, created_at")
         _create_index_if_missing(conn, insp, "auditoria", "ix_auditoria_escola_created", "escola_id, created_at")
+        if "responsaveis" in inspect(conn).get_table_names():
+            duplicate_links = conn.execute(text(
+                "SELECT aluno_id FROM responsaveis "
+                "WHERE aluno_id IS NOT NULL "
+                "GROUP BY aluno_id HAVING COUNT(*) > 1 LIMIT 1"
+            )).fetchone()
+            if duplicate_links:
+                print("[migrations] Pulando uq_responsaveis_aluno_id: existem alunos com mais de um responsavel.")
+            else:
+                _create_unique_index_if_missing(
+                    conn, insp, "responsaveis", "uq_responsaveis_aluno_id", "aluno_id"
+                )
 
 _run_migrations()
 

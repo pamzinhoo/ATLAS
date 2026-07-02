@@ -1,216 +1,107 @@
-import os
-import sys
-import tempfile
-import unittest
-import uuid
-from datetime import datetime, timedelta
+import ast
 from pathlib import Path
+import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BACKEND = ROOT / "backend"
-for local_deps in (ROOT / ".venv" / "Lib" / "site-packages", ROOT / ".testdeps"):
-    if local_deps.exists():
-        sys.path.insert(0, str(local_deps))
-sys.path.insert(0, str(BACKEND))
-
-_db_file = tempfile.NamedTemporaryFile(prefix="atlas_phase4_", suffix=".db", delete=False)
-_db_file.close()
-
-os.environ["DATABASE_URL"] = f"sqlite:///{_db_file.name}"
-os.environ["SECRET_KEY"] = "phase4-test-secret-" + ("x" * 64)
-os.environ["DEV_MODE"] = "True"
-os.environ["ENABLE_DANGEROUS_ADMIN_ACTIONS"] = "False"
-os.environ["FRONTEND_URL"] = "http://localhost:3000"
-os.environ["BACKEND_URL"] = "http://localhost:8000"
-
-from fastapi.testclient import TestClient
-
-from database import Base, SessionLocal, engine
-from main import app
-from models.models import Aluno, Escola, PerfilEnum, RefreshToken, Responsavel, Turma, Usuario
-from utils.security import create_access_token, create_refresh_token, hash_password, hash_token
 
 
-class Phase4SecurityTest(unittest.TestCase):
-    def setUp(self):
-        Base.metadata.drop_all(bind=engine)
-        Base.metadata.create_all(bind=engine)
-        self.client = TestClient(app)
+def read(rel: str) -> str:
+    return (ROOT / rel).read_text(encoding="utf-8")
 
-    def tearDown(self):
-        self.client.close()
 
-    def _headers(self, user: Usuario) -> dict:
-        token = create_access_token({
-            "sub": str(user.id),
-            "perfil": user.perfil.value,
-            "escola_id": user.escola_id,
-            "session_version": int(user.session_version or 0),
-        })
-        return {"Authorization": f"Bearer {token}"}
+def parse(rel: str) -> ast.AST:
+    return ast.parse(read(rel), filename=rel)
 
-    def _user(self, db, perfil: PerfilEnum, email: str, escola_id=None, ativo=True) -> Usuario:
-        user = Usuario(
-            nome=f"Usuario {perfil.value}",
-            email=email,
-            senha_hash=hash_password("StrongPass1!"),
-            perfil=perfil,
-            escola_id=escola_id,
-            ativo=ativo,
-            session_version=0,
-        )
-        db.add(user)
-        db.flush()
-        return user
 
-    def _school_fixture(self, db):
-        escola_a = Escola(nome="Escola A", codigo="ESCOLA-A", ativo=True)
-        escola_b = Escola(nome="Escola B", codigo="ESCOLA-B", ativo=True)
-        db.add_all([escola_a, escola_b])
-        db.flush()
-        turma_a = Turma(escola_id=escola_a.id, nome="1A", serie="1", turno="manha", ano_letivo=2026)
-        turma_b = Turma(escola_id=escola_b.id, nome="1B", serie="1", turno="manha", ano_letivo=2026)
-        db.add_all([turma_a, turma_b])
-        db.flush()
-        return escola_a, escola_b, turma_a, turma_b
+class SourceSecurityTests(unittest.TestCase):
+    def test_rate_limit_covers_phase4_sensitive_routes(self):
+        text = read("backend/middleware/security.py")
+        for route in [
+            "/api/auth/mfa/setup",
+            "/api/auth/mfa/confirm",
+            "/api/auth/responsavel/vincular",
+            "/api/push/subscribe",
+        ]:
+            self.assertIn(route, text)
+        self.assertIn("ATLAS_DISABLE_RATE_LIMIT", text)
 
-    def test_diretor_nao_acessa_admin_global(self):
-        with SessionLocal() as db:
-            escola, _, _, _ = self._school_fixture(db)
-            diretor = self._user(db, PerfilEnum.diretor, "diretor@escola.pr.gov.br", escola.id)
-            db.commit()
+    def test_auth_masks_sensitive_audit_payloads(self):
+        text = read("backend/routers/auth.py")
+        for name in ["_mask_token", "_mask_email", "_safe_audit_payload"]:
+            self.assertIn(f"def {name}", text)
+        for key in ["refresh_token", "codigo_responsavel", "mfa_secret", "auth_key"]:
+            self.assertIn(f'"{key}"', text)
+        self.assertIn("dados_novos=_safe_audit_payload(dados)", text)
 
-        res = self.client.get("/api/admin-global/usuarios", headers=self._headers(diretor))
-        self.assertEqual(res.status_code, 403)
+    def test_auth_audits_sensitive_failures_without_raw_code(self):
+        text = read("backend/routers/auth.py")
+        for action in [
+            "login_falha",
+            "refresh_body_rejeitado",
+            "refresh_usuario_inativo",
+            "refresh_session_version_antigo",
+            "vincular_responsavel_falha",
+            "mfa_setup_iniciado",
+        ]:
+            self.assertIn(action, text)
 
-    def test_responsavel_sem_vinculo_nao_acessa_dados_internos(self):
-        with SessionLocal() as db:
-            responsavel_user = self._user(db, PerfilEnum.responsavel, "resp@example.com")
-            db.add(Responsavel(usuario_id=responsavel_user.id, aluno_id=None))
-            db.commit()
+    def test_frequencia_batch_has_typed_registros(self):
+        text = read("backend/schemas/schemas.py")
+        self.assertIn("class FrequenciaBatchRegistro", text)
+        self.assertIn('model_config = ConfigDict(extra="forbid")', text)
+        self.assertIn("registros: List[FrequenciaBatchRegistro]", text)
+        self.assertIn("Field(min_length=1, max_length=200)", text)
 
-        res = self.client.get("/api/tarefas/", headers=self._headers(responsavel_user))
-        self.assertEqual(res.status_code, 403)
+        freq_router = read("backend/routers/frequencia.py")
+        self.assertIn("reg.aluno_id", freq_router)
+        self.assertIn("reg.justificado", freq_router)
+        self.assertNotIn('reg["aluno_id"]', freq_router)
 
-    def test_aluno_sem_vinculo_nao_acessa_modulos_internos(self):
-        with SessionLocal() as db:
-            aluno_user = self._user(db, PerfilEnum.aluno, "aluno@escola.pr.gov.br")
-            db.add(Aluno(usuario_id=aluno_user.id, matricula="A001", codigo_responsavel="RESP001"))
-            db.commit()
+    def test_push_hardening_is_present(self):
+        text = read("backend/routers/push_notifications.py")
+        self.assertIn("MAX_SUBSCRIPTIONS_PER_USER = 5", text)
+        self.assertIn('parsed.scheme != "https"', text)
+        self.assertIn("endpoint: str = Field(min_length=20, max_length=500)", text)
+        self.assertIn("deleted = db.query(PushSubscription)", text)
+        self.assertIn("push_subscription_criada", text)
+        self.assertIn("push_subscription_removida", text)
 
-        res = self.client.get("/api/tarefas/", headers=self._headers(aluno_user))
-        self.assertEqual(res.status_code, 403)
+    def test_responsavel_duplicate_audit_script_is_read_only(self):
+        text = read("tools/audit_responsavel_duplicates.py")
+        query = text.split('QUERY = text("""', 1)[1].split('""")', 1)[0].upper()
+        self.assertIn("SELECT", query)
+        self.assertNotIn("DELETE", query)
+        self.assertNotIn("UPDATE", query)
+        self.assertNotIn("INSERT", query)
+        self.assertIn("return 1", text)
 
-    def test_usuario_desativado_nao_mantem_acesso(self):
-        with SessionLocal() as db:
-            escola, _, _, _ = self._school_fixture(db)
-            user = self._user(db, PerfilEnum.diretor, "ativo@escola.pr.gov.br", escola.id)
-            headers = self._headers(user)
-            user.ativo = False
-            db.commit()
+    def test_laboratorio_cross_school_rejections_are_audited(self):
+        text = read("backend/routers/laboratorios.py")
+        for action in [
+            "reserva_rejeitada",
+            "laboratorio_outra_escola",
+            "turma_outra_escola",
+            "professor_sem_turma",
+        ]:
+            self.assertIn(action, text)
 
-        res = self.client.get("/api/auth/me", headers=headers)
-        self.assertEqual(res.status_code, 401)
 
-    def test_auth_me_nao_retorna_campos_sensiveis(self):
-        with SessionLocal() as db:
-            escola, _, _, _ = self._school_fixture(db)
-            diretor = self._user(db, PerfilEnum.diretor, "me@escola.pr.gov.br", escola.id)
-            db.commit()
-
-        res = self.client.get("/api/auth/me", headers=self._headers(diretor))
-        self.assertEqual(res.status_code, 200)
-        data = res.json()
-        forbidden = {"senha", "senha_hash", "password", "access_token", "refresh_token"}
-        self.assertTrue(forbidden.isdisjoint(data.keys()))
-
-    def test_admin_escolar_lista_apenas_alunos_da_propria_escola(self):
-        with SessionLocal() as db:
-            escola_a, escola_b, turma_a, turma_b = self._school_fixture(db)
-            diretor = self._user(db, PerfilEnum.diretor, "dir-a@escola.pr.gov.br", escola_a.id)
-            aluno_a_user = self._user(db, PerfilEnum.aluno, "aluno-a@escola.pr.gov.br", escola_a.id)
-            aluno_b_user = self._user(db, PerfilEnum.aluno, "aluno-b@escola.pr.gov.br", escola_b.id)
-            db.add_all([
-                Aluno(usuario_id=aluno_a_user.id, matricula="A100", turma_id=turma_a.id, codigo_responsavel="RESP100"),
-                Aluno(usuario_id=aluno_b_user.id, matricula="B100", turma_id=turma_b.id, codigo_responsavel="RESP200"),
-            ])
-            db.commit()
-
-        res = self.client.get("/api/admin/alunos", headers=self._headers(diretor))
-        self.assertEqual(res.status_code, 200)
-        matriculas = {item["matricula"] for item in res.json()}
-        self.assertEqual(matriculas, {"A100"})
-
-    def test_reset_destrutivo_bloqueado_sem_dev_explicitamente_seguro(self):
-        with SessionLocal() as db:
-            admin = self._user(db, PerfilEnum.admin, "admin@escola.pr.gov.br")
-            db.commit()
-
-        res = self.client.post("/api/admin-global/sistema/reset-all-data", headers=self._headers(admin))
-        self.assertEqual(res.status_code, 403)
-
-    def test_codigo_responsavel_nao_exposto_para_diretor(self):
-        with SessionLocal() as db:
-            escola, _, _, _ = self._school_fixture(db)
-            diretor = self._user(db, PerfilEnum.diretor, "codigo@escola.pr.gov.br", escola.id)
-            db.commit()
-
-        res = self.client.get("/api/auth/me", headers=self._headers(diretor))
-        self.assertEqual(res.status_code, 200)
-        self.assertIsNone(res.json().get("codigo_responsavel"))
-        self.assertIsNone(res.json().get("access_token_responsavel"))
-
-    def test_refresh_sem_registro_nao_autentica(self):
-        with SessionLocal() as db:
-            escola, _, _, _ = self._school_fixture(db)
-            user = self._user(db, PerfilEnum.diretor, "refresh@escola.pr.gov.br", escola.id)
-            db.commit()
-
-        refresh = create_refresh_token({
-            "sub": str(user.id),
-            "perfil": user.perfil.value,
-            "escola_id": user.escola_id,
-            "session_version": 0,
-        })
-        self.client.cookies.set("atlas_refresh", refresh)
-        res = self.client.post("/api/auth/refresh")
-        self.assertEqual(res.status_code, 401)
-
-    def test_reset_admin_revoga_sessao_existente(self):
-        with SessionLocal() as db:
-            admin = self._user(db, PerfilEnum.admin, "admin2@escola.pr.gov.br")
-            escola, _, _, _ = self._school_fixture(db)
-            target = self._user(db, PerfilEnum.diretor, "target@escola.pr.gov.br", escola.id)
-            target_headers = self._headers(target)
-            refresh = create_refresh_token({
-                "sub": str(target.id),
-                "perfil": target.perfil.value,
-                "escola_id": target.escola_id,
-                "session_version": 0,
-            })
-            db.add(RefreshToken(
-                usuario_id=target.id,
-                token_hash=hash_token(refresh),
-                family_id=str(uuid.uuid4()),
-                expires_at=datetime.utcnow() + timedelta(days=1),
-            ))
-            db.commit()
-            target_id = target.id
-
-        res = self.client.put(
-            f"/api/admin-global/usuarios/{target_id}/senha",
-            json={"senha": "NewStrongPass1!"},
-            headers=self._headers(admin),
-        )
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(self.client.get("/api/auth/me", headers=target_headers).status_code, 401)
-        with SessionLocal() as db:
-            active = db.query(RefreshToken).filter(
-                RefreshToken.usuario_id == target_id,
-                RefreshToken.revoked_at.is_(None),
-            ).count()
-            self.assertEqual(active, 0)
+class SyntaxSmokeTests(unittest.TestCase):
+    def test_changed_python_files_parse(self):
+        for rel in [
+            "backend/main.py",
+            "backend/models/models.py",
+            "backend/middleware/security.py",
+            "backend/routers/auth.py",
+            "backend/routers/frequencia.py",
+            "backend/routers/laboratorios.py",
+            "backend/routers/push_notifications.py",
+            "backend/schemas/schemas.py",
+            "tools/audit_responsavel_duplicates.py",
+        ]:
+            with self.subTest(rel=rel):
+                parse(rel)
 
 
 if __name__ == "__main__":

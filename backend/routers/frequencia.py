@@ -105,23 +105,25 @@ def register_batch(
             raise HTTPException(403, "Disciplina de outra escola")
     salvos = 0
     for reg in body.registros:
-        aluno = _ensure_aluno_escola(db, reg["aluno_id"], current_user)
+        aluno = _ensure_aluno_escola(db, reg.aluno_id, current_user)
         if aluno.turma_id and disciplina.turma_id != aluno.turma_id:
             raise HTTPException(403, "Disciplina nao pertence a turma do aluno")
         existing = db.query(Frequencia).filter(
-            Frequencia.aluno_id == reg["aluno_id"],
+            Frequencia.aluno_id == reg.aluno_id,
             Frequencia.disciplina_id == body.disciplina_id,
             Frequencia.data == body.data,
         ).first()
+        presente = True if reg.justificado else reg.presente
         if existing:
-            existing.presente = reg.get("presente", True)
+            existing.presente = presente
+            existing.observacao = reg.observacao
         else:
             freq = Frequencia(
-                aluno_id=reg["aluno_id"],
+                aluno_id=reg.aluno_id,
                 disciplina_id=body.disciplina_id,
                 data=body.data,
-                presente=reg.get("presente", True),
-                observacao=reg.get("observacao"),
+                presente=presente,
+                observacao=reg.observacao,
             )
             db.add(freq)
             salvos += 1
