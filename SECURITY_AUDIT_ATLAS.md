@@ -260,6 +260,14 @@
 - Checagem manual por leitura: usuario desativado e tokens com `session_version` antigo sao rejeitados em `get_current_user` e `/auth/refresh`; reset de senha self-service/admin e desativacoes admin/diretor chamam `invalidate_user_sessions`; responsavel novo nasce com `email_verificado=false`; codigo de responsavel so retorna para aluno pendente e nao e persistido no storage; reset destrutivo exige runtime local + `ENABLE_DANGEROUS_ADMIN_ACTIONS=true`; schemas sensiveis de auth/admin rejeitam campos extras.
 - Validacao manual recomendada em staging: executar os cenarios listados em cada achado corrigido antes de publicar em producao, especialmente reset/desativacao com tokens antigos e cadastro/vinculo de responsavel.
 
+## Validacao da Fase 4
+
+- Status: testes automatizados adicionados e executados com sucesso usando `C:\Program Files\LibreOffice\program\python.exe`.
+- Arquivos adicionados: `tests/security/__init__.py`, `tests/security/test_phase4_security.py`.
+- Cobertura adicionada: diretor bloqueado em admin global; responsavel sem vinculo bloqueado; aluno sem responsavel/escola bloqueado; usuario desativado rejeitado; `/api/auth/me` sem tokens/senha hash; lista escolar filtrada por escola; reset destrutivo bloqueado sem flag explicita; codigo de responsavel nao exposto para diretor; refresh sem registro rejeitado; reset admin revoga access antigo e refresh ativo.
+- Comandos executados em 2026-07-02: `python -m compileall backend` equivalente com Python absoluto passou; `python -m unittest tests.security.test_phase4_security` equivalente com Python absoluto passou com 10 testes; `git diff --check` passou.
+- Risco residual: `/api/auth/refresh` ainda aceita refresh token no body alem do cookie HttpOnly; manter apenas cookie deve ser avaliado separadamente para nao quebrar clientes mobile/Capacitor.
+
 ## Plano de correcao recomendado
 
 - Fase 1: riscos criticos e altos
