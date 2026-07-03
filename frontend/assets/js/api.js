@@ -45,7 +45,9 @@ function markRefreshStopped() {
 function stopRefreshAttempts() {
   if (refreshStopped) return;
   refreshStopped = true;
-  window.dispatchEvent(new CustomEvent('atlas:logout', { detail: 'expired' }));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('atlas:logout', { detail: 'expired' }));
+  }
 }
 
 function apiFetch(path, options = {}) {
@@ -123,7 +125,7 @@ async function tryRefresh() {
           return true;
         }
         if ([401, 403, 429].includes(res.status) && !hasMfaPendingToken()) {
-          markRefreshStopped();
+          stopRefreshAttempts();
         }
         return false;
       } catch {

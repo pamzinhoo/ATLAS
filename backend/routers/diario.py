@@ -149,6 +149,12 @@ def update_entrada(
         raise HTTPException(403, "Usuario sem escola vinculada")
     if entrada.escola_id != current_user.escola_id:
         raise HTTPException(403, "Acesso negado")
+    if current_user.perfil.value == "professor":
+        if not current_user.professor:
+            raise HTTPException(403, "Professor sem vinculo")
+        disciplina = entrada.disciplina or db.query(Disciplina).filter(Disciplina.id == entrada.disciplina_id).first()
+        if not disciplina or disciplina.professor_id != current_user.professor.id:
+            raise HTTPException(403, "Professor nao vinculado a esta entrada")
     if conteudo_ministrado is not None:
         entrada.conteudo_ministrado = conteudo_ministrado
     if observacoes is not None:

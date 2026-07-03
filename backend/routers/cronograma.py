@@ -5,7 +5,7 @@ from typing import List, Optional
 from database import get_db
 from models.models import CronogramaAula, Professor, Turma, Usuario
 from schemas.schemas import CronogramaAulaOut, CronogramaSave
-from utils.security import get_current_user, require_perfil
+from utils.security import get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Cronograma"])
 
@@ -13,9 +13,19 @@ router = APIRouter(tags=["Cronograma"])
 def _school_id(current_user: Usuario) -> int:
     if current_user.perfil.value == "admin":
         raise HTTPException(403, "Acesso negado para este perfil")
-    if not current_user.escola_id:
+    escola_id = normalizar_escola_id_usuario(current_user)
+    if not escola_id:
         raise HTTPException(403, "Usuario sem escola vinculada")
-    return current_user.escola_id
+    return escola_id
+
+
+def _linked_turma_id(current_user: Usuario) -> Optional[int]:
+    if current_user.perfil.value == "aluno":
+        return current_user.aluno.turma_id if current_user.aluno and current_user.aluno.turma_id else None
+    if current_user.perfil.value == "responsavel":
+        aluno = current_user.responsavel.aluno if current_user.responsavel else None
+        return aluno.turma_id if aluno and aluno.turma_id else None
+    return None
 
 
 @router.get("/", response_model=List[CronogramaAulaOut])
@@ -26,6 +36,14 @@ def list_cronograma(
     current_user: Usuario = Depends(get_current_user),
 ):
     escola_id = _school_id(current_user)
+    if current_user.perfil.value in {"aluno", "responsavel"}:
+        linked_turma_id = _linked_turma_id(current_user)
+        if not linked_turma_id:
+            raise HTTPException(403, "Usuario sem turma vinculada")
+        if turma_id and turma_id != linked_turma_id:
+            raise HTTPException(403, "Acesso negado para esta turma")
+        turma_id = linked_turma_id
+
     q = db.query(CronogramaAula).filter(
         CronogramaAula.ano_letivo == ano_letivo,
         CronogramaAula.escola_id == escola_id,
@@ -34,12 +52,6 @@ def list_cronograma(
         turma = db.query(Turma).filter(Turma.id == turma_id, Turma.ativo == True).first()
         if not turma or turma.escola_id != escola_id:
             raise HTTPException(403, "Turma fora da escola vinculada")
-        if current_user.perfil.value == "aluno" and (not current_user.aluno or current_user.aluno.turma_id != turma_id):
-            raise HTTPException(403, "Acesso negado para esta turma")
-        if current_user.perfil.value == "responsavel":
-            aluno = current_user.responsavel.aluno if current_user.responsavel else None
-            if not aluno or aluno.turma_id != turma_id:
-                raise HTTPException(403, "Acesso negado para esta turma")
         if current_user.perfil.value == "professor":
             if not current_user.professor:
                 raise HTTPException(403, "Professor sem vinculo")

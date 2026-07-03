@@ -310,6 +310,7 @@ class ChatMensagem(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     turma = relationship("Turma", back_populates="chat_mensagens")
+    usuario = relationship("Usuario")
 
 
 class Livro(Base):

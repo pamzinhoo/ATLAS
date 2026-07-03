@@ -5,7 +5,7 @@ from typing import Optional
 import aiofiles, os, uuid
 from database import get_db
 from models.models import Tarefa, EntregaTarefa, Aluno, Disciplina, Notificacao, Turma, Usuario
-from utils.security import block_support_mode, get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Tarefas"])
 
@@ -44,9 +44,10 @@ async def _validate_upload(arquivo: UploadFile) -> bytes:
 
 
 def _school_id(current_user: Usuario):
-    if not current_user.escola_id:
+    escola_id = normalizar_escola_id_usuario(current_user)
+    if not escola_id:
         raise HTTPException(403, "Usuario sem escola vinculada")
-    return current_user.escola_id
+    return escola_id
 
 
 def _ensure_disciplina_turma_access(db: Session, disciplina_id: int, turma_id: Optional[int], current_user: Usuario) -> Disciplina:
@@ -56,8 +57,8 @@ def _ensure_disciplina_turma_access(db: Session, disciplina_id: int, turma_id: O
     if turma_id and disciplina.turma_id and disciplina.turma_id != turma_id:
         raise HTTPException(403, "Disciplina nao pertence a turma informada")
     turma = disciplina.turma or (db.query(Turma).filter(Turma.id == turma_id).first() if turma_id else None)
-    escola_id = turma.escola_id if turma else current_user.escola_id
-    if not current_user.escola_id or escola_id != current_user.escola_id:
+    escola_id = turma.escola_id if turma else _school_id(current_user)
+    if escola_id != _school_id(current_user):
         raise HTTPException(403, "Disciplina de outra escola")
     if current_user.perfil.value == "professor":
         if not current_user.professor or disciplina.professor_id != current_user.professor.id:
@@ -67,7 +68,7 @@ def _ensure_disciplina_turma_access(db: Session, disciplina_id: int, turma_id: O
 
 def _ensure_tarefa_manage_access(db: Session, tarefa: Tarefa, current_user: Usuario):
     perfil = current_user.perfil.value
-    if not current_user.escola_id or tarefa.escola_id != current_user.escola_id:
+    if tarefa.escola_id != _school_id(current_user):
         raise HTTPException(403, "Acesso negado")
     if perfil in ("coordenador", "diretor"):
         return
@@ -85,7 +86,8 @@ def _ensure_tarefa_manage_access(db: Session, tarefa: Tarefa, current_user: Usua
 def _ensure_aluno_pode_entregar(tarefa: Tarefa, current_user: Usuario):
     if not current_user.aluno:
         raise HTTPException(403, "Perfil de aluno nao encontrado")
-    if not current_user.escola_id or tarefa.escola_id != current_user.escola_id:
+    escola_id = _school_id(current_user)
+    if tarefa.escola_id != escola_id:
         raise HTTPException(403, "Tarefa de outra escola")
     if tarefa.turma_id and tarefa.turma_id != current_user.aluno.turma_id:
         raise HTTPException(403, "Tarefa de outra turma")
@@ -101,20 +103,28 @@ def list_tarefas(
 ):
     q = db.query(Tarefa).filter(Tarefa.ativo == True)
     if current_user.perfil.value == "aluno":
-        if current_user.aluno and current_user.aluno.turma_id:
-            q = q.filter(Tarefa.turma_id == current_user.aluno.turma_id)
-        else:
-            return []
+        if not current_user.aluno or not current_user.aluno.turma_id:
+            raise HTTPException(403, "Aluno sem turma vinculada")
+        q = q.filter(
+            Tarefa.escola_id == _school_id(current_user),
+            Tarefa.turma_id == current_user.aluno.turma_id,
+        )
     elif current_user.perfil.value == "responsavel":
         aluno = current_user.responsavel.aluno if current_user.responsavel else None
         if not aluno or not aluno.turma_id:
-            return []
-        q = q.filter(Tarefa.turma_id == aluno.turma_id)
+            raise HTTPException(403, "Responsavel sem aluno/turma vinculada")
+        q = q.filter(
+            Tarefa.escola_id == _school_id(current_user),
+            Tarefa.turma_id == aluno.turma_id,
+        )
     elif current_user.perfil.value == "professor":
         if not current_user.professor:
             return []
         disc_ids = [d.id for d in current_user.professor.disciplinas]
-        q = q.filter(Tarefa.disciplina_id.in_(disc_ids))
+        q = q.filter(
+            Tarefa.escola_id == _school_id(current_user),
+            Tarefa.disciplina_id.in_(disc_ids),
+        )
     else:
         eid = _school_id(current_user)
         if eid:
@@ -183,7 +193,7 @@ async def create_tarefa(
             await f.write(content)
         arquivo_url = f"/uploads/tarefas/{fname}"
 
-    escola_id = current_user.escola_id
+    escola_id = _school_id(current_user)
     tarefa = Tarefa(
         titulo=titulo, descricao=descricao, disciplina_id=disciplina_id,
         turma_id=turma_id, prazo=prazo, pontuacao_max=pontuacao_max,

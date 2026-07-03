@@ -113,7 +113,10 @@ def list_emprestimos(
         q = q.filter(Emprestimo.aluno_id == current_user.aluno.id)
     elif current_user.perfil.value == "responsavel":
         if not current_user.responsavel or not current_user.responsavel.aluno_id:
-            return []
+            raise HTTPException(403, "Responsavel sem aluno vinculado")
+        aluno = current_user.responsavel.aluno
+        if not aluno or not aluno.usuario or not aluno.usuario.escola_id:
+            raise HTTPException(403, "Responsavel sem aluno/escola vinculada")
         q = q.filter(Emprestimo.aluno_id == current_user.responsavel.aluno_id)
     else:
         if current_user.perfil.value not in {"coordenador", "diretor"}:

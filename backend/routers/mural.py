@@ -4,7 +4,7 @@ from typing import Optional
 import aiofiles, os, uuid
 from database import get_db
 from models.models import Disciplina, MuralPost, Turma, Usuario
-from utils.security import block_support_mode, get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Mural"])
 
@@ -17,9 +17,10 @@ _MAX_SIZE = 8 * 1024 * 1024
 
 
 def _school_id(current_user: Usuario):
-    if not current_user.escola_id:
+    escola_id = normalizar_escola_id_usuario(current_user)
+    if not escola_id:
         raise HTTPException(403, "Usuario sem escola vinculada")
-    return current_user.escola_id
+    return escola_id
 
 
 def _ensure_turma_access(db: Session, turma_id: Optional[int], current_user: Usuario):
@@ -80,9 +81,13 @@ def list_posts(
         raise HTTPException(403, "Acesso negado para este perfil")
     escola_id = _school_id(current_user)
     q = q.filter(MuralPost.escola_id == escola_id)
-    if current_user.perfil.value == "aluno" and current_user.aluno:
+    if current_user.perfil.value == "aluno":
+        if not current_user.aluno or not current_user.aluno.turma_id:
+            raise HTTPException(403, "Aluno sem turma vinculada")
         turma_id = current_user.aluno.turma_id
-    elif current_user.perfil.value == "responsavel" and current_user.responsavel and current_user.responsavel.aluno:
+    elif current_user.perfil.value == "responsavel":
+        if not current_user.responsavel or not current_user.responsavel.aluno or not current_user.responsavel.aluno.turma_id:
+            raise HTTPException(403, "Responsavel sem aluno/turma vinculada")
         turma_id = current_user.responsavel.aluno.turma_id
     if turma_id:
         q = q.filter((MuralPost.turma_id == turma_id) | (MuralPost.turma_id == None))

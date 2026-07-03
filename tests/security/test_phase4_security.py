@@ -41,10 +41,32 @@ class SourceSecurityTests(unittest.TestCase):
             "refresh_body_rejeitado",
             "refresh_usuario_inativo",
             "refresh_session_version_antigo",
+            "refresh_admin_bloqueado",
             "vincular_responsavel_falha",
             "mfa_setup_iniciado",
         ]:
             self.assertIn(action, text)
+
+    def test_admin_session_is_short_and_refresh_blocked(self):
+        config = read("backend/config.py")
+        auth_router = read("backend/routers/auth.py")
+        frontend_api = read("frontend/assets/js/api.js")
+        frontend_auth = read("frontend/assets/js/auth.js")
+        frontend_app = read("frontend/assets/js/app.js")
+        render = read("render.yaml")
+
+        self.assertIn("ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: int = 10", config)
+        self.assertIn("ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES: int = 10", config)
+        self.assertIn("settings.ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES if _is_admin_user(user)", auth_router)
+        self.assertIn("elif _is_admin_user(user):", auth_router)
+        self.assertIn("refresh_admin_bloqueado", auth_router)
+        self.assertIn("Sessao admin expirada. Faca login novamente.", auth_router)
+        self.assertIn("ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES", render)
+        self.assertIn("ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES", render)
+        self.assertIn("stopRefreshAttempts();", frontend_api)
+        self.assertIn("admin_session_expires_at", frontend_auth)
+        self.assertIn("scheduleAdminSessionExpiry", frontend_app)
+        self.assertIn("auth.logout()", frontend_app)
 
     def test_frequencia_batch_has_typed_registros(self):
         text = read("backend/schemas/schemas.py")
@@ -86,6 +108,45 @@ class SourceSecurityTests(unittest.TestCase):
         ]:
             self.assertIn(action, text)
 
+    def test_phase3_school_isolation_guards_internal_modules(self):
+        tarefas = read("backend/routers/tarefas.py")
+        mural = read("backend/routers/mural.py")
+        chat = read("backend/routers/chat.py")
+
+        self.assertIn("normalizar_escola_id_usuario", tarefas)
+        self.assertIn('raise HTTPException(403, "Aluno sem turma vinculada")', tarefas)
+        self.assertIn('raise HTTPException(403, "Responsavel sem aluno/turma vinculada")', tarefas)
+        self.assertIn("Tarefa.escola_id == _school_id(current_user)", tarefas)
+
+        self.assertIn("normalizar_escola_id_usuario", mural)
+        self.assertIn('raise HTTPException(403, "Aluno sem turma vinculada")', mural)
+        self.assertIn('raise HTTPException(403, "Responsavel sem aluno/turma vinculada")', mural)
+
+        self.assertIn("normalizar_escola_id_usuario(user)", chat)
+        self.assertIn("turma.escola_id != escola_id", chat)
+
+    def test_phase31_complementary_permission_guards(self):
+        cronograma = read("backend/routers/cronograma.py")
+        diario = read("backend/routers/diario.py")
+        documentos = read("backend/routers/documentos.py")
+        biblioteca = read("backend/routers/biblioteca.py")
+        atlas_ai = read("backend/routers/atlas_ai.py")
+
+        self.assertIn("normalizar_escola_id_usuario(current_user)", cronograma)
+        self.assertIn("def _linked_turma_id", cronograma)
+        self.assertIn('raise HTTPException(403, "Usuario sem turma vinculada")', cronograma)
+        self.assertIn("turma_id = linked_turma_id", cronograma)
+
+        self.assertIn('raise HTTPException(403, "Professor nao vinculado a esta entrada")', diario)
+        self.assertIn("disciplina.professor_id != current_user.professor.id", diario)
+
+        self.assertIn('raise HTTPException(403, "Responsavel sem aluno vinculado")', documentos)
+        self.assertIn('raise HTTPException(403, "Aluno sem escola vinculada")', documentos)
+        self.assertIn('raise HTTPException(403, "Responsavel sem aluno/escola vinculada")', biblioteca)
+
+        self.assertIn("normalizar_escola_id_usuario(current_user)", atlas_ai)
+        self.assertIn("cfg.get(\"escolas\", {}).get(str(escola_id))", atlas_ai)
+
 
 class SyntaxSmokeTests(unittest.TestCase):
     def test_changed_python_files_parse(self):
@@ -94,9 +155,17 @@ class SyntaxSmokeTests(unittest.TestCase):
             "backend/models/models.py",
             "backend/middleware/security.py",
             "backend/routers/auth.py",
+            "backend/routers/atlas_ai.py",
+            "backend/routers/biblioteca.py",
             "backend/routers/frequencia.py",
+            "backend/routers/chat.py",
+            "backend/routers/cronograma.py",
+            "backend/routers/diario.py",
+            "backend/routers/documentos.py",
             "backend/routers/laboratorios.py",
+            "backend/routers/mural.py",
             "backend/routers/push_notifications.py",
+            "backend/routers/tarefas.py",
             "backend/schemas/schemas.py",
             "tools/audit_responsavel_duplicates.py",
         ]:

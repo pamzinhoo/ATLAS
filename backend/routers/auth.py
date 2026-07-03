@@ -1271,6 +1271,14 @@ def refresh_token(
         _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Token invalido")
 
+    elif _is_admin_user(user):
+        _revoke_family(db, db_token.family_id)
+        _audit(db, user.id, "refresh_admin_bloqueado", ip,
+               {"family_id": db_token.family_id, "token_id": db_token.id})
+        db.commit()
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Sessao admin expirada. Faca login novamente.")
+
     else:
         # Rotação normal: revoga o atual, emite novo na mesma família
         db_token.revoked_at = datetime.utcnow()
@@ -1540,10 +1548,10 @@ def logout(
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
 ):
-    # Revoga o refresh token atual no banco antes de limpar os cookies
+    # Logout must work even after the access token expires.
     refresh_value = request.cookies.get(REFRESH_COOKIE)
+    user_id = None
     if refresh_value:
         try:
             rt = db.query(RefreshToken).filter(
@@ -1552,11 +1560,13 @@ def logout(
             ).first()
             if rt:
                 rt.revoked_at = datetime.utcnow()
+                user_id = rt.usuario_id
         except Exception:
             pass
 
     ip = request.client.host if request.client else None
-    _audit(db, current_user.id, "logout", ip)
+    if user_id:
+        _audit(db, user_id, "logout", ip)
     db.commit()
     _clear_auth_cookies(response)
     return {"message": "Logout realizado com sucesso"}

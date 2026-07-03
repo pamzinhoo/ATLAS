@@ -55,6 +55,7 @@ function safeIconName(value) {
 
 let deferredPwaPrompt = null;
 let lastRouteCacheUserKey = null;
+let adminSessionTimer = null;
 
 function currentRouteCacheUserKey() {
   const user = auth.user || {};
@@ -70,6 +71,36 @@ function syncRouteCacheUser() {
 }
 
 window.atlasCacheUserKey = currentRouteCacheUserKey;
+
+function clearAdminSessionTimer() {
+  if (adminSessionTimer) {
+    clearTimeout(adminSessionTimer);
+    adminSessionTimer = null;
+  }
+}
+
+function scheduleAdminSessionExpiry() {
+  clearAdminSessionTimer();
+  const expiresAt = auth.getAdminSessionExpiresAt?.();
+  if (!expiresAt) return;
+
+  const delay = expiresAt - Date.now();
+  const expire = () => {
+    clearAdminSessionTimer();
+    auth.logout()
+      .catch(() => {})
+      .finally(() => {
+        window.dispatchEvent(new CustomEvent('atlas:logout', { detail: 'expired' }));
+      });
+  };
+
+  if (delay <= 0 || auth.isAdminSessionExpired?.()) {
+    expire();
+    return;
+  }
+
+  adminSessionTimer = setTimeout(expire, delay);
+}
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
@@ -1864,6 +1895,7 @@ async function showApp(preloadedMe = null) {
     perfil = me.perfil || perfil;
     if (label) label.textContent = (auth.getNome() || me.nome || 'Usuário').split(' ')[0].toUpperCase();
     renderSupportBanner();
+    scheduleAdminSessionExpiry();
 
     applyAccessLockLayout();
     buildNav(perfil);
@@ -1905,6 +1937,7 @@ async function showApp(preloadedMe = null) {
 }
 
 function hideApp(showExpired = false) {
+  clearAdminSessionTimer();
   router.clearCache?.();
   lastRouteCacheUserKey = null;
   const appNode = document.getElementById('app');

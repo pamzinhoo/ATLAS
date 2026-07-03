@@ -67,11 +67,16 @@ def list_documentos(
     q = db.query(Documento)
     if current_user.perfil.value == "aluno":
         if not current_user.aluno:
-            return []
+            raise HTTPException(403, "Aluno nao vinculado")
+        if not current_user.escola_id:
+            raise HTTPException(403, "Usuario sem escola vinculada")
         q = q.filter(Documento.aluno_id == current_user.aluno.id)
     elif current_user.perfil.value == "responsavel":
         if not current_user.responsavel or not current_user.responsavel.aluno_id:
-            return []
+            raise HTTPException(403, "Responsavel sem aluno vinculado")
+        aluno = current_user.responsavel.aluno
+        if not aluno or not aluno.usuario or not aluno.usuario.escola_id:
+            raise HTTPException(403, "Responsavel sem aluno/escola vinculada")
         q = q.filter(Documento.aluno_id == current_user.responsavel.aluno_id)
     elif aluno_id:
         aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
@@ -113,6 +118,8 @@ def solicitar_documento(
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno nao encontrado")
+    if not aluno.usuario or not aluno.usuario.escola_id:
+        raise HTTPException(403, "Aluno sem escola vinculada")
 
     titulos = {
         "declaracao_matricula": "Declaracao de Matricula",

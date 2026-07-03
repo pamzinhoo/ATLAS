@@ -4,7 +4,7 @@ from typing import List, Dict
 from datetime import datetime, timedelta
 from database import get_db, SessionLocal
 from models.models import ChatMensagem, Disciplina, Turma, Usuario
-from utils.security import decode_token, get_current_user, get_user_access_status
+from utils.security import decode_token, get_current_user, get_user_access_status, normalizar_escola_id_usuario
 
 router = APIRouter(tags=["Chat"])
 
@@ -19,7 +19,8 @@ def _user_pode_acessar_turma(user: Usuario, turma: Turma, db: Session | None = N
     """Valida se o usuário pertence à escola da turma."""
     if user.perfil.value == "admin":
         return False
-    if not user.escola_id or turma.escola_id != user.escola_id:
+    escola_id = normalizar_escola_id_usuario(user)
+    if not escola_id or turma.escola_id != escola_id:
         return False
     if user.perfil.value == "aluno":
         return bool(user.aluno and user.aluno.turma_id == turma.id)

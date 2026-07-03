@@ -28,6 +28,10 @@ services:
         value: 60
       - key: REFRESH_TOKEN_EXPIRE_DAYS
         value: 7
+      - key: ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES
+        value: 10
+      - key: ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES
+        value: 10
       - key: DEV_MODE
         value: false
       - key: FRONTEND_URL
