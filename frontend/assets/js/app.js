@@ -1421,6 +1421,7 @@ window.atlasHandleBlockedRoute = (route) => {
 
 function bindRouteElements(root = document) {
   root.querySelectorAll('[data-route]').forEach(el => {
+    if (el.classList.contains('nav-item') || el.classList.contains('nav-subitem')) return;
     if (el.dataset.routeBound === '1') return;
     el.dataset.routeBound = '1';
     el.addEventListener('click', () => {
