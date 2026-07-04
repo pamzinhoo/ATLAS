@@ -2318,13 +2318,11 @@ function _gateHtmlEmailVerification() {
 function _gateHtmlAlunoEsperandoResponsavel(token) {
   return `
     <div style="max-width:460px;width:100%;text-align:center">
-      <div style="font-size:36px;margin-bottom:8px">ðŸ”’</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px">
-        Vinculação com Responsável Pendente
+        Aguardando vínculo com responsável
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:24px;line-height:1.6">
-        Sua conta precisa ser vinculada a um responsável antes de acessar o ATLAS.
-        Compartilhe o código abaixo com seu responsável — ele deve usar esse código ao criar a conta dele.
+        Sua conta precisa ser vinculada a um responsável antes de acessar o ATLAS. Compartilhe o código abaixo com seu responsável. Ele deverá usar esse código ao criar ou acessar a conta dele.
       </p>
       <div style="font-size:26px;font-weight:900;letter-spacing:3px;text-align:center;
            background:var(--sidebar-bg,#1e293b);color:#fff;border-radius:12px;
@@ -2336,7 +2334,7 @@ function _gateHtmlAlunoEsperandoResponsavel(token) {
       </button>
       <hr style="border:none;border-top:1px solid var(--border,#e2e8f0);margin-bottom:20px">
       <button id="gate-check-status" class="btn btn-primary" style="width:100%;margin-bottom:10px">
-        Já vinculei — Verificar agora
+        Já vinculei - verificar agora
       </button>
       <button id="gate-logout" class="btn btn-secondary" style="width:100%">Sair</button>
     </div>`;
@@ -2423,7 +2421,7 @@ function _bindGateEvents(me) {
       btn.disabled = false;
       btn.textContent = me.access_status === 'pending_email_verification'
         ? 'Atualizar status'
-        : 'Já vinculei — Verificar agora';
+        : 'Já vinculei - verificar agora';
     }
   });
 
