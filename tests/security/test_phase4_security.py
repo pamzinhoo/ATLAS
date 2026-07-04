@@ -47,6 +47,15 @@ class SourceSecurityTests(unittest.TestCase):
         ]:
             self.assertIn(action, text)
 
+    def test_google_oauth_callback_uses_redirect_without_inline_script(self):
+        text = read("backend/routers/auth.py")
+        self.assertIn("def _google_finish_redirect", text)
+        self.assertIn("RedirectResponse(_frontend_url_with_query(query), status_code=302)", text)
+        self.assertIn("return _google_finish_redirect(user, provider=\"google\", db=db, request=request)", text)
+        self.assertNotIn("def _google_finish_html", text)
+        self.assertNotIn("window.location.replace", text)
+        self.assertNotIn("#atlas_google=", text)
+
     def test_admin_session_is_short_and_refresh_blocked(self):
         config = read("backend/config.py")
         auth_router = read("backend/routers/auth.py")

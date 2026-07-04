@@ -1407,7 +1407,16 @@ async function init() {
   });
 
   if (shouldShowAppFromGoogle) {
-    await showApp();
+    try {
+      const me = normalizeUserPayload(await api.auth.me());
+      auth.storeSession(me, false);
+      await showApp(me);
+    } catch (e) {
+      if (errorDiv) {
+        errorDiv.textContent = e.message || 'Nao foi possivel concluir o login com o Google.';
+        errorDiv.classList.add('visible');
+      }
+    }
   }
 }
 
@@ -2103,6 +2112,9 @@ window.initPushNotifications = initPushNotifications;
 
 // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function consumeGoogleLoginResult() {
+  const queryResult = consumeGoogleLoginQueryResult();
+  if (queryResult) return queryResult;
+
   if (!window.location.hash.startsWith('#atlas_google=')) return null;
 
   const raw = window.location.hash.slice('#atlas_google='.length);
@@ -2129,6 +2141,52 @@ function consumeGoogleLoginResult() {
   } catch {
     return { ok: false, error: 'Não foi possível concluir o login com o Google.' };
   }
+}
+
+function consumeGoogleLoginQueryResult() {
+  const url = new URL(window.location.href);
+  const params = url.searchParams;
+  const googleErrorCodes = new Set([
+    'usuario_nao_cadastrado',
+    'email_nao_verificado',
+    'dominio_nao_permitido',
+    'oauth_state_invalido',
+    'oauth_callback_failed',
+    'google_oauth_failed',
+  ]);
+  const hasGoogleResult =
+    params.has('google_success') ||
+    params.has('google_mfa') ||
+    googleErrorCodes.has(params.get('error') || '');
+  if (!hasGoogleResult) return null;
+
+  const errorCode = params.get('error');
+  const result = errorCode
+    ? { ok: false, error: googleOauthErrorMessage(errorCode) }
+    : {
+        ok: true,
+        mfa_required: params.get('google_mfa') === '1',
+        mfa_setup_required: params.get('mfa_setup_required') === '1',
+      };
+
+  ['google_success', 'google_mfa', 'mfa_setup_required', 'error'].forEach((key) => {
+    params.delete(key);
+  });
+  const clean = `${url.pathname}${params.toString() ? `?${params.toString()}` : ''}${url.hash || ''}`;
+  window.history.replaceState(null, document.title, clean);
+  return result;
+}
+
+function googleOauthErrorMessage(code) {
+  const messages = {
+    usuario_nao_cadastrado: 'Conta nao cadastrada. Solicite seu cadastro antes de usar o Google.',
+    email_nao_verificado: 'E-mail Google nao verificado pelo provedor.',
+    dominio_nao_permitido: 'Use um e-mail institucional autorizado.',
+    oauth_state_invalido: 'Sessao de login expirada. Tente novamente.',
+    oauth_callback_failed: 'Nao foi possivel concluir o login com o Google.',
+    google_oauth_failed: 'Nao foi possivel concluir o login com o Google.',
+  };
+  return messages[code] || messages.oauth_callback_failed;
 }
 
 function capitalize(s) {

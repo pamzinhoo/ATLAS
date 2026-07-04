@@ -14,7 +14,10 @@ def _is_deployed_runtime_env() -> bool:
     return bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID") or os.getenv("RENDER_EXTERNAL_HOSTNAME"))
 
 
-PRODUCTION_FRONTEND_ORIGINS = ("https://atlasschoolhub.netlify.app",)
+PRODUCTION_FRONTEND_ORIGINS = (
+    "https://atlaschoolhub.netlify.app",
+    "https://atlasschoolhub.netlify.app",
+)
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 

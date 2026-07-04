@@ -1,11 +1,10 @@
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 import hashlib
-import json
 import smtplib
 from secrets import token_urlsafe, choice
 from typing import Optional
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 import uuid
 
 import httpx
@@ -15,7 +14,7 @@ from jose import JWTError, jwt
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from config import settings
+from config import PRODUCTION_FRONTEND_ORIGINS, settings
 from database import get_db
 from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema, EmailVerificationToken, RefreshToken, MFABackupCode, PasswordResetToken, MagicLinkToken
 from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate, MfaCodeBody, MfaBackupBody, MfaDisableBody, MfaSetupBody, PasswordResetRequestBody, PasswordResetConfirmBody, MagicLinkRequestBody, MagicLinkConfirmBody, CodigoEscolarRequest, CodigoResponsavelRequest
@@ -796,77 +795,88 @@ def _oidc_get_or_link_user(
     return None, False
 
 
-def _google_finish_html(
+def _frontend_url_with_query(params: dict[str, str]) -> str:
+    raw_url = (settings.FRONTEND_URL or "").strip()
+    if not raw_url and settings.local_dev_runtime():
+        raw_url = "http://localhost:3000"
+    parsed = urlparse(raw_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        if settings.local_dev_runtime():
+            parsed = urlparse("http://localhost:3000")
+        elif PRODUCTION_FRONTEND_ORIGINS:
+            parsed = urlparse(PRODUCTION_FRONTEND_ORIGINS[0])
+            params = {**params, "error": "oauth_callback_failed"}
+        else:
+            raise HTTPException(status_code=500, detail="FRONTEND_URL invalido.")
+    if not settings.local_dev_runtime() and parsed.scheme != "https":
+        if PRODUCTION_FRONTEND_ORIGINS:
+            parsed = urlparse(PRODUCTION_FRONTEND_ORIGINS[0])
+            params = {**params, "error": "oauth_callback_failed"}
+        else:
+            raise HTTPException(status_code=500, detail="FRONTEND_URL de producao deve usar HTTPS.")
+    if not settings.local_dev_runtime() and PRODUCTION_FRONTEND_ORIGINS:
+        allowed = {urlparse(origin).netloc for origin in PRODUCTION_FRONTEND_ORIGINS}
+        if parsed.netloc not in allowed:
+            raise HTTPException(status_code=500, detail="FRONTEND_URL nao permitido.")
+
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query.update({key: value for key, value in params.items() if value})
+    return urlunparse((
+        parsed.scheme,
+        parsed.netloc,
+        parsed.path or "/",
+        "",
+        urlencode(query),
+        "",
+    ))
+
+
+def _google_error_code(detail: Optional[str]) -> str:
+    text = str(detail or "").lower()
+    if "estado oauth" in text or "sessao de login expirada" in text:
+        return "oauth_state_invalido"
+    if "nao cadastrada" in text:
+        return "usuario_nao_cadastrado"
+    if "nao verificado" in text:
+        return "email_nao_verificado"
+    if (
+        "dominio" in text
+        or "permitido apenas" in text
+        or "nao autorizado" in text
+        or "institucional autorizado" in text
+    ):
+        return "dominio_nao_permitido"
+    return "oauth_callback_failed"
+
+
+def _google_finish_redirect(
     user: Optional[Usuario] = None,
     error: Optional[str] = None,
     *,
     provider: str = "google",
     db: Optional[Session] = None,
     request: Optional[Request] = None,
-) -> HTMLResponse:
-    token_data = None
-    if user:
-        # Monta dados completos como em /auth/me
-        responsavel_aluno = user.responsavel.aluno if user.responsavel and user.responsavel.aluno else None
-        aluno_turma = user.aluno.turma if user.aluno else None
-        responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
-        access = get_user_access_status(user)
-        code_fields = _responsavel_code_fields(user, access)
-        
-        token_data = {
-            "perfil": user.perfil.value,
-            "nome": user.nome,
-            "usuario_id": user.id,
-            "escola_id": user.escola_id,
-            "escola_nome": user.escola.nome if user.escola else None,
-            "pacotes": list(user.escola.pacotes or []) if user.escola else [],
-            "pacote_redes_sociais_links": _links_do_plano(db, user.escola, user.perfil) if "db" in locals() else (user.escola.pacote_redes_sociais_links if user.escola else None),
-            "codigo_responsavel": code_fields["codigo_responsavel"],
-            "responsavel_vinculado": bool(user.responsavel and user.responsavel.aluno_id),
-            "escola_codigo": user.escola.codigo if user.perfil == PerfilEnum.diretor and user.escola else None,
-            "escola_vinculada_em": user.escola_vinculada_em,
-            "email_verificado": bool(user.email_verificado),
-            "access_status": access["status"],
-            "access_token_responsavel": code_fields["access_token_responsavel"],
-        }
+) -> RedirectResponse:
+    query = {"error": _google_error_code(error)} if error else {"google_success": "1"}
+    mfa_token = None
+    tokens = None
+    if user and not error and _requires_mfa_login_challenge(user):
         mfa_mandatory = _mfa_mandatory_for_user(user)
-        if _requires_mfa_login_challenge(user):
-            mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
-            token_data.update({
-                "mfa_required": True,
-                "mfa_mandatory": mfa_mandatory,
-                "mfa_setup_required": mfa_mandatory and not getattr(user, "mfa_enabled", False),
-                "mfa_pending_token": mfa_token,
-            })
-    
-    payload = {
-        "ok": user is not None and error is None,
-        "error": error,
-        "token": token_data,
-    }
-    safe_payload = json.dumps(payload).replace("</", "<\\/")
-    frontend_url = json.dumps(settings.FRONTEND_URL)
-    html_response = HTMLResponse(f"""<!doctype html>
-<html lang="pt-BR">
-<head><meta charset="utf-8"><title>Login Google - ATLAS</title></head>
-<body>
-<script>
-const payload = {safe_payload};
-const frontendUrl = {frontend_url};
-const encoded = encodeURIComponent(JSON.stringify(payload));
-window.location.replace(`${{frontendUrl}}#atlas_google=${{encoded}}`);
-</script>
-</body>
-</html>""")
+        mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
+        query.update({
+            "google_mfa": "1",
+            "mfa_setup_required": "1" if mfa_mandatory and not getattr(user, "mfa_enabled", False) else "0",
+        })
+
+    response = RedirectResponse(_frontend_url_with_query(query), status_code=302)
     if user:
-        mfa_mandatory = _mfa_mandatory_for_user(user)
         if _requires_mfa_login_challenge(user):
-            _clear_auth_cookies(html_response)
-            _set_mfa_pending_cookie(html_response, mfa_token)
+            _clear_auth_cookies(response)
+            _set_mfa_pending_cookie(response, mfa_token or _create_mfa_pending_token(user.id, lembrar=True))
         else:
             tokens = _build_token_response(user)
-            _clear_mfa_pending_cookie(html_response)
-            _set_auth_cookies(html_response, tokens, user)
+            _clear_mfa_pending_cookie(response)
+            _set_auth_cookies(response, tokens, user)
         if db is not None and not _requires_mfa_login_challenge(user):
             family_id = str(uuid.uuid4())
             _store_refresh_token(
@@ -875,7 +885,7 @@ window.location.replace(`${{frontendUrl}}#atlas_google=${{encoded}}`);
                 user_agent=request.headers.get("user-agent") if request else None,
             )
             db.commit()
-    return html_response
+    return response
 
 
 @router.post("/login", response_model=dict)
@@ -1105,7 +1115,7 @@ def resend_verification(
 @router.get("/google/start")
 def google_start():
     if not _google_oauth_configured():
-        return _google_finish_html(error="Login Google nao configurado no servidor.")
+        return _google_finish_redirect(error="Login Google nao configurado no servidor.")
 
     state, oidc_nonce = _create_oidc_state("google")
     params = {
@@ -1172,12 +1182,17 @@ async def google_callback(
         db.commit()
         db.refresh(user)
 
-        return _google_finish_html(user, provider="google", db=db, request=request)
+        return _google_finish_redirect(user, provider="google", db=db, request=request)
     except HTTPException as exc:
         if "nao cadastrada" not in str(exc.detail) and "email" not in str(exc.detail).lower():
             _audit(db, None, "login_externo_falha_validacao", ip, {"provider": "google", "detalhe": str(exc.detail)})
             db.commit()
-        return _google_finish_html(error=str(exc.detail))
+        return _google_finish_redirect(error=str(exc.detail))
+    except Exception:
+        db.rollback()
+        _audit(db, None, "login_externo_falha_callback", ip, {"provider": "google"})
+        db.commit()
+        return _google_finish_redirect(error="oauth_callback_failed")
 
 
 @router.post("/refresh", response_model=dict)
