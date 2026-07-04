@@ -2148,9 +2148,13 @@ function consumeGoogleLoginQueryResult() {
   const params = url.searchParams;
   const googleErrorCodes = new Set([
     'usuario_nao_cadastrado',
+    'usuario_inativo',
     'email_nao_verificado',
     'dominio_nao_permitido',
     'oauth_state_invalido',
+    'oauth_token_exchange_failed',
+    'oauth_userinfo_failed',
+    'database_error',
     'oauth_callback_failed',
     'google_oauth_failed',
   ]);
@@ -2180,9 +2184,13 @@ function consumeGoogleLoginQueryResult() {
 function googleOauthErrorMessage(code) {
   const messages = {
     usuario_nao_cadastrado: 'Conta nao cadastrada. Solicite seu cadastro antes de usar o Google.',
+    usuario_inativo: 'Usuário inativo. Procure a direção ou o administrador da escola.',
     email_nao_verificado: 'E-mail Google nao verificado pelo provedor.',
     dominio_nao_permitido: 'Use um e-mail institucional autorizado.',
-    oauth_state_invalido: 'Sessao de login expirada. Tente novamente.',
+    oauth_state_invalido: 'Sua sessão expirou. Faça login novamente.',
+    oauth_token_exchange_failed: 'Nao foi possivel confirmar o login com o Google.',
+    oauth_userinfo_failed: 'Nao foi possivel buscar os dados da conta Google.',
+    database_error: 'Nao foi possivel concluir o login agora. Tente novamente.',
     oauth_callback_failed: 'Nao foi possivel concluir o login com o Google.',
     google_oauth_failed: 'Nao foi possivel concluir o login com o Google.',
   };

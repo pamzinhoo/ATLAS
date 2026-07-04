@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
@@ -25,6 +27,7 @@ from utils.security import (
 from utils.planos import check_limite_plano
 
 router = APIRouter(tags=["Admin"])
+logger = logging.getLogger("atlas.admin")
 
 
 class AlunoUpdateRestrito(BaseModel):
@@ -76,6 +79,37 @@ def _ensure_professor_escola(db: Session, professor_id: Optional[int], escola_id
     prof = db.query(Professor).filter(Professor.id == professor_id).first()
     if not prof or not prof.usuario or prof.usuario.escola_id != escola_id:
         raise HTTPException(403, "Professor nao pertence a sua escola")
+
+
+def _audit_user_active_change(
+    db: Session,
+    current_user: Usuario,
+    target_user: Usuario,
+    ativo: bool,
+    origem: str,
+    motivo: Optional[str] = None,
+) -> None:
+    db.add(Auditoria(
+        escola_id=getattr(current_user, "escola_id", None),
+        usuario_id=current_user.id,
+        acao="usuario_ativado" if ativo else "usuario_desativado",
+        tabela_afetada="usuarios",
+        registro_id=target_user.id,
+        dados_novos={
+            "usuario_afetado_id": target_user.id,
+            "ativo": ativo,
+            "origem": origem,
+            "motivo": motivo or ("reativacao_administrativa" if ativo else "desativacao_administrativa"),
+        },
+    ))
+    logger.info(
+        "usuario_active_changed origem=%s actor_id=%s target_user_id=%s ativo=%s motivo=%s",
+        origem,
+        current_user.id,
+        target_user.id,
+        ativo,
+        motivo or "",
+    )
 
 
 def _mask_codigo_responsavel(codigo: Optional[str]) -> Optional[str]:
@@ -289,6 +323,7 @@ def delete_aluno(aluno_id: int, db: Session = Depends(get_db), current_user=Depe
         raise HTTPException(403, "Acesso negado")
     aluno.usuario.ativo = False
     invalidate_user_sessions(db, aluno.usuario)
+    _audit_user_active_change(db, current_user, aluno.usuario, False, "admin.delete_aluno", "aluno_desativado_por_diretor")
     db.commit()
     return {"message": "Aluno desativado"}
 
@@ -375,6 +410,7 @@ def delete_professor(prof_id: int, db: Session = Depends(get_db), current_user=D
         raise HTTPException(403, "Acesso negado")
     prof.usuario.ativo = False
     invalidate_user_sessions(db, prof.usuario)
+    _audit_user_active_change(db, current_user, prof.usuario, False, "admin.delete_professor", "professor_desativado_por_diretor")
     db.commit()
     return {"message": "Professor desativado"}
 
@@ -546,6 +582,7 @@ def update_usuario(user_id: int, body: UsuarioUpdate, db: Session = Depends(get_
         setattr(user, k, v)
     if "ativo" in dados and user.ativo != old_ativo:
         invalidate_user_sessions(db, user)
+        _audit_user_active_change(db, current_user, user, bool(user.ativo), "admin.update_usuario")
     db.commit()
     db.refresh(user)
     return user

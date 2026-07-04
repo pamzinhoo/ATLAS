@@ -878,6 +878,7 @@ def _google_error_code(detail: Optional[str]) -> str:
         "usuario_nao_cadastrado",
         "dominio_nao_permitido",
         "email_nao_verificado",
+        "usuario_inativo",
         "database_error",
         "oauth_callback_failed",
     }
@@ -891,6 +892,8 @@ def _google_error_code(detail: Optional[str]) -> str:
         return "oauth_userinfo_failed"
     if "nao cadastrada" in text:
         return "usuario_nao_cadastrado"
+    if "inativ" in text or "desativad" in text:
+        return "usuario_inativo"
     if "nao verificado" in text:
         return "email_nao_verificado"
     if (
@@ -971,7 +974,9 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
         db.commit()
         raise HTTPException(status_code=400, detail="E-mail ou senha incorretos")
     if not user.ativo:
-        raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
+        _audit(db, user.id, "login_usuario_inativo", request.client.host if request.client else None)
+        db.commit()
+        raise HTTPException(status_code=403, detail="usuario_inativo")
 
     _clear_login_failures(key)
     _ensure_student_account(db, user)
@@ -1292,7 +1297,9 @@ async def google_callback(
             raise HTTPException(status_code=403, detail="usuario_nao_cadastrado")
         if not user.ativo:
             logger.warning("google_oauth_callback step=user_db_validation result=user_inactive user_id=%s", user.id)
-            raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
+            _audit(db, user.id, "login_google_usuario_inativo", ip, {"provider": "google"})
+            db.commit()
+            raise HTTPException(status_code=403, detail="usuario_inativo")
 
         _ensure_student_account(db, user)
         _ensure_responsavel_account(db, user)
@@ -1319,7 +1326,7 @@ async def google_callback(
             safe_error,
             exc.__class__.__name__,
         )
-        if safe_error not in {"usuario_nao_cadastrado", "dominio_nao_permitido", "email_nao_verificado"}:
+        if safe_error not in {"usuario_nao_cadastrado", "dominio_nao_permitido", "email_nao_verificado", "usuario_inativo"}:
             try:
                 _audit(db, None, "login_externo_falha_validacao", ip, {"provider": "google", "detalhe": safe_error})
                 db.commit()

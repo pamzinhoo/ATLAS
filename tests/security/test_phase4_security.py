@@ -50,11 +50,53 @@ class SourceSecurityTests(unittest.TestCase):
     def test_google_oauth_callback_uses_redirect_without_inline_script(self):
         text = read("backend/routers/auth.py")
         self.assertIn("def _google_finish_redirect", text)
-        self.assertIn("RedirectResponse(_frontend_url_with_query(query), status_code=302)", text)
+        self.assertIn("redirect_url = _frontend_url_with_query(query)", text)
+        self.assertIn("RedirectResponse(redirect_url, status_code=302)", text)
         self.assertIn("return _google_finish_redirect(user, provider=\"google\", db=db, request=request)", text)
         self.assertNotIn("def _google_finish_html", text)
         self.assertNotIn("window.location.replace", text)
         self.assertNotIn("#atlas_google=", text)
+
+    def test_user_active_flag_is_not_changed_by_session_expiration(self):
+        model = read("backend/models/models.py")
+        auth_router = read("backend/routers/auth.py")
+        self.assertIn("ativo = Column(Boolean, default=True)", model)
+        self.assertIn("ativo=True", auth_router)
+        self.assertIn("def _create_default_user", auth_router)
+        self.assertIn("refresh_token_expirado", auth_router)
+        self.assertIn("_clear_auth_cookies(response)", auth_router)
+        self.assertIn("Token expirado", read("backend/utils/security.py"))
+        self.assertNotIn("ativo = False", auth_router)
+        self.assertNotIn("user.ativo = False", auth_router)
+        self.assertNotIn("usuario.ativo = False", auth_router)
+
+    def test_inactive_user_has_distinct_auth_error(self):
+        auth_router = read("backend/routers/auth.py")
+        frontend_api = read("frontend/assets/js/api.js")
+        frontend_app = read("frontend/assets/js/app.js")
+
+        self.assertIn('detail="usuario_inativo"', auth_router)
+        self.assertIn("if not user.ativo:", auth_router)
+        self.assertIn('"login_usuario_inativo"', auth_router)
+        self.assertIn('"login_google_usuario_inativo"', auth_router)
+        self.assertIn('return _google_finish_redirect(user, provider="google", db=db, request=request)', auth_router)
+        self.assertIn('"usuario_inativo"', auth_router)
+        self.assertIn("usuario_inativo", frontend_api)
+        self.assertIn("Usuário inativo. Procure a direção ou o administrador da escola.", frontend_api)
+        self.assertIn("usuario_inativo", frontend_app)
+        self.assertIn("Sua sessão expirou. Faça login novamente.", frontend_app)
+
+    def test_user_deactivation_is_administrative_and_audited(self):
+        admin_router = read("backend/routers/admin.py")
+        admin_global = read("backend/routers/admin_global.py")
+
+        self.assertIn("def _audit_user_active_change", admin_router)
+        self.assertIn("usuario_desativado", admin_router)
+        self.assertIn("admin.delete_aluno", admin_router)
+        self.assertIn("admin.delete_professor", admin_router)
+        self.assertIn("admin.update_usuario", admin_router)
+        self.assertIn("def _log_user_active_change", admin_global)
+        self.assertIn("admin_global.toggle_usuario", admin_global)
 
     def test_admin_session_is_short_and_refresh_blocked(self):
         config = read("backend/config.py")

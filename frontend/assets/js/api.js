@@ -89,8 +89,12 @@ async function request(method, path, body = null, isForm = false) {
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: 'Erro desconhecido' }));
-    const requestError = new Error(err.detail || 'Erro na requisição');
+    const detail = err.detail === 'usuario_inativo'
+      ? 'Usuário inativo. Procure a direção ou o administrador da escola.'
+      : (err.detail || 'Erro na requisição');
+    const requestError = new Error(detail);
     requestError.status = res.status;
+    requestError.code = err.detail || null;
     throw requestError;
   }
   if (res.status === 204) return null;

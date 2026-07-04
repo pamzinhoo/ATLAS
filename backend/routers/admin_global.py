@@ -1,4 +1,5 @@
 import re
+import logging
 from secrets import choice
 from datetime import datetime, timedelta
 from typing import Optional
@@ -56,6 +57,7 @@ from utils.security import (
 from utils.planos import check_limite_plano, planos_da_escola
 
 router = APIRouter(tags=["Admin"])
+logger = logging.getLogger("atlas.admin_global")
 admin_only = require_perfil("admin")
 
 VISIBLE_USER_PERFIS = [
@@ -348,6 +350,23 @@ def _log(db: Session, user: Usuario, acao: str, tabela: str, registro_id: int | 
         registro_id=registro_id,
         dados_novos=dados_novos,
     ))
+
+
+def _log_user_active_change(db: Session, current_user: Usuario, target_user: Usuario, origem: str) -> None:
+    ativo = bool(target_user.ativo)
+    _log(db, current_user, "usuario_ativado" if ativo else "usuario_desativado", "usuarios", target_user.id, {
+        "usuario_afetado_id": target_user.id,
+        "ativo": ativo,
+        "origem": origem,
+        "motivo": "reativacao_administrativa" if ativo else "desativacao_administrativa",
+    })
+    logger.info(
+        "usuario_active_changed origem=%s actor_id=%s target_user_id=%s ativo=%s",
+        origem,
+        current_user.id,
+        target_user.id,
+        ativo,
+    )
 
 
 def _school_director(db: Session, escola_id: int):
@@ -1025,6 +1044,7 @@ def toggle_usuario(user_id: int, db: Session = Depends(get_db), current_user: Us
     user.ativo = not user.ativo
     invalidate_user_sessions(db, user)
     _log(db, current_user, "update", "usuarios", user.id, {"ativo": user.ativo})
+    _log_user_active_change(db, current_user, user, "admin_global.toggle_usuario")
     db.commit()
     return {"ativo": user.ativo}
 
