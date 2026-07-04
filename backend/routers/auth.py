@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 import hashlib
+import logging
 import smtplib
 from secrets import token_urlsafe, choice
 from typing import Optional
@@ -11,7 +12,7 @@ import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from jose import JWTError, jwt
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from config import PRODUCTION_FRONTEND_ORIGINS, settings
@@ -31,9 +32,11 @@ from utils.security import (
 from utils.planos import check_limite_plano
 
 router = APIRouter(tags=["Autenticacao"])
+logger = logging.getLogger("atlas.auth")
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
@@ -233,6 +236,13 @@ def _mask_email(value: object) -> str | None:
     local, domain = raw.split("@", 1)
     prefix = local[:2] if len(local) > 1 else local[:1]
     return f"{prefix}***@{domain}"
+
+
+def _email_domain(value: object) -> str | None:
+    raw = str(value or "").strip().lower()
+    if "@" not in raw:
+        return None
+    return raw.rsplit("@", 1)[1] or None
 
 
 def _safe_audit_payload(data: Optional[dict]) -> Optional[dict]:
@@ -714,11 +724,39 @@ async def _exchange_google_code(code: str) -> dict:
         "redirect_uri": settings.GOOGLE_REDIRECT_URI,
         "grant_type": "authorization_code",
     }
-    async with httpx.AsyncClient(timeout=10) as client:
-        res = await client.post(GOOGLE_TOKEN_URL, data=data)
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            res = await client.post(GOOGLE_TOKEN_URL, data=data)
+    except httpx.HTTPError as exc:
+        logger.warning("google_oauth_callback step=token_exchange result=http_error error_class=%s", exc.__class__.__name__)
+        raise HTTPException(status_code=400, detail="oauth_token_exchange_failed")
     if res.status_code >= 400:
-        raise HTTPException(status_code=400, detail="Nao foi possivel confirmar o login com o Google.")
-    return res.json()
+        logger.warning("google_oauth_callback step=token_exchange result=google_error status_code=%s", res.status_code)
+        raise HTTPException(status_code=400, detail="oauth_token_exchange_failed")
+    try:
+        return res.json()
+    except ValueError:
+        logger.warning("google_oauth_callback step=token_exchange result=invalid_json")
+        raise HTTPException(status_code=400, detail="oauth_token_exchange_failed")
+
+
+async def _fetch_google_userinfo(access_token: str) -> dict:
+    if not access_token:
+        raise HTTPException(status_code=400, detail="oauth_userinfo_failed")
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            res = await client.get(GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"})
+    except httpx.HTTPError as exc:
+        logger.warning("google_oauth_callback step=userinfo result=http_error error_class=%s", exc.__class__.__name__)
+        raise HTTPException(status_code=400, detail="oauth_userinfo_failed")
+    if res.status_code >= 400:
+        logger.warning("google_oauth_callback step=userinfo result=google_error status_code=%s", res.status_code)
+        raise HTTPException(status_code=400, detail="oauth_userinfo_failed")
+    try:
+        return res.json()
+    except ValueError:
+        logger.warning("google_oauth_callback step=userinfo result=invalid_json")
+        raise HTTPException(status_code=400, detail="oauth_userinfo_failed")
 
 
 async def _verify_google_id_token(id_token: str, oidc_nonce: str = "") -> dict:
@@ -833,8 +871,24 @@ def _frontend_url_with_query(params: dict[str, str]) -> str:
 
 def _google_error_code(detail: Optional[str]) -> str:
     text = str(detail or "").lower()
+    safe_codes = {
+        "oauth_state_invalido",
+        "oauth_token_exchange_failed",
+        "oauth_userinfo_failed",
+        "usuario_nao_cadastrado",
+        "dominio_nao_permitido",
+        "email_nao_verificado",
+        "database_error",
+        "oauth_callback_failed",
+    }
+    if text in safe_codes:
+        return text
     if "estado oauth" in text or "sessao de login expirada" in text:
         return "oauth_state_invalido"
+    if "token exchange" in text:
+        return "oauth_token_exchange_failed"
+    if "userinfo" in text:
+        return "oauth_userinfo_failed"
     if "nao cadastrada" in text:
         return "usuario_nao_cadastrado"
     if "nao verificado" in text:
@@ -861,6 +915,7 @@ def _google_finish_redirect(
     mfa_token = None
     tokens = None
     if user and not error and _requires_mfa_login_challenge(user):
+        logger.info("google_oauth_callback step=session_generation result=mfa_pending user_id=%s", user.id)
         mfa_mandatory = _mfa_mandatory_for_user(user)
         mfa_token = _create_mfa_pending_token(user.id, lembrar=True)
         query.update({
@@ -868,15 +923,19 @@ def _google_finish_redirect(
             "mfa_setup_required": "1" if mfa_mandatory and not getattr(user, "mfa_enabled", False) else "0",
         })
 
-    response = RedirectResponse(_frontend_url_with_query(query), status_code=302)
+    redirect_url = _frontend_url_with_query(query)
+    response = RedirectResponse(redirect_url, status_code=302)
     if user:
         if _requires_mfa_login_challenge(user):
             _clear_auth_cookies(response)
             _set_mfa_pending_cookie(response, mfa_token or _create_mfa_pending_token(user.id, lembrar=True))
+            logger.info("google_oauth_callback step=set_cookie result=mfa_pending user_id=%s", user.id)
         else:
+            logger.info("google_oauth_callback step=session_generation result=jwt_pair user_id=%s", user.id)
             tokens = _build_token_response(user)
             _clear_mfa_pending_cookie(response)
             _set_auth_cookies(response, tokens, user)
+            logger.info("google_oauth_callback step=set_cookie result=auth_cookies user_id=%s", user.id)
         if db is not None and not _requires_mfa_login_challenge(user):
             family_id = str(uuid.uuid4())
             _store_refresh_token(
@@ -885,6 +944,13 @@ def _google_finish_redirect(
                 user_agent=request.headers.get("user-agent") if request else None,
             )
             db.commit()
+    parsed_redirect = urlparse(redirect_url)
+    logger.info(
+        "google_oauth_callback step=final_redirect result=302 host=%s error=%s success=%s",
+        parsed_redirect.netloc,
+        query.get("error"),
+        query.get("google_success"),
+    )
     return response
 
 
@@ -1141,39 +1207,96 @@ async def google_callback(
 ):
     ip = request.client.host if request.client else None
     try:
+        logger.info(
+            "google_oauth_callback step=start ip=%s has_code=%s has_state=%s provider_error=%s",
+            ip,
+            bool(code),
+            bool(state),
+            bool(error),
+        )
         if error:
             raise HTTPException(status_code=400, detail="Login Google cancelado ou recusado.")
         if not code or not state:
             raise HTTPException(status_code=400, detail="Resposta Google incompleta.")
 
-        oidc_nonce = _validate_oidc_state(state, "google")
+        logger.info("google_oauth_callback step=state_validation result=start")
+        try:
+            oidc_nonce = _validate_oidc_state(state, "google")
+        except HTTPException:
+            logger.warning("google_oauth_callback step=state_validation result=failed")
+            raise HTTPException(status_code=400, detail="oauth_state_invalido")
+        logger.info("google_oauth_callback step=state_validation result=ok")
+
+        logger.info("google_oauth_callback step=token_exchange result=start")
         token_data = await _exchange_google_code(code)
+        logger.info(
+            "google_oauth_callback step=token_exchange result=ok has_id_token=%s has_access_token=%s",
+            bool(token_data.get("id_token")),
+            bool(token_data.get("access_token")),
+        )
+
+        logger.info("google_oauth_callback step=userinfo result=start")
+        userinfo = await _fetch_google_userinfo(token_data.get("access_token", ""))
+        logger.info(
+            "google_oauth_callback step=userinfo result=ok email_domain=%s email_verified=%s",
+            _email_domain(userinfo.get("email")),
+            userinfo.get("email_verified"),
+        )
+
         claims = await _verify_google_id_token(token_data.get("id_token", ""), oidc_nonce)
 
-        email = (claims.get("email") or "").strip().lower()
+        userinfo_email = str(userinfo.get("email") or "").strip().lower()
+        claims_email = str(claims.get("email") or "").strip().lower()
+        if userinfo_email and claims_email and userinfo_email != claims_email:
+            logger.warning(
+                "google_oauth_callback step=userinfo result=email_mismatch claim_domain=%s userinfo_domain=%s",
+                _email_domain(claims.get("email")),
+                _email_domain(userinfo.get("email")),
+            )
+            raise HTTPException(status_code=400, detail="oauth_userinfo_failed")
+        if str(userinfo.get("email_verified", "")).lower() in {"false", "0"}:
+            logger.warning("google_oauth_callback step=userinfo result=email_not_verified")
+            raise HTTPException(status_code=403, detail="email_nao_verificado")
+
+        logger.info("google_oauth_callback step=email_normalization result=start")
+        email = (claims.get("email") or userinfo.get("email") or "").strip().lower()
         provider_sub = claims.get("sub", "")
+        logger.info(
+            "google_oauth_callback step=email_normalization result=ok email_masked=%s email_domain=%s",
+            _mask_email(email),
+            _email_domain(email),
+        )
 
         allowed_domain = settings.GOOGLE_ALLOWED_EMAIL_DOMAIN.lower()
+        logger.info("google_oauth_callback step=user_db_validation result=start email_domain=%s", _email_domain(email))
         if allowed_domain and not email.endswith(allowed_domain):
+            logger.warning(
+                "google_oauth_callback step=user_db_validation result=domain_blocked email_domain=%s allowed_domain=%s",
+                _email_domain(email),
+                allowed_domain,
+            )
             _audit(db, None, "login_externo_email_nao_autorizado", ip, {"provider": "google", "email": email})
             db.commit()
-            raise HTTPException(status_code=403, detail=f"Acesso permitido apenas para e-mails {allowed_domain}")
+            raise HTTPException(status_code=403, detail="dominio_nao_permitido")
         if not validate_email_domain(email):
+            logger.warning("google_oauth_callback step=user_db_validation result=domain_not_allowed email_domain=%s", _email_domain(email))
             _audit(db, None, "login_externo_email_nao_autorizado", ip, {"provider": "google", "email": email})
             db.commit()
-            raise HTTPException(status_code=403, detail="Use um e-mail institucional autorizado.")
+            raise HTTPException(status_code=403, detail="dominio_nao_permitido")
 
         user, is_new_link = _oidc_get_or_link_user(db, "google", provider_sub, email)
         if not user:
+            logger.warning("google_oauth_callback step=user_db_validation result=user_not_found email_domain=%s", _email_domain(email))
             _audit(db, None, "login_externo_conta_nao_cadastrada", ip, {"provider": "google", "email": email})
             db.commit()
-            raise HTTPException(status_code=403, detail="Conta nao cadastrada. Solicite seu cadastro antes de usar o Google.")
+            raise HTTPException(status_code=403, detail="usuario_nao_cadastrado")
         if not user.ativo:
+            logger.warning("google_oauth_callback step=user_db_validation result=user_inactive user_id=%s", user.id)
             raise HTTPException(status_code=403, detail="Conta desativada. Entre em contato com a administracao.")
 
         _ensure_student_account(db, user)
         _ensure_responsavel_account(db, user)
-        picture = claims.get("picture")
+        picture = claims.get("picture") or userinfo.get("picture")
         if picture and not user.foto_url:
             user.foto_url = picture
 
@@ -1181,17 +1304,44 @@ async def google_callback(
         _audit(db, user.id, acao, ip, {"provider_sub": provider_sub} if is_new_link else None)
         db.commit()
         db.refresh(user)
+        logger.info(
+            "google_oauth_callback step=user_db_validation result=ok user_id=%s perfil=%s linked_now=%s",
+            user.id,
+            user.perfil.value if user.perfil else None,
+            is_new_link,
+        )
 
         return _google_finish_redirect(user, provider="google", db=db, request=request)
     except HTTPException as exc:
-        if "nao cadastrada" not in str(exc.detail) and "email" not in str(exc.detail).lower():
-            _audit(db, None, "login_externo_falha_validacao", ip, {"provider": "google", "detalhe": str(exc.detail)})
-            db.commit()
+        safe_error = _google_error_code(str(exc.detail))
+        logger.warning(
+            "google_oauth_callback step=handled_error result=redirect error=%s detail_class=%s",
+            safe_error,
+            exc.__class__.__name__,
+        )
+        if safe_error not in {"usuario_nao_cadastrado", "dominio_nao_permitido", "email_nao_verificado"}:
+            try:
+                _audit(db, None, "login_externo_falha_validacao", ip, {"provider": "google", "detalhe": safe_error})
+                db.commit()
+            except SQLAlchemyError:
+                db.rollback()
+                logger.exception("google_oauth_callback step=audit result=database_error")
+                return _google_finish_redirect(error="database_error")
         return _google_finish_redirect(error=str(exc.detail))
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("google_oauth_callback step=user_db_validation result=database_error")
+        return _google_finish_redirect(error="database_error")
     except Exception:
         db.rollback()
-        _audit(db, None, "login_externo_falha_callback", ip, {"provider": "google"})
-        db.commit()
+        logger.exception("google_oauth_callback step=unexpected result=oauth_callback_failed")
+        try:
+            _audit(db, None, "login_externo_falha_callback", ip, {"provider": "google"})
+            db.commit()
+        except SQLAlchemyError:
+            db.rollback()
+            logger.exception("google_oauth_callback step=audit result=database_error")
+            return _google_finish_redirect(error="database_error")
         return _google_finish_redirect(error="oauth_callback_failed")
 
 
