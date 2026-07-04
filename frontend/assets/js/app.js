@@ -2343,12 +2343,11 @@ function _gateHtmlAlunoEsperandoResponsavel(token) {
 function _gateHtmlResponsavelVincular() {
   return `
     <div style="max-width:420px;width:100%">
-      <div style="font-size:36px;margin-bottom:8px;text-align:center">ðŸ”’</div>
       <h2 style="font-size:18px;font-weight:800;color:var(--sidebar-bg,#1e293b);margin-bottom:8px;text-align:center">
-        Vincular ao Aluno
+        Vincular aluno
       </h2>
       <p style="font-size:14px;color:var(--text-light,#64748b);margin-bottom:20px;text-align:center;line-height:1.6">
-        Informe o código ATL do aluno para vincular sua conta de responsável.
+        Informe o código ATL fornecido pelo aluno para vincular sua conta de responsável.
       </p>
       <div class="field">
         <label for="gate-resp-code">Código do aluno</label>
