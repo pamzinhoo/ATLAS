@@ -1,5 +1,6 @@
 import { api, resolveApiAssetUrl } from './api.js';
 import { auth } from './auth.js';
+import { notify } from './notify.js';
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -102,7 +103,7 @@ async function renderGerenciarTarefas() {
     });
     document.querySelectorAll('.btn-del-tarefa').forEach(btn => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Remover tarefa?')) return;
+        if (!(await notify.confirm('Remover tarefa?', { title: 'Remover tarefa', danger: true, confirmText: 'Remover' }))) return;
         await api.del(`/tarefas/${btn.dataset.id}`);
         window.atlasNav('tarefas');
       });

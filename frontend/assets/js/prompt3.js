@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
+import { notify } from './notify.js';
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -48,7 +49,9 @@ export async function renderPrompt3Suporte() {
     document.getElementById('p3-ticket-modal-close')?.addEventListener('click', () => {
       document.getElementById('p3-ticket-modal')?.classList.remove('open');
     });
-    document.getElementById('btn-p3-ticket-save')?.addEventListener('click', async () => {
+    document.getElementById('btn-p3-ticket-save')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (btn.dataset.busy === '1') return; // evita duplo clique enviando o ticket 2x/4x
       const titulo = document.getElementById('p3-ticket-titulo')?.value?.trim();
       const categoria = document.getElementById('p3-ticket-categoria')?.value?.trim();
       const descricao = document.getElementById('p3-ticket-desc')?.value?.trim();
@@ -57,11 +60,17 @@ export async function renderPrompt3Suporte() {
         alert('Preencha titulo, categoria e descricao.');
         return;
       }
+      btn.dataset.busy = '1';
+      btn.disabled = true;
       try {
         await api.suporte.create({ titulo, categoria, descricao, prioridade });
+        notify.success('Ticket enviado com sucesso.');
         refresh('suporte');
       } catch (e) {
         alert(e.message);
+      } finally {
+        btn.disabled = false;
+        delete btn.dataset.busy;
       }
     });
   }, 50);
@@ -116,6 +125,7 @@ export async function renderPrompt3AdminSuporte() {
       const resposta = document.getElementById(`p3-ticket-resposta-${ticketId}`)?.value?.trim() || '';
       try {
         await api.suporte.update(ticketId, { status, resposta_admin: resposta });
+        notify.success('Ticket atualizado com sucesso.');
         refresh('sa-suporte');
       } catch (e) {
         alert(e.message);
@@ -201,15 +211,17 @@ export async function renderPrompt3AdminAtualizacoes() {
       }
       try {
         await api.adminPlatform.publicarAtualizacao({ versao, titulo, descricao, data_implementacao: dataImplementacao });
+        notify.success('Atualização publicada com sucesso.');
         refresh('sa-atualizacoes');
       } catch (e) {
         alert(e.message);
       }
     });
     document.querySelectorAll('[data-p3-update-delete]').forEach(btn => btn.addEventListener('click', async () => {
-      if (!confirm('Excluir este aviso de atualizacao?')) return;
+      if (!(await notify.confirm('Excluir este aviso de atualizacao?', { title: 'Excluir atualização', danger: true, confirmText: 'Excluir' }))) return;
       try {
         await api.adminPlatform.excluirAtualizacao(btn.dataset.p3UpdateDelete);
+        notify.success('Aviso de atualização excluído.');
         refresh('sa-atualizacoes');
       } catch (e) {
         alert(e.message);
@@ -273,6 +285,7 @@ export async function renderPrompt3Saude() {
       }
       try {
         await api.saude.create({ categoria, descricao });
+        notify.success('Chamado enviado com sucesso.');
         refresh('saude');
       } catch (e) {
         alert(e.message);

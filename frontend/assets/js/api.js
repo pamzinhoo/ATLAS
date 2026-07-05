@@ -57,7 +57,7 @@ function apiFetch(path, options = {}) {
   });
 }
 
-async function request(method, path, body = null, isForm = false) {
+async function requestRaw(method, path, body = null, isForm = false) {
   const headers = {};
   if (body && !isForm) headers['Content-Type'] = 'application/json';
   if (mfaPendingToken && path.startsWith('/auth/mfa/')) {
@@ -82,7 +82,7 @@ async function request(method, path, body = null, isForm = false) {
       throw new Error('Conclua a verificação em dois fatores para iniciar a sessão.');
     }
     const refreshed = await tryRefresh();
-    if (refreshed) return request(method, path, body, isForm);
+    if (refreshed) return requestRaw(method, path, body, isForm);
     if (path.startsWith('/auth/me')) stopRefreshAttempts();
     throw new Error('Sessão expirada. Faça login novamente.');
   }
@@ -109,6 +109,28 @@ async function request(method, path, body = null, isForm = false) {
     if (path.startsWith('/auth/login')) resetRefreshState();
   }
   return data;
+}
+
+// Requisicoes de escrita (POST/PUT/PATCH/DELETE) identicas (mesmo metodo +
+// rota + corpo) feitas enquanto uma anterior ainda esta em andamento
+// reaproveitam a mesma promise em vez de disparar uma nova chamada ao
+// servidor. Isso evita registros duplicados/quadruplicados (ex: ticket de
+// suporte, comunicado, etc.) quando o usuario clica no botao de enviar mais
+// de uma vez rapidamente antes da primeira resposta chegar.
+const _pendingMutations = new Map();
+
+function request(method, path, body = null, isForm = false) {
+  if (method === 'GET') return requestRaw(method, path, body, isForm);
+
+  const dedupeKey = `${method} ${path} ${isForm ? '[form]' : JSON.stringify(body || {})}`;
+  const inFlight = _pendingMutations.get(dedupeKey);
+  if (inFlight) return inFlight;
+
+  const exec = requestRaw(method, path, body, isForm).finally(() => {
+    if (_pendingMutations.get(dedupeKey) === exec) _pendingMutations.delete(dedupeKey);
+  });
+  _pendingMutations.set(dedupeKey, exec);
+  return exec;
 }
 
 async function tryRefresh() {

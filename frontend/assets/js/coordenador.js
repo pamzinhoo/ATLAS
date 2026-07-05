@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
+import { notify } from './notify.js';
 
 let _turmas = [];
 let _professores = [];
@@ -152,7 +153,7 @@ export async function renderDiretorProfissionais() {
         const id   = parseInt(btn.dataset.id, 10);
         const nome = btn.dataset.nome || 'este profissional';
         const perfil = btn.dataset.perfil === 'coordenador' ? 'Coordenador' : 'Professor';
-        if (!confirm(`Desativar ${perfil} "${nome}"?\n\nO usuário perderá o acesso ao sistema. Esta ação pode ser revertida pelo administrador.`)) return;
+        if (!(await notify.confirm(`Desativar ${perfil} "${nome}"?\n\nO usuário perderá o acesso ao sistema. Esta ação pode ser revertida pelo administrador.`, { title: `Desativar ${perfil.toLowerCase()}`, danger: true, confirmText: 'Desativar' }))) return;
         try {
           await api.admin.deletarProfessor(id);
           alert(`${perfil} "${nome}" desativado com sucesso.`);
@@ -289,7 +290,7 @@ export async function renderDesignarAluno() {
       const alunoId = parseInt(selectAluno?.value, 10);
       if (!alunoId) return;
       const nome = selectAluno.selectedOptions[0]?.text?.split(' - ')[0]?.trim() || 'este aluno';
-      if (!confirm(`Desativar "${nome}"?\n\nO aluno perderá o acesso ao sistema. Esta ação pode ser revertida pelo administrador.`)) return;
+      if (!(await notify.confirm(`Desativar "${nome}"?\n\nO aluno perderá o acesso ao sistema. Esta ação pode ser revertida pelo administrador.`, { title: 'Desativar aluno', danger: true, confirmText: 'Desativar' }))) return;
       try {
         await api.admin.deletarAluno(alunoId);
         alert(`Aluno "${nome}" desativado com sucesso.`);
@@ -373,7 +374,7 @@ export async function renderCoordenador() {
         e.stopPropagation();
         const turmaId = parseInt(btn.dataset.id, 10);
         const turmaNome = btn.dataset.nome || 'esta turma';
-        if (!confirm(`Apagar a turma "${turmaNome}"?\n\nTodas as disciplinas vinculadas a ela também serão removidas.`)) return;
+        if (!(await notify.confirm(`Apagar a turma "${turmaNome}"?\n\nTodas as disciplinas vinculadas a ela também serão removidas.`, { title: 'Apagar turma', danger: true, confirmText: 'Apagar' }))) return;
         try {
           await api.coordenador.deletarTurma(turmaId);
         } catch (err) {
@@ -548,7 +549,7 @@ async function renderDisciplinas(turmaId) {
   painel.querySelectorAll('.btn-rm-disc').forEach(btn => {
     btn.addEventListener('click', async () => {
       const discId = parseInt(btn.dataset.disc);
-      if (!confirm('Remover esta disciplina?')) return;
+      if (!(await notify.confirm('Remover esta disciplina?', { title: 'Remover disciplina', danger: true, confirmText: 'Remover' }))) return;
       try {
         await api.coordenador.removerDisciplina(discId);
         btn.closest('tr').remove();

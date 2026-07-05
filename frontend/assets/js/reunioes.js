@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
+import { notify } from './notify.js';
 
 export async function renderReunioes() {
   const perfil = auth.getPerfil();
@@ -105,7 +106,7 @@ async function renderResponsavelReunioes() {
     });
     document.querySelectorAll('.btn-cancelar-ag').forEach(btn => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Cancelar agendamento?')) return;
+        if (!(await notify.confirm('Cancelar agendamento?', { title: 'Cancelar agendamento', danger: true, confirmText: 'Cancelar' }))) return;
         await api.put(`/reunioes/agendamentos/${btn.dataset.id}/cancelar`);
         window.atlasNav('reunioes');
       });

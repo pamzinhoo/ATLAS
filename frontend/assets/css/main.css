@@ -7827,4 +7827,91 @@ body:not(.dark-mode) #modal-config .cfg-modal      { background: #ffffff !import
 body:not(.dark-mode) #modal-config .cfg-section    { background: #f8fbff !important; border: 1px solid #dce7f3 !important; }
 body:not(.dark-mode) #modal-config .cfg-section-title { background: rgba(31,111,178,.08) !important; border: 1px solid rgba(31,111,178,.16) !important; color: #17365c !important; }
 body:not(.dark-mode) #modal-config .cfg-label      { color: #334155 !important; }
+
+/* ── Sistema de notificacoes (toasts) e modal de confirmacao ─────────────────
+   Substitui window.alert()/window.confirm() (caixas nativas pretas/cinzas)
+   por um visual proprio do Atlas: toasts no canto superior direito e um
+   modal central pequeno para confirmacoes. Ver assets/js/notify.js. */
+
+#atlas-toast-container {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 9000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.atlas-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--bg-card);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 13px 14px;
+  box-shadow: 0 10px 30px rgba(15,23,42,.18), 0 2px 8px rgba(15,23,42,.08);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  opacity: 0;
+  transform: translateX(24px) scale(.98);
+  transition: opacity .2s ease, transform .2s ease;
+}
+.atlas-toast.atlas-toast-in { opacity: 1; transform: translateX(0) scale(1); }
+.atlas-toast.atlas-toast-out { opacity: 0; transform: translateX(24px) scale(.98); }
+
+.atlas-toast-icon { flex: none; width: 22px; height: 22px; margin-top: 1px; }
+.atlas-toast-icon svg { width: 100%; height: 100%; display: block; }
+.atlas-toast-msg { flex: 1; font-size: .93em; line-height: 1.45; font-weight: 500; word-break: break-word; }
+.atlas-toast-close {
+  flex: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1.15em;
+  line-height: 1;
+  color: var(--text-light);
+  padding: 0 0 0 4px;
+}
+.atlas-toast-close:hover { color: var(--text); }
+
+.atlas-toast-success { border-left-color: #16a34a; }
+.atlas-toast-success .atlas-toast-icon { color: #16a34a; }
+.atlas-toast-error   { border-left-color: #dc2626; }
+.atlas-toast-error   .atlas-toast-icon { color: #dc2626; }
+.atlas-toast-warning { border-left-color: #d97706; }
+.atlas-toast-warning .atlas-toast-icon { color: #d97706; }
+.atlas-toast-info    { border-left-color: var(--accent); }
+.atlas-toast-info    .atlas-toast-icon { color: var(--accent); }
+
+body.dark-mode .atlas-toast { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+body.dark-mode .atlas-toast-close { color: #94a3b8; }
+body.dark-mode .atlas-toast-close:hover { color: #e2e8f0; }
+body.dark-mode .atlas-toast-success { border-left-color: #35d07f; }
+body.dark-mode .atlas-toast-success .atlas-toast-icon { color: #35d07f; }
+body.dark-mode .atlas-toast-error   { border-left-color: #ff5d7a; }
+body.dark-mode .atlas-toast-error   .atlas-toast-icon { color: #ff5d7a; }
+body.dark-mode .atlas-toast-warning { border-left-color: #fbbf24; }
+body.dark-mode .atlas-toast-warning .atlas-toast-icon { color: #fbbf24; }
+
+@media (max-width: 640px) {
+  #atlas-toast-container { top: 10px; right: 10px; left: 10px; width: auto; }
+}
+
+/* Modal de confirmacao central: reaproveita .modal-overlay/.modal já usados
+   no app, apenas com um tamanho mais compacto (nao precisa ser grande). */
+.atlas-confirm-modal { width: min(380px, 92vw); padding: 24px; }
+.atlas-confirm-msg { color: var(--text); font-size: .96em; line-height: 1.55; margin: 0 0 20px; white-space: pre-line; }
+.atlas-confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.atlas-confirm-actions .btn { min-width: 96px; }
+body.dark-mode .atlas-confirm-msg { color: #e2e8f0; }
+
+@media (max-width: 480px) {
+  .atlas-confirm-actions { flex-direction: column-reverse; }
+  .atlas-confirm-actions .btn { width: 100%; }
+}
 body:not(.dark-mode) #modal-config .cfg-value      { color: #17365c !important; }

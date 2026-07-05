@@ -1,5 +1,6 @@
 import { api, resolveApiAssetUrl } from './api.js';
 import { auth } from './auth.js';
+import { notify } from './notify.js';
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -62,7 +63,7 @@ export async function renderMural() {
     });
     document.querySelectorAll('.btn-del-post').forEach(btn => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Remover post?')) return;
+        if (!(await notify.confirm('Remover post?', { title: 'Remover post', danger: true, confirmText: 'Remover' }))) return;
         await api.del(`/mural/${btn.dataset.id}`);
         window.atlasNav('mural');
       });

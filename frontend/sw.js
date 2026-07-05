@@ -1,4 +1,4 @@
-const CACHE = 'atlas-v28';
+const CACHE = 'atlas-v29';
 const ASSETS = [
   '/',
   '/index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   '/assets/js/icons.js',
   '/assets/js/app.js',
   '/assets/js/api.js',
+  '/assets/js/notify.js',
   '/assets/js/auth.js',
   '/assets/js/router.js',
   '/assets/js/dashboard.js',

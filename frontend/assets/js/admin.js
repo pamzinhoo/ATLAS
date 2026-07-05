@@ -1,5 +1,6 @@
 import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
+import { notify } from './notify.js';
 import { renderPrompt3AdminAtualizacoes, renderPrompt3AdminSuporte } from './prompt3.js';
 
 const ADMIN_CACHE_TTL_MS = 45 * 1000;
@@ -325,8 +326,8 @@ async function renderSaSuporte() {
       const item = tickets.find(t => String(t.id) === btn.dataset.id); if (!item) return;
       item.status = btn.dataset.ticketStatus; item.updated_at = new Date().toISOString(); saveAdminStore('tickets', tickets); renderSaSuporte().then(reRender);
     }));
-    document.querySelectorAll('[data-ticket-delete]').forEach(btn => btn.addEventListener('click', () => {
-      if (!confirm('Excluir este ticket? Ele será removido do painel Admin e da escola.')) return;
+    document.querySelectorAll('[data-ticket-delete]').forEach(btn => btn.addEventListener('click', async () => {
+      if (!(await notify.confirm('Excluir este ticket? Ele será removido do painel Admin e da escola.', { title: 'Excluir ticket', danger: true, confirmText: 'Excluir' }))) return;
       tickets = tickets.filter(t => String(t.id) !== String(btn.dataset.ticketDelete));
       saveAdminStore('tickets', tickets);
       renderSaSuporte().then(reRender);
@@ -450,7 +451,7 @@ async function renderSaAtualizacoes() {
       reRender(await renderSaAtualizacoes());
     });
     document.querySelectorAll('[data-update-delete]').forEach(btn => btn.addEventListener('click', async () => {
-      if (!confirm('Excluir este changelog?')) return;
+      if (!(await notify.confirm('Excluir este changelog?', { title: 'Excluir changelog', danger: true, confirmText: 'Excluir' }))) return;
       try { await api.adminPlatform.excluirAtualizacao(btn.dataset.updateDelete); }
       catch { const local = adminStore('updates', []).filter(u => String(u.id) !== String(btn.dataset.updateDelete)); saveAdminStore('updates', local); }
       reRender(await renderSaAtualizacoes());
@@ -821,7 +822,7 @@ async function renderSaPlanos() {
       catch (e) { alert(e.message); }
     }));
     document.querySelectorAll('.btn-sa-excluir-plano').forEach(btn => btn.addEventListener('click', async () => {
-      if (!confirm('Excluir este plano?')) return;
+      if (!(await notify.confirm('Excluir este plano?', { title: 'Excluir plano', danger: true, confirmText: 'Excluir' }))) return;
       try { await api.adminPlatform.excluirPlano(btn.dataset.id); invalidateAdminCache('planos', 'escolas', 'dashboard', 'escola'); reRender(await renderSaPlanos()); }
       catch (e) { alert(e.message); }
     }));
@@ -971,7 +972,7 @@ async function renderSaEscolas() {
       bindEscolaDetalhe();
     }));
     document.querySelectorAll('.btn-sa-tog-esc').forEach(btn => btn.addEventListener('click', async () => {
-      if (!confirm(`Alterar status de "${btn.dataset.nome}"?`)) return;
+      if (!(await notify.confirm(`Alterar status de "${btn.dataset.nome}"?`, { title: 'Alterar status' }))) return;
       try { await api.adminPlatform.toggleEscola(btn.dataset.id); invalidateAdminCache('escolas', 'dashboard', 'escola'); reRender(await renderSaEscolas()); }
       catch (e) { alert(e.message); }
     }));
@@ -1101,7 +1102,7 @@ function bindEscolaDetalhe() {
       catch (e) { alert(e.message); }
     });
     document.getElementById('btn-det-toggle')?.addEventListener('click', async function () {
-      if (!confirm('Deseja alterar o status desta escola?')) return;
+      if (!(await notify.confirm('Deseja alterar o status desta escola?', { title: 'Alterar status' }))) return;
       try { await api.adminPlatform.toggleEscola(this.dataset.id); invalidateAdminCache('escolas', 'dashboard', 'escola'); reRender(await renderSaEscolaDetalhe(this.dataset.id)); bindEscolaDetalhe(); }
       catch (e) { alert(e.message); }
     });
@@ -1127,7 +1128,7 @@ function bindEscolaDetalhe() {
     });
     document.querySelectorAll('.btn-det-rm-plano').forEach(btn => {
       btn.addEventListener('click', async function () {
-        if (!confirm('Remover este plano adicional? Os limites somados desta escola vão diminuir.')) return;
+        if (!(await notify.confirm('Remover este plano adicional? Os limites somados desta escola vão diminuir.', { title: 'Remover plano adicional', danger: true, confirmText: 'Remover' }))) return;
         const escola_id = document.getElementById('btn-det-add-plano')?.dataset.escola;
         try { await api.adminPlatform.desvincularPlanoAdicional(escola_id, this.dataset.vinculo); invalidateAdminCache('escolas', 'dashboard', 'escola'); reRender(await renderSaEscolaDetalhe(escola_id)); bindEscolaDetalhe(); }
         catch (e) { alert(e.message); }
@@ -1259,7 +1260,7 @@ function bindUserButtons(root) {
   });
   root.querySelectorAll('.btn-uu-rm-school').forEach(btn => {
     btn.addEventListener('click', async () => {
-      if (!confirm(`Tirar "${btn.dataset.nome}" desta escola?`)) return;
+      if (!(await notify.confirm(`Tirar "${btn.dataset.nome}" desta escola?`, { title: 'Remover da escola', danger: true, confirmText: 'Remover' }))) return;
       try {
         await api.adminPlatform.atribuirEscola(btn.dataset.id, null);
         invalidateAdminCache('usuarios', 'escolas', 'dashboard', 'escola');
@@ -1323,9 +1324,9 @@ async function renderSaSistema() {
   const resumo = s.resumo || {};
   setTimeout(() => {
     document.getElementById('btn-reset-all-data')?.addEventListener('click', async () => {
-      if (!confirm('ATENÇÃO: isto apaga absolutamente tudo. Continuar?')) return;
-      if (!confirm('Confirma novamente? Esta ação não recria nenhum usuário.')) return;
-      try { await api.adminPlatform.resetAllData(); alert('Banco totalmente limpo. Será necessário criar novos usuários manualmente.'); }
+      if (!(await notify.confirm('ATENÇÃO: isto apaga absolutamente tudo. Continuar?', { title: 'Apagar todos os dados', danger: true, confirmText: 'Continuar' }))) return;
+      if (!(await notify.confirm('Confirma novamente? Esta ação não recria nenhum usuário.', { title: 'Confirmação final', danger: true, confirmText: 'Confirmar' }))) return;
+      try { await api.adminPlatform.resetAllData(); notify.warning('Banco totalmente limpo. Será necessário criar novos usuários manualmente.', { duration: 8000 }); }
       catch (e) { alert(e.message); }
     });
   }, 100);

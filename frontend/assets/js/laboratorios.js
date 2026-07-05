@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
+import { notify } from './notify.js';
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -165,7 +166,7 @@ async function loadReservas(labId, data) {
       </div>`;
     document.querySelectorAll('.btn-cancelar-reserva').forEach(btn => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Cancelar esta reserva?')) return;
+        if (!(await notify.confirm('Cancelar esta reserva?', { title: 'Cancelar reserva', danger: true, confirmText: 'Cancelar reserva' }))) return;
         try {
           await api.laboratorios.cancelar(btn.dataset.id);
           await loadReservas(labId, data);

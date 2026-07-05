@@ -194,6 +194,9 @@ def delete_comunicado(
     if not com:
         raise HTTPException(404, "Comunicado não encontrado")
     _ensure_comunicado_school_access(com, current_user)
+    # Remove primeiro as notificacoes vinculadas para nao violar a FK
+    # notificacoes.comunicado_id -> comunicados.id (sem cascade no banco).
+    db.query(Notificacao).filter(Notificacao.comunicado_id == com.id).delete(synchronize_session=False)
     db.delete(com)
     db.commit()
     return {"message": "Comunicado removido"}

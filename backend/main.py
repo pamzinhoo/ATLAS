@@ -1,8 +1,9 @@
+import logging
 import os
 from pathlib import Path
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from config import settings
@@ -266,6 +267,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_logger = logging.getLogger("atlas.unhandled")
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(request: Request, exc: Exception):
+    # Sem este handler, uma excecao nao tratada (ex: violacao de FK) escapa da
+    # pilha de middlewares antes do CORSMiddleware conseguir adicionar os
+    # headers de CORS na resposta de erro. O navegador entao bloqueia a
+    # resposta e o fetch() do frontend estoura como falha de rede generica
+    # ("Sem conexao com o servidor"), escondendo o erro real. Retornar aqui um
+    # JSONResponse comum mantém a resposta dentro do fluxo normal de
+    # middlewares, preservando os headers de CORS e dando um erro legivel.
+    _logger.exception("Erro nao tratado em %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Erro interno no servidor. Tente novamente em instantes."},
+    )
 
 UPLOADS_ROOT = Path("uploads").resolve()
 PUBLIC_UPLOAD_DIRS = {"fotos"}

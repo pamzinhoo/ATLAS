@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
+import { notify } from './notify.js';
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -72,6 +73,7 @@ export async function renderComunicados(options = {}) {
       try {
         await api.comunicados.create({ titulo, conteudo, segmento, turma_id });
         document.getElementById('modal-comunicado').classList.remove('open');
+        notify.success('Comunicado publicado com sucesso.');
         window.dispatchEvent(new CustomEvent('atlas:reload-page'));
       } catch (e) { alert(e.message); }
     });
@@ -80,9 +82,10 @@ export async function renderComunicados(options = {}) {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const id = parseInt(btn.dataset.id);
-        if (!id || !confirm('Excluir este comunicado?')) return;
+        if (!id || !(await notify.confirm('Excluir este comunicado?', { title: 'Excluir comunicado', danger: true, confirmText: 'Excluir' }))) return;
         try {
           await api.comunicados.delete(id);
+          notify.success('Comunicado excluído com sucesso.');
           window.dispatchEvent(new CustomEvent('atlas:reload-page'));
         } catch (err) {
           alert(err.message);

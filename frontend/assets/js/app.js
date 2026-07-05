@@ -1,6 +1,7 @@
 import { auth } from './auth.js';
 import { router } from './router.js';
 import { api, getApiBase } from './api.js';
+import './notify.js';
 import { renderDashboard } from './dashboard.js';
 import { renderNotas } from './notas.js';
 import { renderFrequência } from './frequencia.js';

@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
+import { notify } from './notify.js';
 
 const DIAS_SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const MESES = ['Janeiro', 'Fevereiro', 'Marco', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -323,7 +324,7 @@ function renderEventosDoMes(eventos, canDelete = false) {
   `).join('');
   lista.querySelectorAll('.btn-del-evento').forEach(btn => {
     btn.addEventListener('click', async () => {
-      if (!confirm('Apagar este evento do calendario?')) return;
+      if (!(await notify.confirm('Apagar este evento do calendario?', { title: 'Apagar evento', danger: true, confirmText: 'Apagar' }))) return;
       try {
         await api.calendario.delete(btn.dataset.id);
         await renderMonth(canDelete);
