@@ -3,6 +3,7 @@ import logging
 import re
 from datetime import datetime, timedelta
 from hashlib import sha256
+from secrets import token_urlsafe
 from typing import Optional
 import bcrypt
 import pyotp
@@ -154,6 +155,12 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
+# Hash bcrypt descartavel usado para equalizar o tempo de resposta do login quando
+# o e-mail nao existe. Sem isso, o bcrypt so roda para contas reais e a diferenca
+# de tempo permite enumeracao de usuarios. Gerado uma vez na importacao do modulo.
+DUMMY_PASSWORD_HASH = bcrypt.hashpw(b"atlas-timing-equalizer", bcrypt.gensalt()).decode("utf-8")
+
+
 def verify_password(plain: str, hashed: str) -> bool:
     try:
         return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
@@ -228,7 +235,10 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     now = datetime.utcnow()
     expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode = data.copy()
-    to_encode.update({"iat": now, "exp": expire, "type": "access"})
+    # jti garante um token unico mesmo quando duas emissoes ocorrem no mesmo segundo
+    # (jose trunca iat/exp para timestamp inteiro, entao sem jti o payload/assinatura
+    # ficam identicos e a insercao do refresh token colide na UNIQUE de token_hash).
+    to_encode.update({"iat": now, "exp": expire, "type": "access", "jti": token_urlsafe(16)})
     token = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     logger.info(
         "auth.access_token_created sub=%s type=%s alg=%s exp=%s token_hash=%s",
@@ -246,7 +256,9 @@ def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) 
     now = datetime.utcnow()
     expire = now + (expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
     to_encode = data.copy()
-    to_encode.update({"iat": now, "exp": expire, "type": "refresh"})
+    # jti garante um refresh token unico por emissao; token_hash tem UNIQUE em banco
+    # e duas emissoes no mesmo segundo para o mesmo usuario geravam o mesmo JWT.
+    to_encode.update({"iat": now, "exp": expire, "type": "refresh", "jti": token_urlsafe(16)})
     token = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     logger.warning(
         "JWT refresh criado: alg=%s type=refresh sub=%s token=%s",

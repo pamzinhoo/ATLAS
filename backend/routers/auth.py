@@ -20,7 +20,7 @@ from database import get_db
 from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema, EmailVerificationToken, RefreshToken, MFABackupCode, PasswordResetToken, MagicLinkToken
 from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate, MfaCodeBody, MfaBackupBody, MfaDisableBody, MfaSetupBody, PasswordResetRequestBody, PasswordResetConfirmBody, MagicLinkRequestBody, MagicLinkConfirmBody, CodigoEscolarRequest, CodigoResponsavelRequest
 from utils.security import (
-    verify_password, hash_password, create_access_token, create_refresh_token,
+    verify_password, hash_password, DUMMY_PASSWORD_HASH, create_access_token, create_refresh_token,
     decode_token, validate_email_domain, get_current_user, require_perfil,
     get_user_access_status, hash_token,
     invalidate_user_sessions,
@@ -968,7 +968,10 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     user = db.query(Usuario).filter(Usuario.email == email).first()
     if user and user.perfil != PerfilEnum.responsavel and not validate_email_domain(email):
         raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
-    if not user or not verify_password(body.senha, user.senha_hash):
+    # Sempre executa o bcrypt (com hash descartavel quando o usuario nao existe)
+    # para evitar oracle de enumeracao por tempo de resposta.
+    password_ok = verify_password(body.senha, user.senha_hash if user else DUMMY_PASSWORD_HASH)
+    if not user or not password_ok:
         _register_failed_login(key)
         _audit(db, user.id if user else None, "login_falha", request.client.host if request.client else None, {"email": email})
         db.commit()
