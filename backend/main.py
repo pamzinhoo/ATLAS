@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 from config import settings
 from database import engine, Base, get_db
 from middleware.security import CsrfProtectionMiddleware, SecurityHeadersMiddleware, RateLimitMiddleware
-from models.models import ContractLead, EmailVerificationToken, MFABackupCode, PasswordResetToken, MagicLinkToken, RefreshToken, Usuario
+from models.models import ContractLead, EmailVerificationToken, MFABackupCode, PasswordResetToken, MagicLinkToken, RefreshToken, TransferenciaAluno, Usuario
 from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, contracts
 from routers import admin_global, coordenador
-from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte
+from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte, transferencias
 from utils.security import get_current_user
 
 os.makedirs("uploads/comunicados", exist_ok=True)
@@ -148,6 +148,8 @@ def _run_migrations():
             PasswordResetToken.__table__.create(bind=engine)
         if "magic_link_tokens" not in insp.get_table_names():
             MagicLinkToken.__table__.create(bind=engine)
+        if "transferencias_aluno" not in insp.get_table_names():
+            TransferenciaAluno.__table__.create(bind=engine)
 
         if "alunos" in insp.get_table_names():
             _add_col_if_missing(conn, insp, "alunos", "codigo_responsavel", "VARCHAR(20)")
@@ -515,6 +517,7 @@ app.include_router(risco.router,             prefix="/api/analytics")
 app.include_router(push_notifications.router, prefix="/api/push")
 app.include_router(saude.router,              prefix="/api/saude")
 app.include_router(suporte.router,            prefix="/api/suporte")
+app.include_router(transferencias.router,     prefix="/api/transferencias")
 
 
 @app.get("/")

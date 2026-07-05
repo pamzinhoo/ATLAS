@@ -180,6 +180,20 @@ class CodigoResponsavelRequest(BaseModel):
     codigo: str = Field(min_length=5, max_length=20)
 
 
+class TransferenciaAlunoCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aluno_id: int
+    escola_destino_id: int
+    motivo: Optional[str] = Field(default=None, max_length=500)
+
+
+class TransferenciaAlunoDecisao(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    motivo: Optional[str] = Field(default=None, max_length=500)
+
+
 class ProfissionalEscolaCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

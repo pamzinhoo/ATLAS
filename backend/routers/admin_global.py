@@ -891,13 +891,27 @@ def finalizar_suporte(
     return _finalizar_suporte_e_restaurar_admin(request, response, db, body.suporte_sessao_id)
 
 
+def _safe_redirect_target(redirect_to: Optional[str]) -> str:
+    """Só permite redirecionar para origens conhecidas do frontend, nunca para URL arbitraria."""
+    if not redirect_to:
+        return settings.FRONTEND_URL
+    parsed = urlparse(redirect_to)
+    if not parsed.scheme or not parsed.netloc:
+        return settings.FRONTEND_URL
+    target_origin = f"{parsed.scheme}://{parsed.netloc}"
+    allowed_origins = {urlparse(o).scheme + "://" + urlparse(o).netloc for o in settings.cors_origins() if o and o != "null"}
+    if target_origin not in allowed_origins:
+        return settings.FRONTEND_URL
+    return redirect_to
+
+
 @router.get("/suporte/finalizar-redirect")
 def finalizar_suporte_redirect(
     request: Request,
     redirect_to: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
-    response = RedirectResponse(url=redirect_to or settings.FRONTEND_URL, status_code=303)
+    response = RedirectResponse(url=_safe_redirect_target(redirect_to), status_code=303)
     _finalizar_suporte_e_restaurar_admin(request, response, db)
     return response
 

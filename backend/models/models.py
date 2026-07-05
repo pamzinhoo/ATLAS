@@ -458,6 +458,39 @@ class Auditoria(Base):
     usuario = relationship("Usuario", back_populates="auditoria")
 
 
+class TransferenciaAluno(Base):
+    __tablename__ = "transferencias_aluno"
+    __table_args__ = (
+        # So permite uma transferencia pendente por aluno por vez. Igual ao
+        # padrao usado em AgendamentoReuniao (uq_agendamentos_reuniao_slot_ativo):
+        # recusada/aprovada nao apagam a linha, entao o indice unico parcial
+        # so trava enquanto o status ainda for 'pendente'.
+        Index(
+            "uq_transferencias_aluno_pendente",
+            "aluno_id",
+            unique=True,
+            sqlite_where=text("status = 'pendente'"),
+            postgresql_where=text("status = 'pendente'"),
+        ),
+    )
+    id = Column(Integer, primary_key=True, index=True)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=False, index=True)
+    escola_origem_id = Column(Integer, ForeignKey("escolas.id"), nullable=False)
+    escola_destino_id = Column(Integer, ForeignKey("escolas.id"), nullable=False)
+    iniciado_por_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    decidido_por_id = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
+    status = Column(String(20), default="pendente", index=True)
+    motivo = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    decidido_em = Column(DateTime(timezone=True), nullable=True)
+
+    aluno = relationship("Aluno")
+    escola_origem = relationship("Escola", foreign_keys=[escola_origem_id])
+    escola_destino = relationship("Escola", foreign_keys=[escola_destino_id])
+    iniciado_por = relationship("Usuario", foreign_keys=[iniciado_por_id])
+    decidido_por = relationship("Usuario", foreign_keys=[decidido_por_id])
+
+
 class SuporteSessao(Base):
     __tablename__ = "suporte_sessoes"
     id = Column(Integer, primary_key=True, index=True)

@@ -137,7 +137,17 @@ def create_reserva(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
 ):
-    lab = db.query(Laboratorio).filter(Laboratorio.id == body.laboratorio_id, Laboratorio.ativo == True).first()
+    # V-10: with_for_update() serializa reservas concorrentes para o mesmo laboratorio,
+    # evitando que duas requisicoes simultaneas passem pelo check de conflito antes que
+    # a primeira tenha commitado seu INSERT (mesma classe de race condition corrigida
+    # em reunioes.py, mas aqui os horarios sao ranges livres, entao usamos lock de linha
+    # em vez de indice unico).
+    lab = (
+        db.query(Laboratorio)
+        .filter(Laboratorio.id == body.laboratorio_id, Laboratorio.ativo == True)
+        .with_for_update()
+        .first()
+    )
     if not lab:
         raise HTTPException(404, "Espaco reservavel nao encontrado")
     escola_id = normalizar_escola_id_usuario(current_user)
