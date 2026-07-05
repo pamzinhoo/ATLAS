@@ -3654,10 +3654,15 @@ body:not(.dark-mode) .cantina-panel,
 body:not(.dark-mode) .cantina-menu-section,
 body:not(.dark-mode) .biblio-book,
 body:not(.dark-mode) .aviso-card,
-body:not(.dark-mode) .ranking-item,
-body:not(.dark-mode) .modal {
+body:not(.dark-mode) .ranking-item {
   border-radius: 22px !important;
   overflow: hidden;
+}
+/* .modal fica de fora do bloco acima: ele precisa de overflow-y para rolar
+   (ex.: modal de Configurações), "overflow: hidden" no tema claro travava
+   o scroll interno e escondia itens abaixo da dobra (tema escuro, sair). */
+body:not(.dark-mode) .modal {
+  border-radius: 22px !important;
 }
 body:not(.dark-mode) .section-title,
 body:not(.dark-mode) .cfg-section-title {
