@@ -148,6 +148,7 @@ export const api = {
   put: (path, body) => request('PUT', path, body),
   del: (path) => request('DELETE', path),
   upload: (path, formData) => request('POST', path, formData, true),
+  uploadPut: (path, formData) => request('PUT', path, formData, true),
 
   auth: {
     login: (email, senha, lembrar) => request('POST', '/auth/login', { email, senha, lembrar }),

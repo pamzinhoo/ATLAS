@@ -11,7 +11,7 @@ from middleware.security import CsrfProtectionMiddleware, SecurityHeadersMiddlew
 from models.models import ContractLead, EmailVerificationToken, MFABackupCode, PasswordResetToken, MagicLinkToken, RefreshToken, TransferenciaAluno, Usuario
 from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, contracts
 from routers import admin_global, coordenador
-from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte, transferencias
+from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte, transferencias, atividades
 from utils.security import get_current_user
 
 os.makedirs("uploads/comunicados", exist_ok=True)
@@ -20,6 +20,7 @@ os.makedirs("uploads/fotos", exist_ok=True)
 os.makedirs("uploads/tarefas", exist_ok=True)
 os.makedirs("uploads/mural", exist_ok=True)
 os.makedirs("uploads/documentos", exist_ok=True)
+os.makedirs("uploads/atividades", exist_ok=True)
 
 Base.metadata.create_all(bind=engine)
 
@@ -265,7 +266,7 @@ app.add_middleware(
 
 UPLOADS_ROOT = Path("uploads").resolve()
 PUBLIC_UPLOAD_DIRS = {"fotos"}
-PRIVATE_UPLOAD_DIRS = {"comunicados", "documentos", "tarefas", "justificativas", "mural"}
+PRIVATE_UPLOAD_DIRS = {"comunicados", "documentos", "tarefas", "justificativas", "mural", "atividades"}
 
 
 def _upload_file_path(file_path: str) -> Path:
@@ -412,6 +413,42 @@ def _ensure_mural_upload_access(db: Session, url: str, current_user: Usuario):
             raise HTTPException(403, "Acesso negado")
 
 
+def _ensure_atividade_upload_access(db: Session, file_path: str, current_user: Usuario):
+    from models.models import Atividade, AtividadeEntrega, AtividadeEntregaArquivo
+
+    caminho = f"uploads/atividades/{file_path}"
+    arquivo = db.query(AtividadeEntregaArquivo).filter(
+        AtividadeEntregaArquivo.caminho_armazenado == caminho
+    ).first()
+    if not arquivo:
+        raise HTTPException(404, "Arquivo nao encontrado")
+    entrega = db.query(AtividadeEntrega).filter(AtividadeEntrega.id == arquivo.entrega_id).first()
+    atividade = db.query(Atividade).filter(Atividade.id == entrega.atividade_id).first() if entrega else None
+    if not entrega or not atividade:
+        raise HTTPException(404, "Arquivo nao encontrado")
+
+    perfil = current_user.perfil.value
+    if perfil == "admin":
+        return
+    if current_user.aluno and current_user.aluno.id == entrega.aluno_id:
+        return
+    if atividade.autor_id == current_user.id:
+        return
+    if perfil in ("coordenador", "diretor") and _same_school(current_user, atividade.escola_id):
+        return
+    raise HTTPException(403, "Acesso negado")
+
+
+@app.get("/uploads/atividades/{file_path:path}", include_in_schema=False)
+def private_atividade_upload(
+    file_path: str,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    _ensure_atividade_upload_access(db, file_path, current_user)
+    return FileResponse(_upload_file_path(f"atividades/{file_path}"))
+
+
 @app.get("/uploads/mural/{file_path:path}", include_in_schema=False)
 def private_mural_upload(
     file_path: str,
@@ -451,6 +488,8 @@ def private_upload(
         _ensure_justificativa_upload_access(db, url, current_user)
     elif prefix == "mural":
         _ensure_mural_upload_access(db, url, current_user)
+    elif prefix == "atividades":
+        _ensure_atividade_upload_access(db, file_path.split("/", 1)[1] if "/" in file_path else "", current_user)
     return FileResponse(_upload_file_path(file_path))
 
 app.include_router(auth.router,               prefix="/api/auth")
@@ -510,6 +549,7 @@ app.include_router(coordenador.router,       prefix="/api/coordenador")
 app.include_router(tarefas.router,           prefix="/api/tarefas")
 app.include_router(conquistas.router,        prefix="/api/conquistas")
 app.include_router(mural.router,             prefix="/api/mural")
+app.include_router(atividades.router,        prefix="/api/atividades")
 app.include_router(reunioes.router,          prefix="/api/reunioes")
 app.include_router(diario.router,            prefix="/api/diario")
 app.include_router(documentos.router,        prefix="/api/documentos")

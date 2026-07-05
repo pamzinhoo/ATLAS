@@ -626,6 +626,67 @@ class EntregaTarefa(Base):
     aluno  = relationship("Aluno")
 
 
+class Atividade(Base):
+    __tablename__ = "atividades"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    autor_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    titulo = Column(String(200), nullable=False)
+    descricao = Column(String(30), nullable=False)
+    link = Column(String(500), nullable=True)
+    link_preview_titulo = Column(String(200), nullable=True)
+    link_preview_icone_url = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    turmas = relationship("AtividadeTurma", back_populates="atividade", cascade="all, delete-orphan")
+    entregas = relationship("AtividadeEntrega", back_populates="atividade", cascade="all, delete-orphan")
+
+
+class AtividadeTurma(Base):
+    __tablename__ = "atividade_turmas"
+    __table_args__ = (
+        UniqueConstraint("atividade_id", "turma_id", name="uq_atividade_turma"),
+    )
+    id = Column(Integer, primary_key=True, index=True)
+    atividade_id = Column(Integer, ForeignKey("atividades.id"), nullable=False, index=True)
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=False, index=True)
+
+    atividade = relationship("Atividade", back_populates="turmas")
+    turma = relationship("Turma")
+
+
+class AtividadeEntrega(Base):
+    __tablename__ = "atividade_entregas"
+    __table_args__ = (
+        UniqueConstraint("atividade_id", "aluno_id", name="uq_atividade_aluno"),
+    )
+    id = Column(Integer, primary_key=True, index=True)
+    atividade_id = Column(Integer, ForeignKey("atividades.id"), nullable=False, index=True)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=False, index=True)
+    status = Column(String(20), nullable=False, default="pendente")  # pendente|entregue|avaliado
+    nota = Column(Float, nullable=True)  # 0 a 10
+    entregue_em = Column(DateTime(timezone=True), nullable=True)
+    avaliado_em = Column(DateTime(timezone=True), nullable=True)
+    avaliado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
+
+    atividade = relationship("Atividade", back_populates="entregas")
+    aluno = relationship("Aluno")
+    arquivos = relationship("AtividadeEntregaArquivo", back_populates="entrega", cascade="all, delete-orphan")
+
+
+class AtividadeEntregaArquivo(Base):
+    __tablename__ = "atividade_entrega_arquivos"
+    id = Column(Integer, primary_key=True, index=True)
+    entrega_id = Column(Integer, ForeignKey("atividade_entregas.id"), nullable=False, index=True)
+    nome_original = Column(String(255), nullable=False)
+    caminho_armazenado = Column(String(500), nullable=False)
+    mime_type = Column(String(100), nullable=False)
+    tamanho_bytes = Column(Integer, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    entrega = relationship("AtividadeEntrega", back_populates="arquivos")
+
+
 class Conquista(Base):
     __tablename__ = "conquistas"
     id             = Column(Integer, primary_key=True, index=True)
