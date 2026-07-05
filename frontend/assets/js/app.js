@@ -1271,7 +1271,7 @@ async function init() {
   // Logout
   document.getElementById('btn-logout')?.addEventListener('click', async () => {
     await auth.logout();
-    hideApp();
+    window.location.reload();
   });
 
   window.addEventListener('atlas:logout', (e) => {
@@ -1330,6 +1330,61 @@ async function init() {
   // Restaurar estado salvo
   syncSidebarViewport(true);
   window.addEventListener('resize', () => syncSidebarViewport());
+
+  // ── Sidebar redimensionável (arrastar a borda) ──────────────────────────
+  const sidebarResizeHandle = document.getElementById('sidebar-resize-handle');
+  const SIDEBAR_MIN_W = 160;
+  const SIDEBAR_MAX_W = 420;
+  const SIDEBAR_COLLAPSE_THRESHOLD = 95;
+
+  function applySidebarWidth(px) {
+    document.documentElement.style.setProperty('--sidebar-w', px + 'px');
+  }
+
+  (function restoreSidebarWidth() {
+    if (isMobileSidebarViewport()) return;
+    const saved = parseInt(localStorage.getItem('atlas_sidebar_width'), 10);
+    if (saved >= SIDEBAR_MIN_W && saved <= SIDEBAR_MAX_W) applySidebarWidth(saved);
+  })();
+
+  if (sidebarResizeHandle && sidebar) {
+    let dragging = false;
+
+    const onPointerMove = (event) => {
+      if (!dragging) return;
+      const rawWidth = event.clientX - sidebar.getBoundingClientRect().left;
+      if (rawWidth < SIDEBAR_COLLAPSE_THRESHOLD) {
+        setSidebarCollapsed(true, { persist: false });
+      } else {
+        setSidebarCollapsed(false, { persist: false });
+        applySidebarWidth(Math.min(SIDEBAR_MAX_W, Math.max(SIDEBAR_MIN_W, rawWidth)));
+      }
+    };
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      sidebarResizeHandle.classList.remove('active');
+      document.body.classList.remove('sidebar-resizing');
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerup', endDrag);
+      const collapsed = sidebar.classList.contains('collapsed');
+      localStorage.setItem('atlas_sidebar_collapsed', collapsed ? '1' : '0');
+      if (!collapsed) {
+        localStorage.setItem('atlas_sidebar_width', String(Math.round(sidebar.getBoundingClientRect().width)));
+      }
+    };
+
+    sidebarResizeHandle.addEventListener('pointerdown', (event) => {
+      if (isMobileSidebarViewport()) return;
+      event.preventDefault();
+      dragging = true;
+      sidebarResizeHandle.classList.add('active');
+      document.body.classList.add('sidebar-resizing');
+      document.addEventListener('pointermove', onPointerMove);
+      document.addEventListener('pointerup', endDrag);
+    });
+  }
 
   // Quick bar buttons
   bindRouteElements();
@@ -1395,7 +1450,7 @@ async function init() {
   document.getElementById('config-logout-btn')?.addEventListener('click', async () => {
     document.getElementById('modal-config').classList.remove('open');
     await auth.logout();
-    hideApp(false);
+    window.location.reload();
   });
   document.getElementById('modal-config')?.addEventListener('click', (e) => {
     if (e.target === document.getElementById('modal-config'))
@@ -1790,7 +1845,7 @@ function renderAccessGate() {
 
   document.getElementById('btn-gate-logout')?.addEventListener('click', async () => {
     await auth.logout();
-    hideApp(false);
+    window.location.reload();
   });
 }
 
@@ -2302,8 +2357,7 @@ function _bindGateEvents(me) {
   // Logout sempre disponÃ­vel
   document.getElementById('gate-logout')?.addEventListener('click', async () => {
     await auth.logout();
-    _removeGate();
-    hideApp();
+    window.location.reload();
   });
 
   // --- Aluno esperando responsÃ¡vel ---

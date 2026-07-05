@@ -386,16 +386,18 @@ def _school_director(db: Session, escola_id: int):
     )
 
 
-def _last_access(db: Session, user_id: int | None, action: str):
-    if not user_id:
-        return None
-    row = (
-        db.query(Auditoria)
-        .filter(Auditoria.usuario_id == user_id, Auditoria.acao == action)
-        .order_by(Auditoria.created_at.desc())
-        .first()
+def _last_access_bulk(db: Session, user_ids: list[int], action: str) -> dict:
+    """Ultimo acesso (login/logout) de varios usuarios em uma unica query,
+    evitando N+1 no dashboard admin (antes rodava 2 queries por escola)."""
+    if not user_ids:
+        return {}
+    rows = (
+        db.query(Auditoria.usuario_id, func.max(Auditoria.created_at))
+        .filter(Auditoria.usuario_id.in_(user_ids), Auditoria.acao == action)
+        .group_by(Auditoria.usuario_id)
+        .all()
     )
-    return row.created_at if row else None
+    return dict(rows)
 
 
 def _support_user_payload(user: Usuario) -> dict:
@@ -506,6 +508,10 @@ def get_dashboard(db: Session = Depends(get_db), _=Depends(admin_only)):
                 if coordenador.escola_id not in diretores_por_escola:
                     diretores_por_escola[coordenador.escola_id] = coordenador
 
+    diretor_ids = [d.id for d in diretores_por_escola.values()]
+    ultimo_login_por_usuario = _last_access_bulk(db, diretor_ids, "login")
+    ultimo_logout_por_usuario = _last_access_bulk(db, diretor_ids, "logout")
+
     escola_cards = []
     for escola in escolas:
         diretor = diretores_por_escola.get(escola.id)
@@ -515,8 +521,8 @@ def get_dashboard(db: Session = Depends(get_db), _=Depends(admin_only)):
             "ativo": escola.ativo,
             "diretor_nome": diretor.nome if diretor else None,
             "diretor_email": diretor.email if diretor else None,
-            "ultimo_login": _last_access(db, diretor.id if diretor else None, "login"),
-            "ultimo_logout": _last_access(db, diretor.id if diretor else None, "logout"),
+            "ultimo_login": ultimo_login_por_usuario.get(diretor.id) if diretor else None,
+            "ultimo_logout": ultimo_logout_por_usuario.get(diretor.id) if diretor else None,
         })
 
     return {

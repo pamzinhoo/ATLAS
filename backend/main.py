@@ -224,6 +224,9 @@ def _run_migrations():
         _create_index_if_missing(conn, insp, "contract_leads", "ix_contract_leads_status_created", "status, created_at")
         _create_index_if_missing(conn, insp, "auditoria", "ix_auditoria_usuario_created", "usuario_id, created_at")
         _create_index_if_missing(conn, insp, "auditoria", "ix_auditoria_escola_created", "escola_id, created_at")
+        # Usado pelo dashboard admin (ultimo login/logout por diretor). Sem isso o
+        # filtro por acao ainda varre todas as linhas do usuario antes de agrupar.
+        _create_index_if_missing(conn, insp, "auditoria", "ix_auditoria_usuario_acao_created", "usuario_id, acao, created_at")
         if "responsaveis" in inspect(conn).get_table_names():
             duplicate_links = conn.execute(text(
                 "SELECT aluno_id FROM responsaveis "
