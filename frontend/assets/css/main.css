@@ -7709,3 +7709,57 @@ body.dark-mode .quick-btn.active {
   background: var(--accent);
   color: #07111f;
 }
+
+/* ── Modal de Configurações: bloco final e auto-contido ──────────────────
+   Varios patches antigos (acima, no arquivo) mexem em .cfg-modal/.cfg-section
+   isoladamente e entravam em conflito entre si (overflow cortado, secoes
+   sobrepostas no tema claro). Este bloco fica por ultimo no arquivo e usa
+   #modal-config para vencer a cascata, garantindo a MESMA estrutura nos
+   dois temas — só a cor muda. */
+#modal-config .cfg-modal {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  max-height: calc(100vh - 48px) !important;
+}
+#modal-config .cfg-section {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  padding: 16px !important;
+  margin-bottom: 14px !important;
+  border-radius: 16px !important;
+  box-shadow: none !important;
+}
+#modal-config .cfg-section:last-child { margin-bottom: 0 !important; }
+#modal-config .cfg-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+}
+#modal-config .cfg-row-col {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+}
+#modal-config .cfg-section-title {
+  display: inline-flex !important;
+  align-self: flex-start !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 7px 11px !important;
+  border-radius: 999px !important;
+}
+
+body.dark-mode #modal-config .cfg-modal      { background: #1e293b !important; }
+body.dark-mode #modal-config .cfg-section    { background: rgba(13,22,38,.82) !important; border: 1px solid #20344f !important; }
+body.dark-mode #modal-config .cfg-section-title { background: rgba(47,128,201,.12) !important; border: 1px solid rgba(47,128,201,.22) !important; color: #5aa9e6 !important; }
+body.dark-mode #modal-config .cfg-label      { color: #cbd5e1 !important; }
+body.dark-mode #modal-config .cfg-value      { color: #5aa9e6 !important; }
+
+body:not(.dark-mode) #modal-config .cfg-modal      { background: #ffffff !important; }
+body:not(.dark-mode) #modal-config .cfg-section    { background: #f8fbff !important; border: 1px solid #dce7f3 !important; }
+body:not(.dark-mode) #modal-config .cfg-section-title { background: rgba(31,111,178,.08) !important; border: 1px solid rgba(31,111,178,.16) !important; color: #17365c !important; }
+body:not(.dark-mode) #modal-config .cfg-label      { color: #334155 !important; }
+body:not(.dark-mode) #modal-config .cfg-value      { color: #17365c !important; }
