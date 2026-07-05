@@ -229,14 +229,10 @@ export async function renderDiretorProfissionais() {
 }
 
 export async function renderDesignarAluno() {
-  let alunos = [];
-  let turmas = [];
-  try {
-    [alunos, turmas] = await Promise.all([
-      api.coordenador.alunos(),
-      api.coordenador.turmas(),
-    ]);
-  } catch {}
+  const [alunos, turmas] = await Promise.all([
+    api.coordenador.alunos(),
+    api.coordenador.turmas(),
+  ]);
 
   setTimeout(() => {
     const filtro = document.getElementById('designar-aluno-busca');
