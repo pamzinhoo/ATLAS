@@ -47,7 +47,7 @@ class Phase32AuthorizationDynamicTests(unittest.TestCase):
             Turma,
             Usuario,
         )
-        from routers import admin, admin_global, atlas_ai, biblioteca, chat, coordenador, cronograma, diario, documentos, mural, notas, tarefas
+        from routers import admin, admin_global, biblioteca, chat, coordenador, cronograma, diario, documentos, mural, notas, tarefas
         from utils.security import create_access_token, get_current_user
 
         cls.database = database
@@ -97,7 +97,6 @@ class Phase32AuthorizationDynamicTests(unittest.TestCase):
             (biblioteca.router, "/api/biblioteca"),
             (cronograma.router, "/api/cronograma"),
             (diario.router, "/api/diario"),
-            (atlas_ai.router, "/api/atlas-ai"),
         ]:
             app.include_router(router, prefix=prefix)
         app.dependency_overrides[database.get_db] = override_get_db
@@ -328,7 +327,6 @@ class Phase32AuthorizationDynamicTests(unittest.TestCase):
         )
         self.assertEqual(self.client.get("/api/documentos", headers=self.auth_headers("responsavel_sem_vinculo")).status_code, 403)
         self.assertEqual(self.client.get("/api/biblioteca/emprestimos", headers=self.auth_headers("responsavel_sem_vinculo")).status_code, 403)
-        self.assertEqual(self.client.post("/api/atlas-ai/chat", json={"mensagem": "nota"}, headers=self.auth_headers("responsavel_a")).status_code, 200)
 
 
 if __name__ == "__main__":

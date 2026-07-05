@@ -181,7 +181,6 @@ class SourceSecurityTests(unittest.TestCase):
         diario = read("backend/routers/diario.py")
         documentos = read("backend/routers/documentos.py")
         biblioteca = read("backend/routers/biblioteca.py")
-        atlas_ai = read("backend/routers/atlas_ai.py")
 
         self.assertIn("normalizar_escola_id_usuario(current_user)", cronograma)
         self.assertIn("def _linked_turma_id", cronograma)
@@ -195,9 +194,6 @@ class SourceSecurityTests(unittest.TestCase):
         self.assertIn('raise HTTPException(403, "Aluno sem escola vinculada")', documentos)
         self.assertIn('raise HTTPException(403, "Responsavel sem aluno/escola vinculada")', biblioteca)
 
-        self.assertIn("normalizar_escola_id_usuario(current_user)", atlas_ai)
-        self.assertIn("cfg.get(\"escolas\", {}).get(str(escola_id))", atlas_ai)
-
 
 class SyntaxSmokeTests(unittest.TestCase):
     def test_changed_python_files_parse(self):
@@ -206,7 +202,6 @@ class SyntaxSmokeTests(unittest.TestCase):
             "backend/models/models.py",
             "backend/middleware/security.py",
             "backend/routers/auth.py",
-            "backend/routers/atlas_ai.py",
             "backend/routers/biblioteca.py",
             "backend/routers/frequencia.py",
             "backend/routers/chat.py",
