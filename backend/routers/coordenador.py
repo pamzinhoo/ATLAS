@@ -1,7 +1,7 @@
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import case, func
+from sqlalchemy import Numeric, case, cast, func
 from typing import List, Optional
 
 from database import get_db
@@ -166,7 +166,7 @@ def list_alunos(db: Session = Depends(get_db), current_user: Usuario = Depends(r
         return []
 
     medias = dict(
-        db.query(Nota.aluno_id, func.round(func.avg(Nota.media), 2))
+        db.query(Nota.aluno_id, func.round(cast(func.avg(Nota.media), Numeric), 2))
         .filter(Nota.aluno_id.in_(aluno_ids), Nota.media.isnot(None))
         .group_by(Nota.aluno_id)
         .all()
@@ -380,7 +380,7 @@ def get_central_pedagogica(
     frequencias = {}
     if aluno_ids:
         medias = dict(
-            db.query(Nota.aluno_id, func.round(func.avg(Nota.media), 2))
+            db.query(Nota.aluno_id, func.round(cast(func.avg(Nota.media), Numeric), 2))
             .filter(Nota.aluno_id.in_(aluno_ids), Nota.media.isnot(None))
             .group_by(Nota.aluno_id)
             .all()

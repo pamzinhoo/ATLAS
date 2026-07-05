@@ -602,8 +602,6 @@ async function init() {
   authCadastroBtn?.addEventListener('click', () => setAuthMode('cadastro'));
   authLoginBtn?.addEventListener('click', () => setAuthMode('login'));
   initCookieConsent();
-  ensureConfigExtraSections();
-  bindConfigExtraSections();
   loginPassToggle?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -1347,7 +1345,6 @@ async function init() {
       return;
     }
     document.getElementById('config-user-nome').textContent = auth.getNome();
-    fillConfigExtraSections(auth.user || {});
     document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || '---');
     syncAccessibilityControls();
     document.getElementById('modal-config').classList.add('open');
@@ -1372,7 +1369,6 @@ async function init() {
     }
     // Preenche dados da conta
     document.getElementById('config-user-nome').textContent   = auth.getNome();
-    fillConfigExtraSections(auth.user || {});
     document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || '—');
 
     // Sincroniza controles com valores salvos
@@ -1796,90 +1792,6 @@ function renderAccessGate() {
     await auth.logout();
     hideApp(false);
   });
-}
-
-function ensureConfigExtraSections() {
-  const modal = document.querySelector('#modal-config .cfg-modal');
-  const firstSection = modal?.querySelector('.cfg-section');
-  if (!modal || !firstSection || document.getElementById('config-school-code-section')) return;
-
-  const wrapper = document.createElement('div');
-  wrapper.innerHTML = `
-    <div class="cfg-section" id="config-school-code-section" style="display:none">
-      <div class="cfg-section-title"><i class="ph ph-buildings"></i> Configurações da Escola</div>
-      <div class="cfg-row cfg-row-col">
-        <span class="cfg-label">Código Escolar</span>
-        <div class="cfg-code-row">
-          <span id="config-school-code" class="cfg-code-value">-</span>
-          <button class="btn btn-secondary btn-sm" id="config-school-code-copy" type="button">Copiar</button>
-        </div>
-      </div>
-    </div>
-    <div class="cfg-section" id="config-student-school-section" style="display:none">
-      <div class="cfg-section-title"><i class="ph ph-student"></i> Configurações do Aluno</div>
-      <div class="cfg-row cfg-row-col" id="config-student-school-linked" style="display:none">
-        <span class="cfg-label">Escola vinculada</span>
-        <span id="config-student-school-name" class="cfg-value">-</span>
-      </div>
-      <div class="cfg-row cfg-row-col" id="config-student-school-form" style="display:none">
-        <label class="cfg-label" for="config-student-school-code">Inserir Código Escolar</label>
-        <input type="text" id="config-student-school-code" maxlength="12" placeholder="ES-6K2D-2J6M" style="text-transform:uppercase">
-        <div id="config-student-school-error" class="login-error"></div>
-        <button class="btn btn-primary" id="config-student-school-submit" type="button">Vincular escola</button>
-      </div>
-    </div>`;
-  firstSection.insertAdjacentElement('afterend', wrapper);
-}
-
-function bindConfigExtraSections() {
-  document.getElementById('config-school-code-copy')?.addEventListener('click', async () => {
-    const code = auth.getEscolaCodigo();
-    if (!code) return;
-    try { await navigator.clipboard.writeText(code); } catch {}
-  });
-  document.getElementById('config-student-school-code')?.addEventListener('input', (e) => {
-    e.target.value = formatSchoolCodeInput(e.target.value);
-  });
-  document.getElementById('config-student-school-submit')?.addEventListener('click', async () => {
-    const err = document.getElementById('config-student-school-error');
-    const btn = document.getElementById('config-student-school-submit');
-    const codigo = document.getElementById('config-student-school-code')?.value?.trim();
-    if (err) err.classList.remove('visible');
-    btn.disabled = true;
-    btn.textContent = 'Vinculando...';
-    try {
-      await api.auth.vincularAlunoEscola(codigo);
-      const me = await refreshUserContext();
-      fillConfigExtraSections(me);
-      applyAccessLockLayout();
-      if (!auth.isAccessBlocked()) router.navigate('dashboard');
-    } catch (e) {
-      if (err) {
-        err.textContent = e.message;
-        err.classList.add('visible');
-      }
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Vincular escola';
-    }
-  });
-}
-
-function fillConfigExtraSections(me) {
-  const perfil = auth.getPerfil();
-  const schoolSection = document.getElementById('config-school-code-section');
-  const studentSection = document.getElementById('config-student-school-section');
-  const studentLinked = document.getElementById('config-student-school-linked');
-  const studentForm = document.getElementById('config-student-school-form');
-  const studentName = document.getElementById('config-student-school-name');
-  const schoolCode = document.getElementById('config-school-code');
-
-  if (schoolSection) schoolSection.style.display = 'none';
-  if (studentSection) studentSection.style.display = perfil === 'aluno' ? '' : 'none';
-  if (schoolCode) schoolCode.textContent = me?.escola_codigo || '-';
-  if (studentName) studentName.textContent = me?.escola_nome || '-';
-  if (studentLinked) studentLinked.style.display = me?.escola_id ? '' : 'none';
-  if (studentForm) studentForm.style.display = me?.escola_id ? 'none' : '';
 }
 
 async function showApp(preloadedMe = null) {
