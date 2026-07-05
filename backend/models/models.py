@@ -1,7 +1,7 @@
 import enum
 from sqlalchemy import (
     Column, Integer, String, Float, Boolean,
-    DateTime, Text, ForeignKey, JSON, Enum, UniqueConstraint
+    DateTime, Text, ForeignKey, JSON, Enum, UniqueConstraint, Index, text
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -640,6 +640,20 @@ class SlotReuniao(Base):
 
 class AgendamentoReuniao(Base):
     __tablename__ = "agendamentos_reuniao"
+    __table_args__ = (
+        # Unico por slot apenas entre agendamentos NAO cancelados: cancelar()
+        # so marca status="cancelado" (nao apaga a linha), entao um slot
+        # cancelado precisa poder ser reagendado sem colidir com o historico.
+        # Sem isso, dois responsaveis clicando "agendar" no mesmo slot ao
+        # mesmo tempo geravam dois agendamentos confirmados para o mesmo horario.
+        Index(
+            "uq_agendamentos_reuniao_slot_ativo",
+            "slot_id",
+            unique=True,
+            sqlite_where=text("status != 'cancelado'"),
+            postgresql_where=text("status != 'cancelado'"),
+        ),
+    )
     id              = Column(Integer, primary_key=True, index=True)
     slot_id         = Column(Integer, ForeignKey("slots_reuniao.id"), nullable=False)
     responsavel_id  = Column(Integer, ForeignKey("responsaveis.id"), nullable=False)

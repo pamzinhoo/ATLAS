@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from typing import Optional
 from database import get_db
@@ -154,7 +155,12 @@ def agendar_reuniao(
             mensagem=f"{resp_nome} agendou reunião para {slot.data} às {slot.horario}. Motivo: {motivo or 'Não informado'}",
             tipo="reuniao",
         ))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Dois responsaveis agendaram o mesmo slot na mesma janela de corrida.
+        db.rollback()
+        raise HTTPException(409, "Horário não disponível. Outra pessoa acabou de agendar este slot.")
     db.refresh(agendamento)
     return {"id": agendamento.id, "status": agendamento.status}
 
