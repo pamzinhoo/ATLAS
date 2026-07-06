@@ -6,6 +6,7 @@ from database import get_db
 from models.models import Aluno, Comunicado, Disciplina, Notificacao, PerfilEnum, Professor, Responsavel, Usuario, Turma
 from schemas.schemas import ComunicadoCreate, ComunicadoOut
 from services import storage
+from services.notificacoes import criar_notificacao
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Comunicados"])
@@ -133,14 +134,15 @@ def create_comunicado(
         destinatarios = usuarios.filter(Usuario.perfil == perfil_destino).all() if perfil_destino else []
 
     for usuario in destinatarios:
-        db.add(Notificacao(
+        criar_notificacao(
+            db,
             usuario_id=usuario.id,
             titulo=comunicado.titulo,
             mensagem=comunicado.conteudo,
             tipo="comunicado",
             link="#caixa-entrada",
             comunicado_id=comunicado.id,
-        ))
+        )
     db.commit()
     db.refresh(comunicado)
     return comunicado
@@ -277,14 +279,15 @@ def _backfill_comunicado_notificacoes(db: Session, current_user: Usuario):
     if not pendentes:
         return
     for c in pendentes:
-        db.add(Notificacao(
+        criar_notificacao(
+            db,
             usuario_id=current_user.id,
             titulo=c.titulo,
             mensagem=c.conteudo,
             tipo="comunicado_global" if c.segmento == "geral" else "comunicado",
             link="#comunicados",
             comunicado_id=c.id,
-        ))
+        )
     db.commit()
 
 

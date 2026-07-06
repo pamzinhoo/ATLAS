@@ -4,6 +4,7 @@ from typing import List, Optional
 from database import get_db
 from models.models import Disciplina, Frequencia, Aluno, Justificativa, Notificacao, Usuario
 from schemas.schemas import FrequenciaCreate, FrequenciaOut, FrequenciaBatch, JustificativaCreate, JustificativaOut
+from services.notificacoes import criar_notificacao
 from utils.security import get_current_user, require_perfil
 
 
@@ -236,7 +237,8 @@ def review_justificativa(
     just.coordenador_obs = obs
     if just.frequencia:
         just.frequencia.presente = (status == "aprovada")
-    notif = Notificacao(
+    criar_notificacao(
+        db,
         usuario_id=just.aluno.usuario_id,
         titulo="Justificativa avaliada",
         mensagem=f"Sua justificativa foi {status}. {obs or ''}",
@@ -245,6 +247,5 @@ def review_justificativa(
         # generica em "justificativas"); a frequencia mostra o historico dele.
         link="#frequencia",
     )
-    db.add(notif)
     db.commit()
     return {"message": f"Justificativa {status}"}

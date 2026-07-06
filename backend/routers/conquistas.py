@@ -4,6 +4,7 @@ from typing import Optional
 from datetime import date
 from database import get_db
 from models.models import Conquista, Aluno, Ranking, Frequencia, Nota, Notificacao, Usuario, Disciplina
+from services.notificacoes import criar_notificacao
 from utils.security import get_current_user, require_perfil
 
 router = APIRouter(tags=["Conquistas"])
@@ -102,12 +103,13 @@ def verificar_e_conceder(
         c = Conquista(aluno_id=aluno_id, tipo=tipo, titulo=b["titulo"],
                       descricao=b["descricao"], icone=b["icone"], data_conquista=hoje)
         db.add(c)
-        db.add(Notificacao(
+        criar_notificacao(
+            db,
             usuario_id=aluno.usuario_id,
             titulo=f"Conquista desbloqueada: {b['titulo']}",
             mensagem=b["descricao"], tipo="conquista",
             link="#ranking",
-        ))
+        )
         concedidas.append(tipo)
 
     # Verifica frequência 100%

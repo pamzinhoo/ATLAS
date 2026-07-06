@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from typing import Optional
 from database import get_db
 from models.models import SlotReuniao, AgendamentoReuniao, Responsavel, Notificacao, Usuario
+from services.notificacoes import criar_notificacao
 from utils.security import get_current_user, require_perfil
 
 router = APIRouter(tags=["Reuniões"])
@@ -149,13 +150,14 @@ def agendar_reuniao(
     prof_usuario_id = slot.professor.usuario_id if slot.professor else None
     if prof_usuario_id:
         resp_nome = current_user.nome
-        db.add(Notificacao(
+        criar_notificacao(
+            db,
             usuario_id=prof_usuario_id,
             titulo="Reunião Agendada",
             mensagem=f"{resp_nome} agendou reunião para {slot.data} às {slot.horario}. Motivo: {motivo or 'Não informado'}",
             tipo="reuniao",
             link="#reunioes",
-        ))
+        )
     try:
         db.commit()
     except IntegrityError:

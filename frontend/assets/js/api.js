@@ -248,6 +248,9 @@ export const api = {
     historico: (turmaId) => request('GET', `/chat/historico/${turmaId}`),
     wsTicket: () => request('GET', '/chat/ws-ticket'),
   },
+  realtime: {
+    wsTicket: () => request('GET', '/realtime/ws-ticket'),
+  },
   biblioteca: {
     livros: (params = {}) => request('GET', '/biblioteca/livros?' + new URLSearchParams(params)),
     criarLivro: (body) => request('POST', '/biblioteca/livros', body),

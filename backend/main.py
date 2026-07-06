@@ -12,10 +12,11 @@ from config import settings
 from database import engine, Base, get_db
 from middleware.security import CsrfProtectionMiddleware, SecurityHeadersMiddleware, RateLimitMiddleware
 from models.models import ContractLead, EmailVerificationToken, MFABackupCode, PasswordResetToken, MagicLinkToken, RefreshToken, TransferenciaAluno, Usuario
-from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, contracts
+from routers import auth, notas, frequencia, comunicados, chat, realtime, biblioteca, ranking, calendario, cronograma, laboratorios, admin, contracts
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte, transferencias, atividades
 from services import storage
+from services import realtime as realtime_service
 from utils.security import get_current_user
 
 os.makedirs("uploads/comunicados", exist_ok=True)
@@ -279,6 +280,12 @@ app.add_middleware(
 )
 
 _logger = logging.getLogger("atlas.unhandled")
+
+
+@app.on_event("startup")
+async def _bind_realtime_loop():
+    import asyncio
+    realtime_service.bind_loop(asyncio.get_running_loop())
 
 
 @app.exception_handler(Exception)
@@ -553,6 +560,7 @@ app.include_router(notas.router,        prefix="/api/notas")
 app.include_router(frequencia.router,   prefix="/api/frequencia")
 app.include_router(comunicados.router,  prefix="/api/comunicados")
 app.include_router(chat.router,         prefix="/api/chat")
+app.include_router(realtime.router,     prefix="/api/realtime")
 app.include_router(biblioteca.router,   prefix="/api/biblioteca")
 app.include_router(ranking.router,      prefix="/api/ranking")
 app.include_router(calendario.router,   prefix="/api/calendario")

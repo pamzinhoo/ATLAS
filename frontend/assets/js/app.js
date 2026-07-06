@@ -2,6 +2,7 @@ import { auth } from './auth.js';
 import { router } from './router.js';
 import { api, getApiBase } from './api.js';
 import './notify.js';
+import { connectRealtime, disconnectRealtime } from './realtime.js';
 import { renderDashboard } from './dashboard.js';
 import { renderNotas } from './notas.js';
 import { renderFrequência } from './frequencia.js';
@@ -1891,6 +1892,7 @@ async function showApp(preloadedMe = null) {
       if (notifBtn) notifBtn.style.display = '';
       loadNotifications();
       notificationsTimer = setInterval(loadNotifications, 60000);
+      connectRealtime();
     }
 
     if (me.access_status && me.access_status !== 'ok') {
@@ -1940,6 +1942,7 @@ function hideApp(showExpired = false) {
     clearInterval(notificationsTimer);
     notificationsTimer = null;
   }
+  disconnectRealtime();
   const notifBtn = document.getElementById('btn-notif');
   const notifBadge = document.getElementById('notif-badge');
   if (notifBtn) notifBtn.style.display = '';

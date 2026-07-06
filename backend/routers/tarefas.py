@@ -7,6 +7,7 @@ import os, uuid
 from database import get_db
 from models.models import Tarefa, EntregaTarefa, Aluno, Disciplina, Notificacao, Turma, Usuario
 from services import notas_service, storage
+from services.notificacoes import criar_notificacao
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Tarefas"])
@@ -214,13 +215,14 @@ async def create_tarefa(
     if turma_id:
         alunos = db.query(Aluno).filter(Aluno.turma_id == turma_id).all()
         for aluno in alunos:
-            db.add(Notificacao(
+            criar_notificacao(
+                db,
                 usuario_id=aluno.usuario_id,
                 titulo="Nova Tarefa",
                 mensagem=f'A tarefa "{titulo}" foi publicada. Prazo: {prazo or "Sem prazo"}',
                 tipo="tarefa",
                 link="#tarefas",
-            ))
+            )
     db.commit()
     db.refresh(tarefa)
     return {"id": tarefa.id, "titulo": tarefa.titulo, "created_at": str(tarefa.created_at)}
@@ -330,13 +332,14 @@ def corrigir_entrega(
     entrega.nota = nota
     entrega.feedback = feedback
     entrega.corrigido = True
-    db.add(Notificacao(
+    criar_notificacao(
+        db,
         usuario_id=entrega.aluno.usuario_id,
         titulo="Tarefa Corrigida",
         mensagem=f"Sua tarefa foi corrigida. Nota: {nota}. {feedback or ''}",
         tipo="tarefa",
         link="#tarefas",
-    ))
+    )
     if tarefa.bimestre and tarefa.ano_letivo:
         valor_normalizado = round((nota / pontuacao_max) * 10, 2) if pontuacao_max else nota
         notas_service.upsert_componente(

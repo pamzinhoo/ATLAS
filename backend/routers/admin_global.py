@@ -49,6 +49,7 @@ from models.models import (
     SuporteSessao,
 )
 from schemas.schemas import FinalizarSuporteRequest, SuporteEntrarRequest, AdminUsuarioCreate, ResetSenhaRequest, AtribuirEscolaRequest
+from services.notificacoes import criar_notificacao
 from utils.security import (
     block_support_mode, create_access_token, decode_token, hash_password, require_perfil,
     validate_email_domain, validate_nome_seguro, validate_email_formato, validate_senha_caracteres, validate_senha_forte,
@@ -1322,10 +1323,11 @@ def enviar_comunicacao_global(body: dict, db: Session = Depends(get_db), current
             criados += 1
         usuarios = db.query(Usuario).filter(Usuario.escola_id == escola.id, Usuario.perfil.in_(VISIBLE_USER_PERFIS)).all()
         for usuario in usuarios:
-            db.add(Notificacao(
+            criar_notificacao(
+                db,
                 usuario_id=usuario.id, titulo=titulo, mensagem=conteudo, tipo="comunicado_global",
                 link="#comunicados", comunicado_id=comunicado.id if comunicado else None,
-            ))
+            )
             notificacoes += 1
 
     _log(db, current_user, "publish", "comunicacao_global", None, {"titulo": titulo, "destino": destino, "canal": canal, "escolas": len(escolas)})
@@ -1373,7 +1375,10 @@ def publicar_atualizacao(body: dict, db: Session = Depends(get_db), current_user
     db.flush()
     usuarios = db.query(Usuario).filter(Usuario.perfil.in_([PerfilEnum.diretor, PerfilEnum.coordenador])).all()
     for usuario in usuarios:
-        db.add(Notificacao(usuario_id=usuario.id, titulo=f"Atualizacao ATLAS: {titulo}", mensagem=descricao, tipo="atualizacao", link="#caixa-entrada"))
+        criar_notificacao(
+            db, usuario_id=usuario.id, titulo=f"Atualizacao ATLAS: {titulo}", mensagem=descricao,
+            tipo="atualizacao", link="#caixa-entrada",
+        )
     _log(db, current_user, "publish", "atualizacoes_sistema", item.id, {"versao": versao, "titulo": titulo})
     db.commit()
     return {
