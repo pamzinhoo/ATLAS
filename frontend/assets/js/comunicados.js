@@ -33,6 +33,7 @@ export async function renderComunicados(options = {}) {
   const somenteLeitura = options.somenteLeitura === true;
   const podeEscrever = !somenteLeitura && ['professor', 'coordenador', 'diretor', 'admin'].includes(perfil);
   const isCoord = perfil === 'coordenador' || perfil === 'diretor' || perfil === 'admin';
+  const podeSegmentarTurma = podeEscrever;
 
   setTimeout(() => {
     document.getElementById('btn-novo-comunicado')?.addEventListener('click', () => {
@@ -50,7 +51,7 @@ export async function renderComunicados(options = {}) {
         turmaWrap.style.display = 'block';
         if (!document.getElementById('com-turma').options.length || document.getElementById('com-turma').options[0].value === '') {
           try {
-            const turmas = await api.coordenador.turmas();
+            const turmas = await api.admin.minhasTurmas();
             const sel = document.getElementById('com-turma');
             sel.innerHTML = '<option value="">Selecione a turma/sala...</option>' +
               turmas.map(t => `<option value="${esc(t.id)}">${esc(t.nome)} — ${esc(t.serie)} (${esc(t.turno)})</option>`).join('');
@@ -142,7 +143,7 @@ export async function renderComunicados(options = {}) {
             <label>Destinatários</label>
             <select id="com-segmento">
               <option value="geral">Geral — para todos</option>
-              ${isCoord ? `<option value="turma">Sala específica</option>` : ''}
+              ${podeSegmentarTurma ? `<option value="turma">Sala específica</option>` : ''}
               <option value="aluno">Alunos</option>
               <option value="professor">Professores</option>
               <option value="responsavel">Responsáveis</option>

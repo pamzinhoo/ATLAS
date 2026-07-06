@@ -50,7 +50,7 @@ export async function renderCronograma() {
   if (turmaVinculadaId) {
     turmas = [{ id: turmaVinculadaId, nome: turmaVinculadaNome || 'Minha turma' }];
   } else {
-    try { turmas = await api.admin.turmas(); } catch {}
+    try { turmas = await api.admin.minhasTurmas(); } catch {}
   }
 
   setTimeout(async () => {

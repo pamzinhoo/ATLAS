@@ -13,7 +13,7 @@ export async function renderRanking() {
       const turmaNome = me.aluno_turma_nome || me.responsavel_aluno_turma_nome || 'Minha turma';
       if (turmaId) turmas = [{ id: turmaId, nome: turmaNome }];
     } else {
-      turmas = await api.admin.turmas();
+      turmas = await api.admin.minhasTurmas();
     }
   } catch {}
 
