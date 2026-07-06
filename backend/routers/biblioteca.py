@@ -159,7 +159,11 @@ def create_emprestimo(
         _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
         raise HTTPException(403, "Aluno de outra escola")
 
-    livro = db.query(Livro).filter(Livro.id == body.livro_id).first()
+    # with_for_update() trava a linha do livro ate o commit, serializando
+    # emprestimos concorrentes do mesmo exemplar (mesmo padrao usado em
+    # laboratorios.py) -- sem isso, duas requisicoes simultaneas podiam
+    # passar pelo check de quantidade_disponivel antes da primeira commitar.
+    livro = db.query(Livro).filter(Livro.id == body.livro_id).with_for_update().first()
     if not livro:
         raise HTTPException(404, "Livro não encontrado")
     if livro.escola_id != eid:
@@ -195,8 +199,9 @@ def devolver(
     if not emp.aluno or not emp.aluno.usuario or emp.aluno.usuario.escola_id != eid:
         _log_acesso_negado(db, current_user, "acesso_negado_escola", request)
         raise HTTPException(403, "Acesso negado")
+    livro = db.query(Livro).filter(Livro.id == emp.livro_id).with_for_update().first()
     emp.status = "devolvido"
     emp.data_devolucao_real = data_real
-    emp.livro.quantidade_disponivel += 1
+    livro.quantidade_disponivel += 1
     db.commit()
     return {"message": "Devolução registrada"}
