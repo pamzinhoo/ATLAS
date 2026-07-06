@@ -54,3 +54,15 @@ services:
         value: "@escola.pr.gov.br"
       - key: OPENAI_API_KEY
         sync: false
+      # Storage de uploads (opcional). Vazio = disco local (efemero neste plano).
+      # Preencha para usar Supabase Storage/S3/R2 e uploads sobreviverem a redeploys.
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false

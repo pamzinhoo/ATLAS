@@ -16,3 +16,4 @@ pdfplumber
 reportlab
 pypdf
 pyotp
+boto3

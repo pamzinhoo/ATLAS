@@ -62,6 +62,16 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = ""
     SMTP_FROM_NAME: str = "ATLAS"
 
+    # Storage de uploads: se S3_BUCKET estiver vazio, usa disco local ("uploads/"),
+    # igual ao comportamento historico. Quando preenchido, uploads sao gravados/lidos
+    # via API S3 (compativel com Supabase Storage, Cloudflare R2, AWS S3 etc.) em vez
+    # do disco local do processo, que e efemero em hospedagens como Render free tier.
+    S3_BUCKET: str = ""
+    S3_ENDPOINT_URL: str = ""
+    S3_REGION: str = "us-east-1"
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+
     def cors_origins(self) -> list[str]:
         origins = []
         origins.extend(_split_csv(self.ALLOWED_ORIGINS))

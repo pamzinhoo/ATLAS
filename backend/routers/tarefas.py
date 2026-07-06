@@ -3,10 +3,10 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from typing import Optional
-import aiofiles, os, uuid
+import os, uuid
 from database import get_db
 from models.models import Tarefa, EntregaTarefa, Aluno, Disciplina, Notificacao, Turma, Usuario
-from services import notas_service
+from services import notas_service, storage
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Tarefas"])
@@ -197,9 +197,7 @@ async def create_tarefa(
         content = await _validate_upload(arquivo)
         ext = arquivo.filename.rsplit(".", 1)[-1].lower()
         fname = f"{uuid.uuid4()}.{ext}"
-        path = os.path.join(UPLOAD_DIR, fname)
-        async with aiofiles.open(path, "wb") as f:
-            await f.write(content)
+        storage.save_bytes("tarefas", fname, content)
         arquivo_url = f"/uploads/tarefas/{fname}"
 
     escola_id = _school_id(current_user)
@@ -294,9 +292,7 @@ async def entregar_tarefa(
         content = await _validate_upload(arquivo)
         ext = arquivo.filename.rsplit(".", 1)[-1].lower()
         fname = f"{uuid.uuid4()}.{ext}"
-        path = os.path.join(UPLOAD_DIR, fname)
-        async with aiofiles.open(path, "wb") as f:
-            await f.write(content)
+        storage.save_bytes("tarefas", fname, content)
         arquivo_url = f"/uploads/tarefas/{fname}"
 
     entrega = EntregaTarefa(

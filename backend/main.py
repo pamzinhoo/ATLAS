@@ -1,9 +1,11 @@
+import io
 import logging
+import mimetypes
 import os
 from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from config import settings
@@ -13,6 +15,7 @@ from models.models import ContractLead, EmailVerificationToken, MFABackupCode, P
 from routers import auth, notas, frequencia, comunicados, chat, biblioteca, ranking, calendario, cronograma, laboratorios, admin, contracts
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte, transferencias, atividades
+from services import storage
 from utils.security import get_current_user
 
 os.makedirs("uploads/comunicados", exist_ok=True)
@@ -312,6 +315,22 @@ def _upload_url(file_path: str) -> str:
     return "/uploads/" + file_path.replace("\\", "/").lstrip("/")
 
 
+def _serve_upload(file_path: str):
+    """Serve um upload (subdir/filename) tanto do disco local quanto de um
+    bucket S3-compativel, dependendo de storage.using_s3()."""
+    clean = file_path.replace("\\", "/").lstrip("/")
+    if not clean or ".." in clean.split("/"):
+        raise HTTPException(404, "Arquivo nao encontrado")
+    if not storage.using_s3():
+        return FileResponse(_upload_file_path(clean))
+    subdir, _, filename = clean.partition("/")
+    content = storage.read_bytes(subdir, filename) if filename else None
+    if content is None:
+        raise HTTPException(404, "Arquivo nao encontrado")
+    media_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    return StreamingResponse(io.BytesIO(content), media_type=media_type)
+
+
 def _same_school(user: Usuario, escola_id: int | None) -> bool:
     return user.perfil.value == "admin" or (user.escola_id is not None and user.escola_id == escola_id)
 
@@ -483,7 +502,7 @@ def private_atividade_upload(
     current_user: Usuario = Depends(get_current_user),
 ):
     _ensure_atividade_upload_access(db, file_path, current_user)
-    return FileResponse(_upload_file_path(f"atividades/{file_path}"))
+    return _serve_upload(f"atividades/{file_path}")
 
 
 @app.get("/uploads/mural/{file_path:path}", include_in_schema=False)
@@ -494,12 +513,12 @@ def private_mural_upload(
 ):
     url = _upload_url(f"mural/{file_path}")
     _ensure_mural_upload_access(db, url, current_user)
-    return FileResponse(_upload_file_path(f"mural/{file_path}"))
+    return _serve_upload(f"mural/{file_path}")
 
 
 @app.get("/uploads/fotos/{file_path:path}", include_in_schema=False)
 def public_foto_upload(file_path: str):
-    return FileResponse(_upload_file_path(f"fotos/{file_path}"))
+    return _serve_upload(f"fotos/{file_path}")
 
 
 @app.get("/uploads/{file_path:path}", include_in_schema=False)
@@ -510,7 +529,7 @@ def private_upload(
 ):
     prefix = file_path.replace("\\", "/").lstrip("/").split("/", 1)[0]
     if prefix in PUBLIC_UPLOAD_DIRS:
-        return FileResponse(_upload_file_path(file_path))
+        return _serve_upload(file_path)
     if prefix not in PRIVATE_UPLOAD_DIRS:
         raise HTTPException(404, "Arquivo nao encontrado")
 
@@ -527,7 +546,7 @@ def private_upload(
         _ensure_mural_upload_access(db, url, current_user)
     elif prefix == "atividades":
         _ensure_atividade_upload_access(db, file_path.split("/", 1)[1] if "/" in file_path else "", current_user)
-    return FileResponse(_upload_file_path(file_path))
+    return _serve_upload(file_path)
 
 app.include_router(auth.router,               prefix="/api/auth")
 app.include_router(notas.router,        prefix="/api/notas")

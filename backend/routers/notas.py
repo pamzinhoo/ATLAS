@@ -3,6 +3,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from typing import List, Optional
 import io
+from xml.sax.saxutils import escape as _xesc
 from database import get_db
 from models.models import Nota, Aluno, Disciplina, Auditoria, Usuario, Frequencia
 from schemas.schemas import NotaCreate, NotaOut, NotaUpdate
@@ -291,16 +292,18 @@ def get_boletim_pdf(
 
     elements = []
 
-    escola_nome = escola.nome if escola else "Sistema ATLAS"
+    escola_nome = _xesc(escola.nome if escola else "Sistema ATLAS")
     elements.append(Paragraph(escola_nome.upper(), title_style))
     elements.append(Paragraph("BOLETIM ESCOLAR", sub_style))
     elements.append(HRFlowable(width="100%", thickness=2, color=AZUL))
     elements.append(Spacer(1, 0.4*cm))
 
-    turma_nome = aluno.turma.nome if aluno.turma else "—"
+    turma_nome = _xesc(aluno.turma.nome if aluno.turma else "—")
+    aluno_nome = _xesc(aluno.usuario.nome if aluno.usuario else "—")
+    matricula = _xesc(aluno.matricula or "—")
     info_data = [
-        [Paragraph("ALUNO:", label_style),     Paragraph(aluno.usuario.nome if aluno.usuario else "—", value_style),
-         Paragraph("MATRÍCULA:", label_style), Paragraph(aluno.matricula or "—", value_style)],
+        [Paragraph("ALUNO:", label_style),     Paragraph(aluno_nome, value_style),
+         Paragraph("MATRÍCULA:", label_style), Paragraph(matricula, value_style)],
         [Paragraph("TURMA:", label_style),     Paragraph(turma_nome, value_style),
          Paragraph("ANO LETIVO:", label_style), Paragraph(str(ano_letivo), value_style)],
     ]
@@ -346,7 +349,7 @@ def get_boletim_pdf(
         mf_s   = ParagraphStyle("mf",   parent=cell_center, textColor=sit_color, fontName="Helvetica-Bold")
 
         table_data.append([
-            Paragraph(disc_nome, disc_style),
+            Paragraph(_xesc(disc_nome), disc_style),
             _cell(1), _cell(2), _cell(3), _cell(4),
             Paragraph(f"{media_final:.1f}" if media_final is not None else "—", mf_s),
             Paragraph("APROVADO" if aprovado else "RECUPERAÇÃO", sit_s),

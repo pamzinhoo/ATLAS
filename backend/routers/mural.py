@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from typing import Optional
-import aiofiles, os, uuid
+import os, uuid
 from database import get_db
 from models.models import Disciplina, MuralPost, Turma, Usuario
+from services import storage
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Mural"])
@@ -119,9 +120,7 @@ async def create_post(
         content = await _validate_upload(arquivo)
         ext = arquivo.filename.rsplit(".", 1)[-1].lower()
         fname = f"{uuid.uuid4()}.{ext}"
-        path = os.path.join(UPLOAD_DIR, fname)
-        async with aiofiles.open(path, "wb") as f:
-            await f.write(content)
+        storage.save_bytes("mural", fname, content)
         arquivo_url = f"/uploads/mural/{fname}"
 
     post = MuralPost(

@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import List, Optional
-import aiofiles, os, uuid
+import os, uuid
 from database import get_db
 from models.models import Aluno, Comunicado, Disciplina, Notificacao, PerfilEnum, Professor, Responsavel, Usuario, Turma
 from schemas.schemas import ComunicadoCreate, ComunicadoOut
+from services import storage
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Comunicados"])
@@ -175,9 +176,7 @@ async def upload_anexo(
         raise HTTPException(400, "Imagem PNG invalida")
 
     fname = f"{uuid.uuid4()}.{ext}"
-    path = os.path.join(UPLOAD_DIR, fname)
-    async with aiofiles.open(path, "wb") as f:
-        await f.write(content)
+    storage.save_bytes("comunicados", fname, content)
     com.arquivo_url = f"/uploads/comunicados/{fname}"
     db.commit()
     return {"arquivo_url": com.arquivo_url}

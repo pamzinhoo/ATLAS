@@ -4,6 +4,7 @@ import io
 import os
 import uuid
 from typing import Optional
+from xml.sax.saxutils import escape as _xesc
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.models import Aluno, Disciplina, Documento, Frequencia, Nota, Usuario
+from services import storage
 from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Documentos"])
@@ -164,9 +166,7 @@ def assinar_documento(
         raise HTTPException(400, "Anexe apenas arquivos PDF validos.")
 
     fname = f"documento_{documento_id}_{uuid.uuid4().hex}.pdf"
-    path = os.path.join(UPLOAD_DIR, fname)
-    with open(path, "wb") as f:
-        f.write(raw_content)
+    storage.save_bytes("documentos", fname, raw_content)
 
     doc.assinado = True
     doc.data_assinatura = str(datetime.now().date())
@@ -201,7 +201,7 @@ def gerar_documento_pdf(
         raise HTTPException(404, "Aluno nao encontrado")
 
     escola = aluno.usuario.escola if aluno.usuario and aluno.usuario.escola else None
-    escola_nome = escola.nome if escola else "Sistema ATLAS"
+    escola_nome = _xesc(escola.nome if escola else "Sistema ATLAS")
 
     buffer = io.BytesIO()
     pdf = SimpleDocTemplate(
@@ -226,11 +226,11 @@ def gerar_documento_pdf(
         "historico_parcial": "HISTORICO ESCOLAR PARCIAL",
         "atestado_frequencia": "ATESTADO DE FREQUENCIA",
     }
-    titulo_doc = titulos_doc.get(doc.tipo, doc.titulo.upper())
+    titulo_doc = _xesc(titulos_doc.get(doc.tipo, doc.titulo.upper()))
 
-    aluno_nome = aluno.usuario.nome if aluno.usuario else "-"
-    matricula = aluno.matricula or "-"
-    turma_nome = aluno.turma.nome if aluno.turma else "-"
+    aluno_nome = _xesc(aluno.usuario.nome if aluno.usuario else "-")
+    matricula = _xesc(aluno.matricula or "-")
+    turma_nome = _xesc(aluno.turma.nome if aluno.turma else "-")
     ano = datetime.now().year
     hoje = datetime.now().strftime("%d/%m/%Y")
 
@@ -251,7 +251,7 @@ def gerar_documento_pdf(
         notas = db.query(Nota).filter(Nota.aluno_id == aluno.id, Nota.ano_letivo == ano).all()
         linhas = []
         for n in notas:
-            disc = n.disciplina.nome if n.disciplina else f"Disciplina {n.disciplina_id}"
+            disc = _xesc(n.disciplina.nome if n.disciplina else f"Disciplina {n.disciplina_id}")
             linhas.append(f"{disc} - {n.bimestre}o bimestre: media {n.media or '-'}")
         resumo = "; ".join(linhas) if linhas else "Nenhuma nota lancada"
         texto = (
@@ -305,16 +305,17 @@ def _merge_pdf_if_possible(base_buffer: io.BytesIO, arquivo_url: str):
         except Exception:
             return None
 
-    path = arquivo_url.replace("/uploads/", "uploads/").replace("/", os.sep)
-    if not os.path.exists(path):
+    # arquivo_url tem o formato "/uploads/documentos/{fname}"
+    fname = arquivo_url.rsplit("/", 1)[-1]
+    content = storage.read_bytes("documentos", fname)
+    if content is None:
         return None
 
     writer = PdfWriter()
     for page in PdfReader(base_buffer).pages:
         writer.add_page(page)
-    with open(path, "rb") as f:
-        for page in PdfReader(f).pages:
-            writer.add_page(page)
+    for page in PdfReader(io.BytesIO(content)).pages:
+        writer.add_page(page)
     merged = io.BytesIO()
     writer.write(merged)
     merged.seek(0)

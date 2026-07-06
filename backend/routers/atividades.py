@@ -3,7 +3,6 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Optional
 
-import aiofiles
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
@@ -18,7 +17,7 @@ from models.models import (
     Turma,
     Usuario,
 )
-from services import notas_service
+from services import notas_service, storage
 from utils.link_preview import fetch_link_preview
 from utils.security import (
     block_support_mode,
@@ -389,13 +388,11 @@ async def enviar_entrega(
     for arquivo, content in conteudos:
         ext = arquivo.filename.rsplit(".", 1)[-1].lower()
         fname = f"{uuid.uuid4()}.{ext}"
-        path = os.path.join(UPLOAD_DIR, fname)
-        async with aiofiles.open(path, "wb") as f:
-            await f.write(content)
+        storage.save_bytes("atividades", fname, content)
         db.add(AtividadeEntregaArquivo(
             entrega_id=entrega.id,
             nome_original=arquivo.filename,
-            caminho_armazenado=path.replace("\\", "/"),
+            caminho_armazenado=f"{UPLOAD_DIR}/{fname}",
             mime_type=arquivo.content_type or "",
             tamanho_bytes=len(content),
         ))

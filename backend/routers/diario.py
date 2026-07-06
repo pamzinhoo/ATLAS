@@ -3,6 +3,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from typing import Optional
 import io
+from xml.sax.saxutils import escape as _xesc
 
 from database import get_db
 from models.models import DiarioClasse, Usuario, Disciplina, Turma
@@ -209,8 +210,8 @@ def diario_pdf(
         for user in db.query(Usuario).filter(Usuario.id.in_([e.criado_por for e in entradas])).all()
     }
 
-    turma_nome = entradas[0].turma.nome if entradas[0].turma else f"Turma {turma_id}"
-    disciplina_nome = (
+    turma_nome = _xesc(entradas[0].turma.nome if entradas[0].turma else f"Turma {turma_id}")
+    disciplina_nome = _xesc(
         entradas[0].disciplina.nome if disciplina_id and entradas[0].disciplina else "Todas as disciplinas"
     )
 
@@ -222,14 +223,14 @@ def diario_pdf(
 
     rows = [["Data", "Aula", "Disciplina", "Autor", "Conteudo / Observacoes"]]
     for e in entradas:
-        resumo = e.conteudo_ministrado
+        resumo = _xesc(e.conteudo_ministrado or "")
         if e.observacoes:
-            resumo = f"{resumo}<br/><font size='8' color='#64748b'>Obs.: {e.observacoes}</font>"
+            resumo = f"{resumo}<br/><font size='8' color='#64748b'>Obs.: {_xesc(e.observacoes)}</font>"
         rows.append([
             e.data,
             str(e.aula_numero or "-"),
-            e.disciplina.nome if e.disciplina else f"Disciplina {e.disciplina_id}",
-            autores.get(e.criado_por, f"Usuario {e.criado_por}"),
+            _xesc(e.disciplina.nome if e.disciplina else f"Disciplina {e.disciplina_id}"),
+            _xesc(autores.get(e.criado_por, f"Usuario {e.criado_por}")),
             Paragraph(resumo, small),
         ])
 

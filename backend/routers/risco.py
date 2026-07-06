@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy import case, func
+from sqlalchemy.orm import Session, joinedload
 from typing import Optional
 from datetime import date
 
@@ -10,17 +11,27 @@ from utils.security import get_current_user
 router = APIRouter(tags=["Risco e Desempenho"])
 
 
-def _notas_da_turma(db: Session, aluno_id: int, turma_id: Optional[int], ano: int, disciplina_ids: Optional[list[int]] = None):
-    q = db.query(Nota).filter(Nota.aluno_id == aluno_id, Nota.ano_letivo == ano)
-    if turma_id or disciplina_ids is not None:
-        q = q.join(Disciplina)
+def _notas_por_aluno(db: Session, aluno_ids: list[int], turma_id: Optional[int], ano: int, disciplina_ids: Optional[list[int]] = None):
+    """Busca as notas de varios alunos em uma unica query, agrupadas por aluno_id.
+
+    Substitui o antigo padrao de 1 query por aluno (N+1) por 1 query no total.
+    """
+    if not aluno_ids or (disciplina_ids is not None and not disciplina_ids):
+        return {}
+    q = (
+        db.query(Nota)
+        .options(joinedload(Nota.disciplina))
+        .join(Disciplina, Nota.disciplina_id == Disciplina.id)
+        .filter(Nota.aluno_id.in_(aluno_ids), Nota.ano_letivo == ano)
+    )
     if turma_id:
         q = q.filter(Disciplina.turma_id == turma_id)
     if disciplina_ids is not None:
-        if not disciplina_ids:
-            return []
         q = q.filter(Disciplina.id.in_(disciplina_ids))
-    return q.all()
+    por_aluno: dict[int, list[Nota]] = {}
+    for n in q.all():
+        por_aluno.setdefault(n.aluno_id, []).append(n)
+    return por_aluno
 
 
 def _school_scope(current_user: Usuario) -> Optional[int]:
@@ -69,25 +80,37 @@ def dashboard_risco(
             return []
         q = q.filter(Aluno.turma_id.in_(professor_scope["turma_ids"]))
 
-    alunos = q.all()
+    alunos = q.options(joinedload(Aluno.usuario), joinedload(Aluno.turma)).all()
     resultado = []
     ano = date.today().year
 
+    disciplina_ids = professor_scope["disciplina_ids"] if professor_scope is not None else None
+    aluno_ids = [a.id for a in alunos]
+
+    # Alunos de turmas diferentes precisam ser agrupados separadamente pois
+    # _notas_por_aluno filtra notas pela(s) disciplina(s) da turma informada.
+    notas_por_turma: dict[Optional[int], dict[int, list[Nota]]] = {}
+    for tid in {a.turma_id for a in alunos}:
+        ids_da_turma = [a.id for a in alunos if a.turma_id == tid]
+        notas_por_turma[tid] = _notas_por_aluno(db, ids_da_turma, tid, ano, disciplina_ids)
+
+    freq_agg_q = db.query(
+        Frequencia.aluno_id,
+        func.count(Frequencia.id).label("total"),
+        func.sum(case((Frequencia.presente == True, 1), else_=0)).label("presentes"),
+    ).filter(Frequencia.aluno_id.in_(aluno_ids))
+    if disciplina_ids is not None:
+        freq_agg_q = freq_agg_q.filter(Frequencia.disciplina_id.in_(disciplina_ids))
+    freq_map = {}
+    if aluno_ids and not (disciplina_ids is not None and not disciplina_ids):
+        freq_map = {
+            row.aluno_id: (row.total or 0, row.presentes or 0)
+            for row in freq_agg_q.group_by(Frequencia.aluno_id).all()
+        }
+
     for aluno in alunos:
-        notas = _notas_da_turma(
-            db,
-            aluno.id,
-            aluno.turma_id,
-            ano,
-            professor_scope["disciplina_ids"] if professor_scope is not None else None,
-        )
-        freq_q = db.query(Frequencia).filter(Frequencia.aluno_id == aluno.id)
-        if professor_scope is not None:
-            freq_q = freq_q.filter(Frequencia.disciplina_id.in_(professor_scope["disciplina_ids"]))
-        total_freq = freq_q.count()
-        presencas = freq_q.filter(
-            Frequencia.aluno_id == aluno.id, Frequencia.presente == True
-        ).count()
+        notas = notas_por_turma.get(aluno.turma_id, {}).get(aluno.id, [])
+        total_freq, presencas = freq_map.get(aluno.id, (0, 0))
         freq_pct = round(presencas / total_freq * 100, 1) if total_freq > 0 else None
 
         medias = [n.media for n in notas if n.media is not None]
@@ -161,21 +184,23 @@ def relatorio_desempenho(
     alunos = alunos_q.all()
     ano = date.today().year
 
+    disciplina_ids = professor_scope["disciplina_ids"] if professor_scope is not None else None
+    aluno_ids = [a.id for a in alunos]
+    notas_por_aluno = _notas_por_aluno(db, aluno_ids, turma_id, ano, disciplina_ids)
+
     por_disciplina = {}
+    all_notas = []
     for aluno in alunos:
-        notas = _notas_da_turma(
-            db,
-            aluno.id,
-            turma_id,
-            ano,
-            professor_scope["disciplina_ids"] if professor_scope is not None else None,
-        )
+        notas = notas_por_aluno.get(aluno.id, [])
         for n in notas:
             disc = n.disciplina.nome if n.disciplina else str(n.disciplina_id)
             if disc not in por_disciplina:
                 por_disciplina[disc] = {1: [], 2: [], 3: [], 4: []}
             if n.media is not None:
                 por_disciplina[disc][n.bimestre].append(n.media)
+        medias = [n.media for n in notas if n.media is not None]
+        if medias:
+            all_notas.append(sum(medias) / len(medias))
 
     resultado_disc = []
     for disc, bimestres in por_disciplina.items():
@@ -188,18 +213,6 @@ def relatorio_desempenho(
         resultado_disc.append(entry)
 
     total_alunos = len(alunos)
-    all_notas = []
-    for aluno in alunos:
-        notas = _notas_da_turma(
-            db,
-            aluno.id,
-            turma_id,
-            ano,
-            professor_scope["disciplina_ids"] if professor_scope is not None else None,
-        )
-        medias = [n.media for n in notas if n.media is not None]
-        if medias:
-            all_notas.append(sum(medias) / len(medias))
 
     return {
         "turma": turma.nome if turma else str(turma_id),
