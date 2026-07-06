@@ -406,11 +406,21 @@ def avaliar_entrega(
         raise HTTPException(403, "Acesso negado")
 
     perfil = current_user.perfil.value
-    # Regra de produto: o professor so pode avaliar se for o autor original da
-    # atividade. Coordenador/diretor da MESMA escola podem avaliar qualquer
-    # atividade, mesmo sem serem o autor (supervisao pedagogica).
+    # Regra de produto: o professor pode avaliar se for o autor original da
+    # atividade OU se leciona (tem disciplina ativa) em alguma das turmas
+    # destinatarias - varios professores atendem a mesma turma e precisam
+    # poder corrigir atividades postadas por colegas para a mesma sala.
+    # Coordenador/diretor da MESMA escola podem avaliar qualquer atividade
+    # (supervisao pedagogica).
     if perfil == "professor" and atividade.autor_id != current_user.id:
-        raise HTTPException(403, "Apenas o professor autor pode avaliar esta atividade")
+        turma_ids = [t.turma_id for t in atividade.turmas]
+        leciona_turma = bool(current_user.professor) and bool(turma_ids) and db.query(Disciplina).filter(
+            Disciplina.turma_id.in_(turma_ids),
+            Disciplina.professor_id == current_user.professor.id,
+            Disciplina.ativo == True,
+        ).first()
+        if not leciona_turma:
+            raise HTTPException(403, "Apenas o professor autor ou um professor da turma pode avaliar esta atividade")
 
     entrega.nota = nota
     entrega.status = "avaliado"

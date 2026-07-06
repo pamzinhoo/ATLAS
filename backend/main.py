@@ -436,7 +436,7 @@ def _ensure_mural_upload_access(db: Session, url: str, current_user: Usuario):
 
 
 def _ensure_atividade_upload_access(db: Session, file_path: str, current_user: Usuario):
-    from models.models import Atividade, AtividadeEntrega, AtividadeEntregaArquivo
+    from models.models import Atividade, AtividadeEntrega, AtividadeEntregaArquivo, AtividadeTurma, Disciplina
 
     caminho = f"uploads/atividades/{file_path}"
     arquivo = db.query(AtividadeEntregaArquivo).filter(
@@ -456,6 +456,14 @@ def _ensure_atividade_upload_access(db: Session, file_path: str, current_user: U
         return
     if atividade.autor_id == current_user.id:
         return
+    if perfil == "professor" and current_user.professor:
+        turma_ids = [t.turma_id for t in db.query(AtividadeTurma).filter(AtividadeTurma.atividade_id == atividade.id).all()]
+        if turma_ids and db.query(Disciplina).filter(
+            Disciplina.turma_id.in_(turma_ids),
+            Disciplina.professor_id == current_user.professor.id,
+            Disciplina.ativo == True,
+        ).first():
+            return
     if perfil in ("coordenador", "diretor") and _same_school(current_user, atividade.escola_id):
         return
     raise HTTPException(403, "Acesso negado")
