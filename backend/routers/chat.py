@@ -4,7 +4,13 @@ from typing import List, Dict
 from datetime import datetime, timedelta
 from database import get_db, SessionLocal
 from models.models import ChatMensagem, Disciplina, Turma, Usuario
-from utils.security import decode_token, get_current_user, get_user_access_status, normalizar_escola_id_usuario
+from utils.security import (
+    create_access_token,
+    decode_token,
+    get_current_user,
+    get_user_access_status,
+    normalizar_escola_id_usuario,
+)
 
 router = APIRouter(tags=["Chat"])
 
@@ -60,6 +66,19 @@ def _chat_rate_limited(user_id: int) -> bool:
     hits.append(now)
     message_rate[user_id] = hits
     return False
+
+
+@router.get("/ws-ticket")
+def issue_ws_ticket(current_user: Usuario = Depends(get_current_user)):
+    """Ticket de 30s para autenticar o WebSocket do chat quando front e back
+    estao em dominios diferentes: o cookie httpOnly da sessao fica escopado
+    ao dominio usado pelo proxy do front e nao acompanha o handshake do
+    WebSocket feito direto contra o backend."""
+    ticket = create_access_token(
+        {"sub": str(current_user.id), "session_version": current_user.session_version or 0},
+        expires_delta=timedelta(seconds=30),
+    )
+    return {"token": ticket}
 
 
 @router.websocket("/ws/{turma_id}")

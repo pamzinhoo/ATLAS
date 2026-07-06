@@ -227,6 +227,7 @@ export const api = {
   },
   chat: {
     historico: (turmaId) => request('GET', `/chat/historico/${turmaId}`),
+    wsTicket: () => request('GET', '/chat/ws-ticket'),
   },
   biblioteca: {
     livros: (params = {}) => request('GET', '/biblioteca/livros?' + new URLSearchParams(params)),
@@ -368,6 +369,13 @@ export const api = {
 
 export function getApiBase() {
   return API_BASE;
+}
+
+// URL absoluta do backend, usada apenas onde uma origem relativa nao serve:
+// o handshake de WebSocket vai direto para o backend (o proxy do front so
+// encaminha HTTP normal), entao nao pode usar o caminho relativo de API_BASE.
+export function getWsApiBase() {
+  return (typeof window !== 'undefined' && window.ATLAS_CONFIG?.wsApiUrl) || API_BASE;
 }
 
 export function resolveApiAssetUrl(path) {

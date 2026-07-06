@@ -1,4 +1,4 @@
-import { api, getApiBase } from './api.js';
+import { api, getWsApiBase } from './api.js';
 import { auth } from './auth.js';
 
 function esc(value) {
@@ -75,8 +75,18 @@ async function initChat(turmaId) {
     scrollToBottom(msgsEl);
   } catch {}
 
-  // WebSocket
-  const wsUrl = `${getApiBase().replace(/^http/i, 'ws')}/chat/ws/${encodeURIComponent(turmaId)}`;
+  // WebSocket: vai direto pra origem real do backend (o proxy do front so
+  // encaminha HTTP normal) autenticado por um ticket de curta duracao, ja
+  // que o cookie httpOnly da sessao normal fica escopado ao dominio do
+  // proxy e nao acompanha esse handshake direto.
+  let ticket = '';
+  try {
+    ticket = (await api.chat.wsTicket())?.token || '';
+  } catch {
+    if (statusEl) statusEl.innerHTML = '<i class="ph ph-plugs-connected" aria-hidden="true"></i> Sem conexão WebSocket (modo offline)';
+    return;
+  }
+  const wsUrl = `${getWsApiBase().replace(/^http/i, 'ws')}/chat/ws/${encodeURIComponent(turmaId)}?token=${encodeURIComponent(ticket)}`;
 
   try {
     ws = new WebSocket(wsUrl);
