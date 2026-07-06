@@ -1,6 +1,12 @@
 import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
 const notasState = {
   alunos: [],
   disciplinas: [],
@@ -23,7 +29,7 @@ async function renderVerNotas() {
   const grouped = {};
   for (const n of notas) {
     const key = n.disciplina_id;
-    if (!grouped[key]) grouped[key] = { disc: n.disciplina_id, bimestres: {} };
+    if (!grouped[key]) grouped[key] = { discNome: n.disciplina_nome || `Disciplina ${n.disciplina_id}`, bimestres: {} };
     grouped[key].bimestres[n.bimestre] = n;
   }
 
@@ -46,7 +52,7 @@ async function renderVerNotas() {
             const mf = medias.length ? (medias.reduce((a, v) => a + v, 0) / medias.length).toFixed(1) : '-';
             const aprovado = mf !== '-' && parseFloat(mf) >= 6;
             return `<tr>
-              <td><strong>Disciplina ${g.disc}</strong></td>
+              <td><strong>${esc(g.discNome)}</strong></td>
               ${[1, 2, 3, 4].map(b => {
                 const bim = g.bimestres[b];
                 return `<td>${bim ? `<span style="color:${(bim.media || 0) >= 6 ? '#16a34a' : '#dc2626'};font-weight:700">${bim.media ?? '-'}</span>` : '-'}</td>`;

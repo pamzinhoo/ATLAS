@@ -419,6 +419,7 @@ class NotaUpdate(BaseModel):
 class NotaOut(NotaBase):
     id: int
     media: Optional[float]
+    disciplina_nome: Optional[str] = None
     created_at: Optional[datetime]
 
     class Config:
@@ -438,6 +439,7 @@ class FrequenciaCreate(BaseModel):
 
 class FrequenciaOut(FrequenciaCreate):
     id: int
+    disciplina_nome: Optional[str] = None
     created_at: Optional[datetime]
 
     class Config:

@@ -300,7 +300,7 @@ async function renderAlunoDash(nome) {
       quick('file-text', 'Documentos', 'Solicitações', 'documentos'),
     ],
     leftTitle: 'Resumo acadêmico',
-    leftItems: notas.slice(0, 4).map(n => item(`Disciplina ${n.disciplina_id}`, `${n.bimestre}º bimestre`, n.media ?? 'sem média', Number(n.media) >= 6 ? 'good' : 'warn', 'notas')),
+    leftItems: notas.slice(0, 4).map(n => item(n.disciplina_nome || `Disciplina ${n.disciplina_id}`, `${n.bimestre}º bimestre`, n.media ?? 'sem média', Number(n.media) >= 6 ? 'good' : 'warn', 'notas')),
     rightTitle: 'Desempenho',
     chartValues: bimestreMedias(notas),
     chartLabels: ['1B', '2B', '3B', '4B'],

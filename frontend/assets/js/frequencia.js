@@ -1,6 +1,12 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
 export async function renderFrequência() {
   const perfil = auth.getPerfil();
   if (window.atlasCurrentRoute === 'fazer-justificativa') return renderEnviarJustificativaEscola();
@@ -55,7 +61,7 @@ async function renderVerFrequência() {
           ${registros.slice(0,20).map(r => `
             <tr>
               <td>${formatDate(r.data)}</td>
-              <td>Disciplina ${r.disciplina_id}</td>
+              <td>${esc(r.disciplina_nome || `Disciplina ${r.disciplina_id}`)}</td>
               <td><span class="badge ${r.presente?'badge-green':'badge-red'}">${r.presente?'Presente':'Falta'}</span></td>
             </tr>`).join('')}
         </tbody>

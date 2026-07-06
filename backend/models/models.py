@@ -250,6 +250,10 @@ class Nota(Base):
     aluno = relationship("Aluno", back_populates="notas")
     disciplina = relationship("Disciplina", back_populates="notas")
 
+    @property
+    def disciplina_nome(self) -> str | None:
+        return self.disciplina.nome if self.disciplina else None
+
 
 class Frequencia(Base):
     __tablename__ = "frequencia"
@@ -265,6 +269,10 @@ class Frequencia(Base):
     aluno = relationship("Aluno", back_populates="frequencias")
     disciplina = relationship("Disciplina", back_populates="frequencias")
     justificativa = relationship("Justificativa", back_populates="frequencia", uselist=False)
+
+    @property
+    def disciplina_nome(self) -> str | None:
+        return self.disciplina.nome if self.disciplina else None
 
 
 class Justificativa(Base):
