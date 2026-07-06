@@ -152,7 +152,7 @@ async function carregarAlunosParaNota() {
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Aluno</th><th>Nota 1</th><th>Nota 2</th><th>Recuperação</th><th>Observação</th><th></th></tr>
+            <tr><th>Aluno</th><th>Nota 1</th><th>Nota 2</th><th>Recuperação 1</th><th>Recuperação 2</th><th>Observação</th><th></th></tr>
           </thead>
           <tbody>
             ${notasState.alunos.map(a => `
@@ -161,6 +161,7 @@ async function carregarAlunosParaNota() {
                 <td><input type="number" class="nota-n1" min="0" max="10" step="0.1" style="width:70px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px"></td>
                 <td><input type="number" class="nota-n2" min="0" max="10" step="0.1" style="width:70px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px"></td>
                 <td><input type="number" class="nota-rec" min="0" max="10" step="0.1" style="width:70px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px"></td>
+                <td><input type="number" class="nota-rec2" min="0" max="10" step="0.1" style="width:70px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px"></td>
                 <td><input type="text" class="nota-obs" maxlength="255" placeholder="Opcional" style="width:150px;padding:4px 8px;border:1px solid #e2e8f0;border-radius:6px"></td>
                 <td><button class="btn btn-primary btn-sm btn-salvar-nota">Salvar</button></td>
               </tr>`).join('')}
@@ -196,6 +197,7 @@ function preencherNotasExistentes() {
     tr.querySelector('.nota-n1').value = nota?.nota_1 ?? '';
     tr.querySelector('.nota-n2').value = nota?.nota_2 ?? '';
     tr.querySelector('.nota-rec').value = nota?.nota_recuperacao ?? '';
+    tr.querySelector('.nota-rec2').value = nota?.nota_recuperacao_2 ?? '';
     tr.querySelector('.nota-obs').value = nota?.observacao ?? '';
   });
 }
@@ -206,26 +208,23 @@ async function salvarNota(tr) {
   const n1 = numberOrNull(tr.querySelector('.nota-n1')?.value);
   const n2 = numberOrNull(tr.querySelector('.nota-n2')?.value);
   const rec = numberOrNull(tr.querySelector('.nota-rec')?.value);
+  const rec2 = numberOrNull(tr.querySelector('.nota-rec2')?.value);
   const obs = (tr.querySelector('.nota-obs')?.value || '').trim() || null;
 
-  if (n1 == null && n2 == null && rec == null && !obs) return;
+  if (n1 == null && n2 == null && rec == null && rec2 == null && !obs) return;
 
-  const payload = {
-    aluno_id: alunoId,
-    disciplina_id: discId,
-    bimestre: notasState.bimestre,
-    nota_1: n1,
-    nota_2: n2,
-    nota_recuperacao: rec,
-    observacao: obs,
-    ano_letivo: notasState.ano,
-  };
+  // NotaUpdate (PUT) so aceita estes 5 campos - nao pode reenviar aluno_id/
+  // disciplina_id/bimestre/ano_letivo, senao o backend rejeita (extra=forbid).
+  const camposEditaveis = { nota_1: n1, nota_2: n2, nota_recuperacao: rec, nota_recuperacao_2: rec2, observacao: obs };
 
   try {
     const existing = notasState.notasMap.get(notaKey(alunoId, discId, notasState.bimestre));
     const saved = existing
-      ? await api.notas.update(existing.id, payload)
-      : await api.notas.create(payload);
+      ? await api.notas.update(existing.id, camposEditaveis)
+      : await api.notas.create({
+          aluno_id: alunoId, disciplina_id: discId, bimestre: notasState.bimestre,
+          ano_letivo: notasState.ano, ...camposEditaveis,
+        });
     notasState.notasMap.set(notaKey(alunoId, discId, notasState.bimestre), saved);
     tr.style.background = '#dcfce7';
     setTimeout(() => { tr.style.background = ''; }, 1200);

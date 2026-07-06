@@ -177,7 +177,10 @@ def update_nota(
     _ensure_boletim_access(db, aluno, current_user)
     _ensure_disciplina_do_aluno(db, aluno, nota.disciplina_id)
     _ensure_professor_disciplina(current_user, nota.disciplina_id)
-    dados_anteriores = {"nota_1": nota.nota_1, "nota_2": nota.nota_2, "nota_recuperacao": nota.nota_recuperacao}
+    dados_anteriores = {
+        "nota_1": nota.nota_1, "nota_2": nota.nota_2,
+        "nota_recuperacao": nota.nota_recuperacao, "nota_recuperacao_2": nota.nota_recuperacao_2,
+    }
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(nota, k, v)
     log = Auditoria(usuario_id=current_user.id, acao="editar_nota",
@@ -209,7 +212,8 @@ def get_boletim(
             resultado[disc_nome] = {}
         resultado[disc_nome][f"bimestre_{nota.bimestre}"] = {
             "nota_1": nota.nota_1, "nota_2": nota.nota_2,
-            "recuperacao": nota.nota_recuperacao, "media": nota.media,
+            "recuperacao": nota.nota_recuperacao, "recuperacao_2": nota.nota_recuperacao_2,
+            "media": nota.media,
         }
     return {
         "aluno": aluno.usuario.nome if aluno.usuario else "",

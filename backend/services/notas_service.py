@@ -1,20 +1,22 @@
-"""Recalculo da media do bimestre somando as provas (Nota.nota_1/nota_2)
-com as notas de Tarefa e Atividade (Mural) que o professor vinculou a uma
-disciplina/bimestre. Decisao de produto: media simples de tudo que existir
-(provas + cada entrega corrigida), sem peso diferente entre elas.
+"""Recalculo da media do bimestre somando as provas (Nota.nota_1/nota_2, cada
+uma com sua propria recuperacao) com as notas de Tarefa e Atividade (Mural)
+que o professor vinculou a uma disciplina/bimestre. Decisao de produto: media
+simples de tudo que existir (provas + cada entrega corrigida), sem peso
+diferente entre elas.
 """
 from sqlalchemy.orm import Session
 
 from models.models import Nota, NotaComponente
 
 
-def _media_simples(valores: list[float], nota_recuperacao: float | None) -> float | None:
-    if not valores:
-        return None
-    base = sum(valores) / len(valores)
-    if base < 6.0 and nota_recuperacao is not None:
-        return round(max(base, nota_recuperacao), 2)
-    return round(base, 2)
+def _melhor_nota(nota: float | None, recuperacao: float | None) -> float | None:
+    """Vale o maior entre a nota e sua recuperacao (cada par avaliado
+    separado: nota_1 com nota_recuperacao, nota_2 com nota_recuperacao_2)."""
+    if nota is None:
+        return recuperacao
+    if recuperacao is None:
+        return nota
+    return max(nota, recuperacao)
 
 
 def recalcular_media(db: Session, aluno_id: int, disciplina_id: int, bimestre: int, ano_letivo: int) -> Nota:
@@ -36,9 +38,11 @@ def recalcular_media(db: Session, aluno_id: int, disciplina_id: int, bimestre: i
         NotaComponente.ano_letivo == ano_letivo,
     ).all()
 
-    valores = [v for v in (nota.nota_1, nota.nota_2) if v is not None]
+    valor_1 = _melhor_nota(nota.nota_1, nota.nota_recuperacao)
+    valor_2 = _melhor_nota(nota.nota_2, nota.nota_recuperacao_2)
+    valores = [v for v in (valor_1, valor_2) if v is not None]
     valores.extend(c.valor for c in componentes)
-    nota.media = _media_simples(valores, nota.nota_recuperacao)
+    nota.media = round(sum(valores) / len(valores), 2) if valores else None
     db.flush()
     return nota
 

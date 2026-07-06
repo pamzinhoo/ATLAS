@@ -123,6 +123,7 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "planos_sistema", "posicoes_links", "JSON")
         _add_col_if_missing(conn, insp, "tarefas",   "bimestre", "INTEGER")
         _add_col_if_missing(conn, insp, "tarefas",   "ano_letivo", "INTEGER")
+        _add_col_if_missing(conn, insp, "notas",     "nota_recuperacao_2", "FLOAT")
         _add_col_if_missing(conn, insp, "atividades", "disciplina_id", "INTEGER REFERENCES disciplinas(id)")
         _add_col_if_missing(conn, insp, "atividades", "bimestre", "INTEGER")
         _add_col_if_missing(conn, insp, "atividades", "ano_letivo", "INTEGER")

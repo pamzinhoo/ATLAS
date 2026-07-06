@@ -240,7 +240,10 @@ class Nota(Base):
     bimestre = Column(Integer, nullable=False)
     nota_1 = Column(Float, nullable=True)
     nota_2 = Column(Float, nullable=True)
+    # nota_recuperacao = recuperacao da nota_1; nota_recuperacao_2 = recuperacao
+    # da nota_2. Vale o maior de cada par (services/notas_service.py).
     nota_recuperacao = Column(Float, nullable=True)
+    nota_recuperacao_2 = Column(Float, nullable=True)
     media = Column(Float, nullable=True)
     observacao = Column(Text, nullable=True)
     ano_letivo = Column(Integer, nullable=False)

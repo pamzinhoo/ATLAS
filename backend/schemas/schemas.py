@@ -398,7 +398,10 @@ class NotaBase(BaseModel):
     bimestre: int
     nota_1: Optional[float] = None
     nota_2: Optional[float] = None
+    # nota_recuperacao = recuperacao da nota_1; nota_recuperacao_2 = recuperacao da nota_2.
+    # Regra: vale o maior dos dois (nota x sua recuperacao), cada par avaliado separado.
     nota_recuperacao: Optional[float] = None
+    nota_recuperacao_2: Optional[float] = None
     observacao: Optional[str] = Field(default=None, max_length=1000)
     ano_letivo: int
 
@@ -413,6 +416,7 @@ class NotaUpdate(BaseModel):
     nota_1: Optional[float] = None
     nota_2: Optional[float] = None
     nota_recuperacao: Optional[float] = None
+    nota_recuperacao_2: Optional[float] = None
     observacao: Optional[str] = Field(default=None, max_length=1000)
 
 

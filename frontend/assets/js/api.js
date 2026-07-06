@@ -50,6 +50,23 @@ function stopRefreshAttempts() {
   }
 }
 
+// Erros de validacao do FastAPI/Pydantic (422) vem em `detail` como uma
+// LISTA de objetos {type, loc, msg, input}, nao uma string - sem isso,
+// `new Error(detail)` vira "[object Object],[object Object],...".
+function formatErrorDetail(detail) {
+  if (Array.isArray(detail)) {
+    return detail.map(item => {
+      if (item && typeof item === 'object') {
+        const campo = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : '';
+        return campo ? `${campo}: ${item.msg || 'inválido'}` : (item.msg || 'Erro de validação');
+      }
+      return String(item);
+    }).join('; ');
+  }
+  if (detail && typeof detail === 'object') return detail.msg || 'Erro de validação';
+  return detail;
+}
+
 function apiFetch(path, options = {}) {
   return fetch(`${API_BASE}${path}`, {
     ...options,
@@ -91,7 +108,7 @@ async function requestRaw(method, path, body = null, isForm = false) {
     const err = await res.json().catch(() => ({ detail: 'Erro desconhecido' }));
     const detail = err.detail === 'usuario_inativo'
       ? 'Usuário inativo. Procure a direção ou o administrador da escola.'
-      : (err.detail || 'Erro na requisição');
+      : formatErrorDetail(err.detail) || 'Erro na requisição';
     const requestError = new Error(detail);
     requestError.status = res.status;
     requestError.code = err.detail || null;
