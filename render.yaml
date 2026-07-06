@@ -54,15 +54,17 @@ services:
         value: "@escola.pr.gov.br"
       - key: OPENAI_API_KEY
         sync: false
-      # Storage de uploads (opcional). Vazio = disco local (efemero neste plano).
-      # Preencha para usar Supabase Storage/S3/R2 e uploads sobreviverem a redeploys.
+      # Storage de uploads via Supabase Storage (bucket "atlas-uploads", projeto
+      # atlashub). Bucket/endpoint/regiao/access key id nao sao segredo, ficam
+      # aqui. O Secret Access Key NUNCA vai pro repositorio - configure-o so
+      # no painel do Render, direto na variavel abaixo.
       - key: S3_BUCKET
-        sync: false
+        value: atlas-uploads
       - key: S3_ENDPOINT_URL
-        sync: false
+        value: https://tggctwrunxftirobigfl.storage.supabase.co/storage/v1/s3
       - key: S3_REGION
-        sync: false
+        value: sa-east-1
       - key: S3_ACCESS_KEY_ID
-        sync: false
+        value: 9d440c113b4d3886051bb9726e091c42
       - key: S3_SECRET_ACCESS_KEY
         sync: false
