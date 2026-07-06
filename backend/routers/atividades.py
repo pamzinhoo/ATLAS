@@ -1,6 +1,6 @@
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
 import aiofiles
@@ -18,6 +18,7 @@ from models.models import (
     Turma,
     Usuario,
 )
+from services import notas_service
 from utils.link_preview import fetch_link_preview
 from utils.security import (
     block_support_mode,
@@ -98,6 +99,10 @@ def _atividade_to_dict(atividade: Atividade) -> dict:
         "link_preview_icone_url": atividade.link_preview_icone_url,
         "autor_id": atividade.autor_id,
         "turma_ids": [t.turma_id for t in atividade.turmas],
+        "disciplina_id": atividade.disciplina_id,
+        "disciplina_nome": atividade.disciplina.nome if atividade.disciplina else None,
+        "bimestre": atividade.bimestre,
+        "ano_letivo": atividade.ano_letivo,
         "created_at": str(atividade.created_at),
     }
 
@@ -144,6 +149,9 @@ async def create_atividade(
     link: Optional[str] = Form(None),
     turma_ids: Optional[str] = Form(None),  # CSV, ex: "1,2,3"
     todas_turmas: bool = Form(False),
+    disciplina_id: Optional[int] = Form(None),
+    bimestre: Optional[int] = Form(None),
+    ano_letivo: Optional[int] = Form(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
@@ -174,6 +182,28 @@ async def create_atividade(
     if not turmas:
         raise HTTPException(422, "Selecione ao menos uma turma destinataria")
 
+    # Vincular disciplina/bimestre (pra nota da entrega contar no boletim) so
+    # faz sentido quando a atividade vai pra uma unica turma - uma Disciplina
+    # pertence a uma turma so, "todas as turmas" nao teria como decidir qual
+    # disciplina usar em cada uma.
+    if disciplina_id is not None:
+        if len(turmas) != 1:
+            raise HTTPException(422, "Para vincular disciplina/bimestre (nota no boletim), selecione uma unica turma")
+        if not bimestre:
+            raise HTTPException(422, "Informe o bimestre para vincular a disciplina")
+        if bimestre not in (1, 2, 3, 4):
+            raise HTTPException(422, "Bimestre deve ser 1, 2, 3 ou 4")
+        disciplina = db.query(Disciplina).filter(Disciplina.id == disciplina_id, Disciplina.ativo == True).first()
+        if not disciplina or disciplina.turma_id != turmas[0].id:
+            raise HTTPException(422, "Disciplina nao pertence a turma selecionada")
+        if current_user.perfil.value == "professor":
+            if not current_user.professor or disciplina.professor_id != current_user.professor.id:
+                raise HTTPException(403, "Professor nao vinculado a esta disciplina")
+        ano_letivo = ano_letivo or date.today().year
+    else:
+        bimestre = None
+        ano_letivo = None
+
     link_preview_titulo = None
     link_preview_icone_url = None
     if link:
@@ -190,6 +220,9 @@ async def create_atividade(
         link=link,
         link_preview_titulo=link_preview_titulo,
         link_preview_icone_url=link_preview_icone_url,
+        disciplina_id=disciplina_id,
+        bimestre=bimestre,
+        ano_letivo=ano_letivo,
     )
     db.add(atividade)
     db.flush()
@@ -375,6 +408,9 @@ async def enviar_entrega(
     entrega.nota = None
     entrega.avaliado_em = None
     entrega.avaliado_por = None
+    # A nota antiga nao vale mais ate ser reavaliada - tira do calculo do
+    # boletim em vez de deixar uma nota desatualizada contando na media.
+    notas_service.remover_componentes_de_origem(db, origem="atividade", origem_entrega_ids=[entrega.id])
 
     db.commit()
     db.refresh(entrega)
@@ -426,6 +462,17 @@ def avaliar_entrega(
     entrega.status = "avaliado"
     entrega.avaliado_em = datetime.now(timezone.utc)
     entrega.avaliado_por = current_user.id
+    if atividade.disciplina_id and atividade.bimestre and atividade.ano_letivo:
+        notas_service.upsert_componente(
+            db,
+            aluno_id=entrega.aluno_id,
+            disciplina_id=atividade.disciplina_id,
+            bimestre=atividade.bimestre,
+            ano_letivo=atividade.ano_letivo,
+            origem="atividade",
+            origem_entrega_id=entrega.id,
+            valor=nota,
+        )
     db.commit()
     db.refresh(entrega)
     return _entrega_to_dict(entrega)
@@ -450,6 +497,8 @@ def delete_atividade(
     if perfil == "professor" and atividade.autor_id != current_user.id:
         raise HTTPException(403, "Apenas o professor autor pode apagar esta atividade")
 
+    entrega_ids = [e.id for e in atividade.entregas]
+    notas_service.remover_componentes_de_origem(db, origem="atividade", origem_entrega_ids=entrega_ids)
     db.delete(atividade)
     db.commit()
     return {"ok": True}

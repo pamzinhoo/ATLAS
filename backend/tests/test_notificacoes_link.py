@@ -18,7 +18,7 @@ def test_nova_tarefa_notifica_aluno_com_link_para_tarefas(client, db):
 
     resp = client.post(
         "/api/tarefas/",
-        data={"titulo": "Tarefa 1", "disciplina_id": str(disciplina.id), "turma_id": str(turma.id), "pontuacao_max": "10"},
+        data={"titulo": "Tarefa 1", "disciplina_id": str(disciplina.id), "turma_id": str(turma.id), "pontuacao_max": "10", "bimestre": "1"},
         headers=auth_headers(professor),
     )
     assert resp.status_code == 200, resp.text

@@ -6,18 +6,10 @@ import io
 from database import get_db
 from models.models import Nota, Aluno, Disciplina, Auditoria, Usuario, Frequencia
 from schemas.schemas import NotaCreate, NotaOut, NotaUpdate
+from services import notas_service
 from utils.security import get_current_user, require_perfil
 
 router = APIRouter(tags=["Notas"])
-
-
-def calcular_media(n1, n2, rec):
-    if n1 is None and n2 is None:
-        return None
-    base = ((n1 or 0) + (n2 or 0)) / 2
-    if base < 6.0 and rec is not None:
-        return round(max(base, rec), 2)
-    return round(base, 2)
 
 
 def _ensure_aluno_escola(db: Session, aluno_id: int, current_user: Usuario) -> Aluno:
@@ -158,12 +150,13 @@ def create_nota(
     if existing:
         raise HTTPException(400, "Nota já lançada para este bimestre. Use PUT para atualizar.")
 
-    media = calcular_media(body.nota_1, body.nota_2, body.nota_recuperacao)
-    nota = Nota(**body.model_dump(), media=media)
+    nota = Nota(**body.model_dump())
     db.add(nota)
+    db.flush()
     log = Auditoria(usuario_id=current_user.id, acao="lancar_nota",
                     tabela_afetada="notas", dados_novos=body.model_dump())
     db.add(log)
+    notas_service.recalcular_media(db, body.aluno_id, body.disciplina_id, body.bimestre, body.ano_letivo)
     db.commit()
     db.refresh(nota)
     return nota
@@ -187,11 +180,11 @@ def update_nota(
     dados_anteriores = {"nota_1": nota.nota_1, "nota_2": nota.nota_2, "nota_recuperacao": nota.nota_recuperacao}
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(nota, k, v)
-    nota.media = calcular_media(nota.nota_1, nota.nota_2, nota.nota_recuperacao)
     log = Auditoria(usuario_id=current_user.id, acao="editar_nota",
                     tabela_afetada="notas", registro_id=nota_id,
                     dados_anteriores=dados_anteriores, dados_novos=body.model_dump())
     db.add(log)
+    notas_service.recalcular_media(db, nota.aluno_id, nota.disciplina_id, nota.bimestre, nota.ano_letivo)
     db.commit()
     db.refresh(nota)
     return nota

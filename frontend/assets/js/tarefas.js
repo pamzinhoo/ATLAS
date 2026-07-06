@@ -138,7 +138,17 @@ async function renderGerenciarTarefas() {
           <label>Pontuação Máxima</label>
           <input id="tar-pts" type="number" value="10" min="0" max="10" step="0.5">
         </div>
+        <div class="field">
+          <label>Bimestre</label>
+          <select id="tar-bimestre">
+            <option value="1">1° Bimestre</option>
+            <option value="2">2° Bimestre</option>
+            <option value="3">3° Bimestre</option>
+            <option value="4">4° Bimestre</option>
+          </select>
+        </div>
       </div>
+      <p style="font-size:12px;color:var(--text-light);margin:4px 0 0">A nota lançada nesta tarefa entra na média do bimestre selecionado, no boletim do aluno.</p>
       <div class="field">
         <label>Descrição</label>
         <textarea id="tar-desc" rows="3" placeholder="Instrução da tarefa..."></textarea>
@@ -155,7 +165,7 @@ async function renderGerenciarTarefas() {
       <div class="card" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
         <div>
           <strong>${esc(t.titulo)}</strong>
-          <div style="font-size:12px;color:var(--text-light)">${esc(t.disciplina || '')} ${t.prazo ? '· Prazo: ' + esc(t.prazo) : ''}</div>
+          <div style="font-size:12px;color:var(--text-light)">${esc(t.disciplina || '')} ${t.bimestre ? `· ${t.bimestre}° Bimestre` : ''} ${t.prazo ? '· Prazo: ' + esc(t.prazo) : ''}</div>
         </div>
         <div style="display:flex;gap:8px">
           <button class="btn btn-secondary btn-sm btn-ver-entregas" data-id="${esc(t.id)}" data-titulo="${esc(t.titulo)}">Ver Entregas</button>
@@ -171,14 +181,16 @@ async function salvarTarefa() {
   const turmaId = document.getElementById('tar-turma')?.value;
   const prazo = document.getElementById('tar-prazo')?.value;
   const pts = document.getElementById('tar-pts')?.value;
+  const bimestre = document.getElementById('tar-bimestre')?.value;
   const desc = document.getElementById('tar-desc')?.value;
   const arquivo = document.getElementById('tar-arquivo')?.files[0];
-  if (!titulo || !discId) return alert('Preencha título e disciplina');
+  if (!titulo || !discId || !turmaId) return alert('Preencha título, turma e disciplina');
 
   const fd = new FormData();
   fd.append('titulo', titulo);
   fd.append('disciplina_id', discId);
-  if (turmaId) fd.append('turma_id', turmaId);
+  fd.append('turma_id', turmaId);
+  fd.append('bimestre', bimestre);
   if (prazo) fd.append('prazo', prazo);
   if (pts) fd.append('pontuacao_max', pts);
   if (desc) fd.append('descricao', desc);

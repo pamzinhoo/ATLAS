@@ -54,8 +54,11 @@ export async function renderMural() {
     document.getElementById('btn-salvar-post')?.addEventListener('click', salvarPost);
     document.getElementById('btn-salvar-atividade')?.addEventListener('click', salvarAtividade);
     document.getElementById('ativ-destinatario')?.addEventListener('change', (ev) => {
+      const isEspecifica = ev.target.value === 'especifica';
       const turmaSel = document.getElementById('ativ-turma-especifica');
-      if (turmaSel) turmaSel.style.display = ev.target.value === 'especifica' ? 'block' : 'none';
+      if (turmaSel) turmaSel.style.display = isEspecifica ? 'block' : 'none';
+      document.getElementById('ativ-nota-boletim').style.display = isEspecifica ? 'flex' : 'none';
+      document.getElementById('ativ-nota-boletim-hint').style.display = isEspecifica ? 'block' : 'none';
     });
     document.getElementById('ativ-descricao')?.addEventListener('input', (ev) => {
       const counter = document.getElementById('ativ-descricao-count');
@@ -157,11 +160,28 @@ export async function renderMural() {
           </div>
           <div class="field" id="ativ-turma-especifica" style="display:none">
             <label>Turma</label>
-            <select id="ativ-turma">
+            <select id="ativ-turma" onchange="carregarDiscsAtividade(this.value)">
+              <option value="">Selecione...</option>
               ${minhasTurmas.map(t => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join('')}
             </select>
           </div>
         </div>
+        <div class="form-row" id="ativ-nota-boletim" style="display:none">
+          <div class="field">
+            <label>Disciplina (opcional)</label>
+            <select id="ativ-disc"><option value="">Não lançar nota</option></select>
+          </div>
+          <div class="field">
+            <label>Bimestre</label>
+            <select id="ativ-bimestre">
+              <option value="1">1° Bimestre</option>
+              <option value="2">2° Bimestre</option>
+              <option value="3">3° Bimestre</option>
+              <option value="4">4° Bimestre</option>
+            </select>
+          </div>
+        </div>
+        <p id="ativ-nota-boletim-hint" style="display:none;font-size:12px;color:var(--text-light);margin:4px 0 0">Se escolher uma disciplina, a nota da entrega avaliada entra na média do bimestre selecionado, no boletim do aluno.</p>
         <button class="btn btn-success" id="btn-salvar-atividade"><i class="ph ph-clipboard-text"></i> Publicar Atividade</button>
       </div>` : ''}
     </div>` : ''}
@@ -245,7 +265,7 @@ function cardAtividade(a, ehAlunoOuResponsavel, podeApagar) {
           </div>
           <p style="font-size:13px;margin:0;color:var(--text-light)">${esc(a.descricao)}</p>
           ${linkPreview}
-          <div style="font-size:11px;color:var(--text-light);margin-top:8px">${esc(a.created_at?.slice(0,10))}</div>
+          <div style="font-size:11px;color:var(--text-light);margin-top:8px">${esc(a.created_at?.slice(0,10))} ${a.disciplina_nome ? `· ${esc(a.disciplina_nome)} · ${a.bimestre}° Bimestre` : ''}</div>
         </div>
         <div style="flex-shrink:0;display:flex;flex-direction:column;gap:6px">
           <button class="btn btn-secondary btn-sm btn-ver-atividade" data-id="${esc(a.id)}">${ehAlunoOuResponsavel ? 'Ver' : 'Ver entregas'}</button>
@@ -261,6 +281,8 @@ async function salvarAtividade() {
   const link = document.getElementById('ativ-link')?.value;
   const destinatario = document.getElementById('ativ-destinatario')?.value;
   const turmaId = document.getElementById('ativ-turma')?.value;
+  const discId = document.getElementById('ativ-disc')?.value;
+  const bimestre = document.getElementById('ativ-bimestre')?.value;
 
   if (!titulo || !descricao) return alert('Preencha título e descrição');
   if (descricao.length > 30) return alert('Descrição deve ter no máximo 30 caracteres');
@@ -274,6 +296,10 @@ async function salvarAtividade() {
     fd.append('todas_turmas', 'true');
   } else {
     fd.append('turma_ids', turmaId);
+    if (discId) {
+      fd.append('disciplina_id', discId);
+      fd.append('bimestre', bimestre);
+    }
   }
 
   try {
@@ -281,6 +307,19 @@ async function salvarAtividade() {
     window.atlasNav('mural');
   } catch (e) { alert('Erro: ' + e.message); }
 }
+
+window.carregarDiscsAtividade = async function(turmaId) {
+  const sel = document.getElementById('ativ-disc');
+  if (!sel) return;
+  if (!turmaId) { sel.innerHTML = '<option value="">Não lançar nota</option>'; return; }
+  try {
+    const discs = await api.admin.minhasDisciplinas(turmaId);
+    sel.innerHTML = '<option value="">Não lançar nota</option>' +
+      discs.map(d => `<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join('');
+  } catch {
+    sel.innerHTML = '<option value="">Erro ao carregar disciplinas</option>';
+  }
+};
 
 async function verAtividade(id) {
   const modal = document.getElementById('modal-atividade');

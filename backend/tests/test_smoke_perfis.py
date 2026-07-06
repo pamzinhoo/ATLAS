@@ -121,6 +121,7 @@ def test_smoke_professor_cria_tarefa_e_aluno_entrega(client, db):
             "titulo": "Tarefa smoke",
             "disciplina_id": str(ctx["disciplina"].id),
             "pontuacao_max": "10",
+            "bimestre": "1",
         },
         headers=auth_headers(ctx["professor"]),
     )

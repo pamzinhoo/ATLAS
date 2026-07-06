@@ -255,6 +255,30 @@ class Nota(Base):
         return self.disciplina.nome if self.disciplina else None
 
 
+class NotaComponente(Base):
+    """Nota individual de uma entrega de Tarefa ou Atividade (Mural) que conta
+    na media do bimestre. Cada entrega graduada gera/atualiza uma linha aqui;
+    a media da Nota (aluno+disciplina+bimestre+ano_letivo) e recalculada
+    somando nota_1/nota_2 com todos os componentes (services/notas_service.py)."""
+    __tablename__ = "notas_componentes"
+    __table_args__ = (
+        UniqueConstraint("origem", "origem_entrega_id", name="uq_nota_componente_origem"),
+    )
+    id = Column(Integer, primary_key=True, index=True)
+    aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=False, index=True)
+    disciplina_id = Column(Integer, ForeignKey("disciplinas.id"), nullable=False, index=True)
+    bimestre = Column(Integer, nullable=False)
+    ano_letivo = Column(Integer, nullable=False)
+    origem = Column(String(20), nullable=False)  # "tarefa" ou "atividade"
+    origem_entrega_id = Column(Integer, nullable=False)  # id da EntregaTarefa ou AtividadeEntrega
+    valor = Column(Float, nullable=False)  # normalizado em escala 0-10
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    aluno = relationship("Aluno")
+    disciplina = relationship("Disciplina")
+
+
 class Frequencia(Base):
     __tablename__ = "frequencia"
     id = Column(Integer, primary_key=True, index=True)
@@ -608,6 +632,11 @@ class Tarefa(Base):
     prazo          = Column(String(30), nullable=True)
     arquivo_url    = Column(String(500), nullable=True)
     pontuacao_max  = Column(Float, nullable=True, default=10.0)
+    # Quando preenchidos, a nota da entrega corrigida entra na media do
+    # boletim do aluno (services/notas_service.py). Nulo = tarefa antiga ou
+    # sem valor de boletim, so conta como atividade normal.
+    bimestre       = Column(Integer, nullable=True)
+    ano_letivo     = Column(Integer, nullable=True)
     ativo          = Column(Boolean, default=True)
     created_at     = Column(DateTime(timezone=True), server_default=func.now())
     updated_at     = Column(DateTime(timezone=True), onupdate=func.now())
@@ -645,10 +674,18 @@ class Atividade(Base):
     link = Column(String(500), nullable=True)
     link_preview_titulo = Column(String(200), nullable=True)
     link_preview_icone_url = Column(String(500), nullable=True)
+    # Quando preenchidos, a nota da entrega avaliada entra na media do
+    # boletim do aluno (services/notas_service.py). So faz sentido para
+    # atividade postada numa turma especifica (nao em "todas as turmas"),
+    # ja que uma disciplina pertence a uma unica turma.
+    disciplina_id = Column(Integer, ForeignKey("disciplinas.id"), nullable=True)
+    bimestre = Column(Integer, nullable=True)
+    ano_letivo = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     turmas = relationship("AtividadeTurma", back_populates="atividade", cascade="all, delete-orphan")
     entregas = relationship("AtividadeEntrega", back_populates="atividade", cascade="all, delete-orphan")
+    disciplina = relationship("Disciplina")
 
 
 class AtividadeTurma(Base):

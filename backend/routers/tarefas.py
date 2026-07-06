@@ -1,3 +1,4 @@
+from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -5,6 +6,7 @@ from typing import Optional
 import aiofiles, os, uuid
 from database import get_db
 from models.models import Tarefa, EntregaTarefa, Aluno, Disciplina, Notificacao, Turma, Usuario
+from services import notas_service
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Tarefas"])
@@ -143,6 +145,8 @@ def list_tarefas(
             "disciplina": t.disciplina.nome if t.disciplina else None,
             "disciplina_id": t.disciplina_id,
             "turma_id": t.turma_id,
+            "bimestre": t.bimestre,
+            "ano_letivo": t.ano_letivo,
             "criado_por": t.criado_por,
             "created_at": str(t.created_at),
         }
@@ -175,13 +179,18 @@ async def create_tarefa(
     turma_id: int = Form(None),
     prazo: str = Form(None),
     pontuacao_max: float = Form(10.0),
+    bimestre: int = Form(...),
+    ano_letivo: int = Form(None),
     arquivo: UploadFile = File(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
+    if bimestre not in (1, 2, 3, 4):
+        raise HTTPException(422, "Bimestre deve ser 1, 2, 3 ou 4")
     disciplina = _ensure_disciplina_turma_access(db, disciplina_id, turma_id, current_user)
     turma_id = turma_id or disciplina.turma_id
+    ano_letivo = ano_letivo or date.today().year
 
     arquivo_url = None
     if arquivo and arquivo.filename:
@@ -197,6 +206,7 @@ async def create_tarefa(
     tarefa = Tarefa(
         titulo=titulo, descricao=descricao, disciplina_id=disciplina_id,
         turma_id=turma_id, prazo=prazo, pontuacao_max=pontuacao_max,
+        bimestre=bimestre, ano_letivo=ano_letivo,
         arquivo_url=arquivo_url, criado_por=current_user.id, escola_id=escola_id,
     )
     db.add(tarefa)
@@ -230,6 +240,8 @@ def delete_tarefa(
         raise HTTPException(404, "Tarefa não encontrada")
     _ensure_tarefa_manage_access(db, tarefa, current_user)
     tarefa.ativo = False
+    entrega_ids = [e.id for e in db.query(EntregaTarefa).filter(EntregaTarefa.tarefa_id == tarefa_id).all()]
+    notas_service.remover_componentes_de_origem(db, origem="tarefa", origem_entrega_ids=entrega_ids)
     db.commit()
     return {"ok": True}
 
@@ -316,6 +328,9 @@ def corrigir_entrega(
     if not tarefa:
         raise HTTPException(404, "Tarefa não encontrada")
     _ensure_tarefa_manage_access(db, tarefa, current_user)
+    pontuacao_max = tarefa.pontuacao_max or 10.0
+    if not (0 <= nota <= pontuacao_max):
+        raise HTTPException(422, f"Nota deve estar entre 0 e {pontuacao_max}")
     entrega.nota = nota
     entrega.feedback = feedback
     entrega.corrigido = True
@@ -326,5 +341,17 @@ def corrigir_entrega(
         tipo="tarefa",
         link="#tarefas",
     ))
+    if tarefa.bimestre and tarefa.ano_letivo:
+        valor_normalizado = round((nota / pontuacao_max) * 10, 2) if pontuacao_max else nota
+        notas_service.upsert_componente(
+            db,
+            aluno_id=entrega.aluno_id,
+            disciplina_id=tarefa.disciplina_id,
+            bimestre=tarefa.bimestre,
+            ano_letivo=tarefa.ano_letivo,
+            origem="tarefa",
+            origem_entrega_id=entrega.id,
+            valor=valor_normalizado,
+        )
     db.commit()
     return {"ok": True, "nota": nota}
