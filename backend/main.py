@@ -123,6 +123,8 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "escolas",          "pacote_redes_sociais_links", "JSON")
         _add_col_if_missing(conn, insp, "escolas",          "codigo", "VARCHAR(20)")
         _add_col_if_missing(conn, insp, "planos_sistema", "links_sociais", "JSON")
+        _add_col_if_missing(conn, insp, "tarefas",    "slot_nota", "VARCHAR(30)")
+        _add_col_if_missing(conn, insp, "atividades", "slot_nota", "VARCHAR(30)")
         _add_col_if_missing(conn, insp, "planos_sistema", "link_personalizado", "JSON")
         _add_col_if_missing(conn, insp, "planos_sistema", "posicoes_links", "JSON")
         _add_col_if_missing(conn, insp, "tarefas",   "bimestre", "INTEGER")

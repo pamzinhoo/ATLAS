@@ -180,8 +180,18 @@ export async function renderMural() {
               <option value="4">4° Bimestre</option>
             </select>
           </div>
+          <div class="field">
+            <label>Lançar nota em</label>
+            <select id="ativ-slot-nota">
+              <option value="">Soma na média (padrão)</option>
+              <option value="nota_1">Substituir Nota 1</option>
+              <option value="nota_2">Substituir Nota 2</option>
+              <option value="nota_recuperacao">Substituir Recuperação 1</option>
+              <option value="nota_recuperacao_2">Substituir Recuperação 2</option>
+            </select>
+          </div>
         </div>
-        <p id="ativ-nota-boletim-hint" style="display:none;font-size:12px;color:var(--text-light);margin:4px 0 0">Se escolher uma disciplina, a nota da entrega avaliada entra na média do bimestre selecionado, no boletim do aluno.</p>
+        <p id="ativ-nota-boletim-hint" style="display:none;font-size:12px;color:var(--text-light);margin:4px 0 0">Se escolher uma disciplina, a nota da entrega avaliada entra na média do bimestre selecionado, no boletim do aluno. Se escolher "Lançar nota em", ela substitui o valor daquele campo em vez de somar na média.</p>
         <button class="btn btn-success" id="btn-salvar-atividade"><i class="ph ph-clipboard-text"></i> Publicar Atividade</button>
       </div>` : ''}
     </div>` : ''}
@@ -283,6 +293,7 @@ async function salvarAtividade() {
   const turmaId = document.getElementById('ativ-turma')?.value;
   const discId = document.getElementById('ativ-disc')?.value;
   const bimestre = document.getElementById('ativ-bimestre')?.value;
+  const slotNota = document.getElementById('ativ-slot-nota')?.value;
 
   if (!titulo || !descricao) return alert('Preencha título e descrição');
   if (descricao.length > 30) return alert('Descrição deve ter no máximo 30 caracteres');
@@ -299,6 +310,7 @@ async function salvarAtividade() {
     if (discId) {
       fd.append('disciplina_id', discId);
       fd.append('bimestre', bimestre);
+      if (slotNota) fd.append('slot_nota', slotNota);
     }
   }
 

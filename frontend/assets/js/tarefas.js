@@ -147,8 +147,18 @@ async function renderGerenciarTarefas() {
             <option value="4">4° Bimestre</option>
           </select>
         </div>
+        <div class="field">
+          <label>Lançar nota em</label>
+          <select id="tar-slot-nota">
+            <option value="">Soma na média (padrão)</option>
+            <option value="nota_1">Substituir Nota 1</option>
+            <option value="nota_2">Substituir Nota 2</option>
+            <option value="nota_recuperacao">Substituir Recuperação 1</option>
+            <option value="nota_recuperacao_2">Substituir Recuperação 2</option>
+          </select>
+        </div>
       </div>
-      <p style="font-size:12px;color:var(--text-light);margin:4px 0 0">A nota lançada nesta tarefa entra na média do bimestre selecionado, no boletim do aluno.</p>
+      <p style="font-size:12px;color:var(--text-light);margin:4px 0 0">A nota lançada nesta tarefa entra na média do bimestre selecionado, no boletim do aluno. Se escolher "Lançar nota em", ela substitui o valor daquele campo em vez de somar na média.</p>
       <div class="field">
         <label>Descrição</label>
         <textarea id="tar-desc" rows="3" placeholder="Instrução da tarefa..."></textarea>
@@ -182,6 +192,7 @@ async function salvarTarefa() {
   const prazo = document.getElementById('tar-prazo')?.value;
   const pts = document.getElementById('tar-pts')?.value;
   const bimestre = document.getElementById('tar-bimestre')?.value;
+  const slotNota = document.getElementById('tar-slot-nota')?.value;
   const desc = document.getElementById('tar-desc')?.value;
   const arquivo = document.getElementById('tar-arquivo')?.files[0];
   if (!titulo || !discId || !turmaId) return alert('Preencha título, turma e disciplina');
@@ -191,6 +202,7 @@ async function salvarTarefa() {
   fd.append('disciplina_id', discId);
   fd.append('turma_id', turmaId);
   fd.append('bimestre', bimestre);
+  if (slotNota) fd.append('slot_nota', slotNota);
   if (prazo) fd.append('prazo', prazo);
   if (pts) fd.append('pontuacao_max', pts);
   if (desc) fd.append('descricao', desc);

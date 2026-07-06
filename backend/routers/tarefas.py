@@ -182,6 +182,7 @@ async def create_tarefa(
     pontuacao_max: float = Form(10.0),
     bimestre: int = Form(...),
     ano_letivo: int = Form(None),
+    slot_nota: str = Form(None),
     arquivo: UploadFile = File(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
@@ -189,6 +190,8 @@ async def create_tarefa(
 ):
     if bimestre not in (1, 2, 3, 4):
         raise HTTPException(422, "Bimestre deve ser 1, 2, 3 ou 4")
+    if slot_nota and slot_nota not in notas_service.SLOTS_VALIDOS:
+        raise HTTPException(422, "slot_nota invalido")
     disciplina = _ensure_disciplina_turma_access(db, disciplina_id, turma_id, current_user)
     turma_id = turma_id or disciplina.turma_id
     ano_letivo = ano_letivo or date.today().year
@@ -205,7 +208,7 @@ async def create_tarefa(
     tarefa = Tarefa(
         titulo=titulo, descricao=descricao, disciplina_id=disciplina_id,
         turma_id=turma_id, prazo=prazo, pontuacao_max=pontuacao_max,
-        bimestre=bimestre, ano_letivo=ano_letivo,
+        bimestre=bimestre, ano_letivo=ano_letivo, slot_nota=slot_nota or None,
         arquivo_url=arquivo_url, criado_por=current_user.id, escola_id=escola_id,
     )
     db.add(tarefa)
@@ -342,15 +345,26 @@ def corrigir_entrega(
     )
     if tarefa.bimestre and tarefa.ano_letivo:
         valor_normalizado = round((nota / pontuacao_max) * 10, 2) if pontuacao_max else nota
-        notas_service.upsert_componente(
-            db,
-            aluno_id=entrega.aluno_id,
-            disciplina_id=tarefa.disciplina_id,
-            bimestre=tarefa.bimestre,
-            ano_letivo=tarefa.ano_letivo,
-            origem="tarefa",
-            origem_entrega_id=entrega.id,
-            valor=valor_normalizado,
-        )
+        if tarefa.slot_nota:
+            notas_service.aplicar_nota_slot(
+                db,
+                aluno_id=entrega.aluno_id,
+                disciplina_id=tarefa.disciplina_id,
+                bimestre=tarefa.bimestre,
+                ano_letivo=tarefa.ano_letivo,
+                slot=tarefa.slot_nota,
+                valor=valor_normalizado,
+            )
+        else:
+            notas_service.upsert_componente(
+                db,
+                aluno_id=entrega.aluno_id,
+                disciplina_id=tarefa.disciplina_id,
+                bimestre=tarefa.bimestre,
+                ano_letivo=tarefa.ano_letivo,
+                origem="tarefa",
+                origem_entrega_id=entrega.id,
+                valor=valor_normalizado,
+            )
     db.commit()
     return {"ok": True, "nota": nota}

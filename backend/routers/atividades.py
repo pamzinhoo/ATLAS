@@ -102,6 +102,7 @@ def _atividade_to_dict(atividade: Atividade) -> dict:
         "disciplina_nome": atividade.disciplina.nome if atividade.disciplina else None,
         "bimestre": atividade.bimestre,
         "ano_letivo": atividade.ano_letivo,
+        "slot_nota": atividade.slot_nota,
         "created_at": str(atividade.created_at),
     }
 
@@ -151,6 +152,7 @@ async def create_atividade(
     disciplina_id: Optional[int] = Form(None),
     bimestre: Optional[int] = Form(None),
     ano_letivo: Optional[int] = Form(None),
+    slot_nota: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
@@ -198,10 +200,13 @@ async def create_atividade(
         if current_user.perfil.value == "professor":
             if not current_user.professor or disciplina.professor_id != current_user.professor.id:
                 raise HTTPException(403, "Professor nao vinculado a esta disciplina")
+        if slot_nota and slot_nota not in notas_service.SLOTS_VALIDOS:
+            raise HTTPException(422, "slot_nota invalido")
         ano_letivo = ano_letivo or date.today().year
     else:
         bimestre = None
         ano_letivo = None
+        slot_nota = None
 
     link_preview_titulo = None
     link_preview_icone_url = None
@@ -222,6 +227,7 @@ async def create_atividade(
         disciplina_id=disciplina_id,
         bimestre=bimestre,
         ano_letivo=ano_letivo,
+        slot_nota=slot_nota,
     )
     db.add(atividade)
     db.flush()
@@ -460,16 +466,27 @@ def avaliar_entrega(
     entrega.avaliado_em = datetime.now(timezone.utc)
     entrega.avaliado_por = current_user.id
     if atividade.disciplina_id and atividade.bimestre and atividade.ano_letivo:
-        notas_service.upsert_componente(
-            db,
-            aluno_id=entrega.aluno_id,
-            disciplina_id=atividade.disciplina_id,
-            bimestre=atividade.bimestre,
-            ano_letivo=atividade.ano_letivo,
-            origem="atividade",
-            origem_entrega_id=entrega.id,
-            valor=nota,
-        )
+        if atividade.slot_nota:
+            notas_service.aplicar_nota_slot(
+                db,
+                aluno_id=entrega.aluno_id,
+                disciplina_id=atividade.disciplina_id,
+                bimestre=atividade.bimestre,
+                ano_letivo=atividade.ano_letivo,
+                slot=atividade.slot_nota,
+                valor=nota,
+            )
+        else:
+            notas_service.upsert_componente(
+                db,
+                aluno_id=entrega.aluno_id,
+                disciplina_id=atividade.disciplina_id,
+                bimestre=atividade.bimestre,
+                ano_letivo=atividade.ano_letivo,
+                origem="atividade",
+                origem_entrega_id=entrega.id,
+                valor=nota,
+            )
     db.commit()
     db.refresh(entrega)
     return _entrega_to_dict(entrega)

@@ -640,6 +640,10 @@ class Tarefa(Base):
     # sem valor de boletim, so conta como atividade normal.
     bimestre       = Column(Integer, nullable=True)
     ano_letivo     = Column(Integer, nullable=True)
+    # Quando preenchido, a nota da entrega corrigida SUBSTITUI o valor dessa
+    # coluna em Nota (nota_1/nota_2/nota_recuperacao/nota_recuperacao_2) em
+    # vez de somar como um NotaComponente aditivo (services/notas_service.py).
+    slot_nota      = Column(String(30), nullable=True)
     ativo          = Column(Boolean, default=True)
     created_at     = Column(DateTime(timezone=True), server_default=func.now())
     updated_at     = Column(DateTime(timezone=True), onupdate=func.now())
@@ -684,6 +688,10 @@ class Atividade(Base):
     disciplina_id = Column(Integer, ForeignKey("disciplinas.id"), nullable=True)
     bimestre = Column(Integer, nullable=True)
     ano_letivo = Column(Integer, nullable=True)
+    # Quando preenchido, a nota da entrega avaliada SUBSTITUI o valor dessa
+    # coluna em Nota (nota_1/nota_2/nota_recuperacao/nota_recuperacao_2) em
+    # vez de somar como um NotaComponente aditivo (services/notas_service.py).
+    slot_nota = Column(String(30), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     turmas = relationship("AtividadeTurma", back_populates="atividade", cascade="all, delete-orphan")

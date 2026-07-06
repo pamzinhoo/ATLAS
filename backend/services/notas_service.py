@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from models.models import Nota, NotaComponente
 
+SLOTS_VALIDOS = {"nota_1", "nota_2", "nota_recuperacao", "nota_recuperacao_2"}
+
 
 def _melhor_nota(nota: float | None, recuperacao: float | None) -> float | None:
     """Vale o maior entre a nota e sua recuperacao (cada par avaliado
@@ -69,6 +71,29 @@ def upsert_componente(
             ano_letivo=ano_letivo, origem=origem, origem_entrega_id=origem_entrega_id, valor=valor,
         )
         db.add(comp)
+    db.flush()
+    recalcular_media(db, aluno_id, disciplina_id, bimestre, ano_letivo)
+
+
+def aplicar_nota_slot(
+    db: Session, *, aluno_id: int, disciplina_id: int, bimestre: int, ano_letivo: int,
+    slot: str, valor: float,
+) -> None:
+    """Escreve o valor direto numa das colunas de Nota (nota_1/nota_2/
+    nota_recuperacao/nota_recuperacao_2), substituindo o que estiver la, e
+    recalcula a media do bimestre. Nao comita - quem chama controla a
+    transacao."""
+    nota = db.query(Nota).filter(
+        Nota.aluno_id == aluno_id,
+        Nota.disciplina_id == disciplina_id,
+        Nota.bimestre == bimestre,
+        Nota.ano_letivo == ano_letivo,
+    ).first()
+    if not nota:
+        nota = Nota(aluno_id=aluno_id, disciplina_id=disciplina_id, bimestre=bimestre, ano_letivo=ano_letivo)
+        db.add(nota)
+        db.flush()
+    setattr(nota, slot, valor)
     db.flush()
     recalcular_media(db, aluno_id, disciplina_id, bimestre, ano_letivo)
 
