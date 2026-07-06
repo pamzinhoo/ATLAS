@@ -56,10 +56,9 @@ class Settings(BaseSettings):
     # Magic Link: login alternativo sem senha para usuarios ja cadastrados
     MAGIC_LINK_ENABLED: bool = True
     OPENAI_API_KEY: str = ""
-    SMTP_HOST: str = ""
-    SMTP_PORT: int = 587
-    SMTP_USER: str = ""
-    SMTP_PASS: str = ""
+    # Envio de e-mail via API HTTP do Brevo (porta 443). SMTP puro (porta 587/465)
+    # e bloqueado pela rede de saida do Render, entao nao usamos smtplib em producao.
+    BREVO_API_KEY: str = ""
     SMTP_FROM_EMAIL: str = ""
     SMTP_FROM_NAME: str = "ATLAS"
 

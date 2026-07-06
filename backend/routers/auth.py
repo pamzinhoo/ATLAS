@@ -1,8 +1,6 @@
 from datetime import datetime, timedelta
-from email.message import EmailMessage
 import hashlib
 import logging
-import smtplib
 from secrets import token_urlsafe, choice
 from typing import Optional
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
@@ -470,30 +468,45 @@ def _hash_verification_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def _send_verification_email(email: str, token: str) -> bool:
-    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASS:
-        return False
+def _send_email_via_brevo(to_email: str, subject: str, text_body: str) -> bool:
+    """Send transactional email via Brevo's HTTP API (port 443).
 
-    link = f"{settings.BACKEND_URL.rstrip('/')}/api/auth/verify-email?token={token}"
-    from_email = (settings.SMTP_FROM_EMAIL or settings.SMTP_USER).strip()
+    We use the HTTP API instead of raw SMTP because Render's egress network
+    blocks/hangs outbound connections on SMTP ports (587/465), which made
+    every send fail with a TimeoutError regardless of credentials.
+    """
+    if not settings.BREVO_API_KEY or not settings.SMTP_FROM_EMAIL:
+        return False
+    from_email = settings.SMTP_FROM_EMAIL.strip()
     from_name = (settings.SMTP_FROM_NAME or "ATLAS").strip()
-    msg = EmailMessage()
-    msg["Subject"] = "Confirme seu e-mail no ATLAS"
-    msg["From"] = f"{from_name} <{from_email}>"
-    msg["To"] = email
-    msg.set_content(
+    response = httpx.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={
+            "api-key": settings.BREVO_API_KEY,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        json={
+            "sender": {"name": from_name, "email": from_email},
+            "to": [{"email": to_email}],
+            "subject": subject,
+            "textContent": text_body,
+        },
+        timeout=10,
+    )
+    response.raise_for_status()
+    return True
+
+
+def _send_verification_email(email: str, token: str) -> bool:
+    link = f"{settings.BACKEND_URL.rstrip('/')}/api/auth/verify-email?token={token}"
+    return _send_email_via_brevo(
+        email,
+        "Confirme seu e-mail no ATLAS",
         "Confirme seu e-mail para concluir o cadastro de responsavel no ATLAS.\n\n"
         f"{link}\n\n"
-        "Este link expira em 24 horas."
+        "Este link expira em 24 horas.",
     )
-
-    smtp_cls = smtplib.SMTP_SSL if int(settings.SMTP_PORT) == 465 else smtplib.SMTP
-    with smtp_cls(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
-        if int(settings.SMTP_PORT) != 465:
-            smtp.starttls()
-        smtp.login(settings.SMTP_USER, settings.SMTP_PASS)
-        smtp.send_message(msg)
-    return True
 
 
 def _create_email_verification(
@@ -525,7 +538,7 @@ def _send_or_audit_verification_email(db: Session, user: Usuario, token: str, re
             usuario_id=user.id,
             acao="email_verificacao_nao_enviado",
             ip=request.client.host if request.client else None,
-            dados_novos={"erro": erro or "smtp_nao_configurado"},
+            dados_novos={"erro": erro or "brevo_nao_configurado"},
         ))
     return sent
 
@@ -2107,28 +2120,15 @@ def _register_reset_confirm_failure(ip: Optional[str]) -> None:
 
 
 def _send_password_reset_email(email: str, token: str, frontend_url: str) -> bool:
-    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASS:
-        return False
     link = f"{frontend_url.rstrip('/')}/#atlas_reset={token}"
-    from_email = (settings.SMTP_FROM_EMAIL or settings.SMTP_USER).strip()
-    from_name = (settings.SMTP_FROM_NAME or "ATLAS").strip()
-    msg = EmailMessage()
-    msg["Subject"] = "Redefinicao de senha - ATLAS"
-    msg["From"] = f"{from_name} <{from_email}>"
-    msg["To"] = email
-    msg.set_content(
+    return _send_email_via_brevo(
+        email,
+        "Redefinicao de senha - ATLAS",
         "Voce solicitou a redefinicao de senha no ATLAS.\n\n"
         f"Clique no link abaixo para criar uma nova senha:\n{link}\n\n"
         f"Este link expira em {PASSWORD_RESET_EXPIRE_MINUTES} minutos e so pode ser usado uma vez.\n"
-        "Se voce nao solicitou esta redefinicao, ignore este e-mail com seguranca."
+        "Se voce nao solicitou esta redefinicao, ignore este e-mail com seguranca.",
     )
-    smtp_cls = smtplib.SMTP_SSL if int(settings.SMTP_PORT) == 465 else smtplib.SMTP
-    with smtp_cls(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
-        if int(settings.SMTP_PORT) != 465:
-            smtp.starttls()
-        smtp.login(settings.SMTP_USER, settings.SMTP_PASS)
-        smtp.send_message(msg)
-    return True
 
 
 # ── Password reset endpoints ─────────────────────────────────────────────────
@@ -2168,7 +2168,7 @@ def password_reset_request(body: PasswordResetRequestBody, request: Request, db:
             sent = False
             erro = exc.__class__.__name__
         if not sent:
-            _audit(db, user.id, "password_reset_email_nao_enviado", ip, {"erro": erro or "smtp_nao_configurado"})
+            _audit(db, user.id, "password_reset_email_nao_enviado", ip, {"erro": erro or "brevo_nao_configurado"})
             db.commit()
 
     # Always return the same generic message regardless of whether the user exists
@@ -2344,34 +2344,21 @@ def _ml_register_confirm_failure(ip: Optional[str]) -> None:
 
 
 def _send_magic_link_email(email: str, token_raw: str, nome: str) -> bool:
-    """Send the magic link email. Returns True on success, False if SMTP not configured."""
-    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASS:
-        return False
+    """Send the magic link email. Returns True on success, False if Brevo not configured."""
     # Fragment (#) is never sent to the server by the browser — prevents crawlers
     # from consuming the token via a simple GET request.
     link = f"{settings.FRONTEND_URL.rstrip('/')}/#atlas_magic={token_raw}"
-    from_email = (settings.SMTP_FROM_EMAIL or settings.SMTP_USER).strip()
-    from_name = (settings.SMTP_FROM_NAME or "ATLAS").strip()
-    msg = EmailMessage()
-    msg["Subject"] = "Seu link de acesso ao ATLAS"
-    msg["From"] = f"{from_name} <{from_email}>"
-    msg["To"] = email
-    msg.set_content(
+    return _send_email_via_brevo(
+        email,
+        "Seu link de acesso ao ATLAS",
         f"Ola, {nome}!\n\n"
         "Voce solicitou acesso ao ATLAS sem senha.\n\n"
         f"Clique no link abaixo para entrar:\n{link}\n\n"
         f"Este link expira em {MAGIC_LINK_EXPIRE_MINUTES} minutos e so pode ser usado uma vez.\n"
         "Ao clicar, voce vera um botao de confirmacao antes de ser autenticado.\n\n"
         "Se voce nao solicitou este acesso, ignore este e-mail com seguranca.\n"
-        "Sua senha nao foi alterada."
+        "Sua senha nao foi alterada.",
     )
-    smtp_cls = smtplib.SMTP_SSL if int(settings.SMTP_PORT) == 465 else smtplib.SMTP
-    with smtp_cls(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
-        if int(settings.SMTP_PORT) != 465:
-            smtp.starttls()
-        smtp.login(settings.SMTP_USER, settings.SMTP_PASS)
-        smtp.send_message(msg)
-    return True
 
 
 @router.post("/magic-link/request")
@@ -2436,7 +2423,7 @@ def magic_link_request(
             erro = exc.__class__.__name__
         if not sent:
             _audit(db, user.id, "magic_link_email_nao_enviado", ip,
-                   {"erro": erro or "smtp_nao_configurado"})
+                   {"erro": erro or "brevo_nao_configurado"})
             db.commit()
 
     # Always the same generic message — protects email enumeration
