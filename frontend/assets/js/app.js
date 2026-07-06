@@ -1196,7 +1196,8 @@ async function init() {
         msg.style.display = 'block';
         msg.textContent = 'Acesso confirmado! Entrando...';
         btn.style.display = 'none';
-        setTimeout(() => location.reload(), 800);
+        auth.storeSession(result, false);
+        await showApp(normalizeUserPayload(result));
       } catch (e) {
         err.textContent = e.message || 'Token invalido ou expirado.';
         err.classList.add('visible');
