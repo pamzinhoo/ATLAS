@@ -273,6 +273,7 @@ async function renderAlunoDash(nome) {
   const medias = notas.filter(n => n.media != null).map(n => Number(n.media));
   const mediaGeral = medias.length ? (medias.reduce((a, b) => a + b, 0) / medias.length).toFixed(1) : '-';
   const tarefasPendentes = tarefas.filter(t => !t.entrega).length;
+  const responsavelNome = auth.user?.aluno_responsavel_nome;
 
   return shell({
     perfil: 'Aluno',
@@ -285,6 +286,7 @@ async function renderAlunoDash(nome) {
       item('Frequência', `${freq.percentual}%`, freq.percentual >= 75 ? 'regular' : 'atenção', freq.percentual >= 75 ? 'good' : 'danger', 'frequencia'),
       item('Tarefas pendentes', tarefasPendentes, tarefasPendentes ? 'fazer' : 'ok', tarefasPendentes ? 'warn' : 'good', 'tarefas'),
       item('Conquistas', conquistas.length, conquistas.length ? 'ativas' : 'novo ciclo', '', 'ranking'),
+      item('Responsável', responsavelNome || 'Não vinculado', responsavelNome ? 'vinculado' : 'pendente', responsavelNome ? 'good' : 'warn'),
     ],
     metrics: [
       metric('chart-line-up', 'Média geral', mediaGeral, 'ano letivo atual', 'notas'),

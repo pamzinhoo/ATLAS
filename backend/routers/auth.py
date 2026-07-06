@@ -28,6 +28,7 @@ from utils.security import (
     inspect_token_unverified,
 )
 from utils.planos import check_limite_plano
+from utils import rate_limit
 
 router = APIRouter(tags=["Autenticacao"])
 logger = logging.getLogger("atlas.auth")
@@ -45,8 +46,6 @@ GOOGLE_PLACEHOLDER_VALUES = {
     "sua-url-real-do-backend/api/auth/google/callback",
 }
 RESPONSAVEL_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-login_failures: dict[str, dict] = {}
-mfa_failures: dict[str, dict] = {}
 LOGIN_LOCKS = ((8, 15), (5, 10), (3, 5))
 MFA_LOCKS = ((5, 15), (3, 5))
 ACCESS_COOKIE = "atlas_access"
@@ -58,15 +57,10 @@ MFA_PENDING_EXPIRE_MINUTES = 5
 MFA_PENDING_SETUP_EXPIRE_MINUTES = 15
 MFA_BACKUP_CODE_COUNT = 8
 PASSWORD_RESET_EXPIRE_MINUTES = 20
-reset_request_attempts: dict[str, dict] = {}
-reset_confirm_attempts: dict[str, dict] = {}
 RESET_REQUEST_LOCKS = ((3, 15),)
 RESET_CONFIRM_LOCKS = ((10, 30), (5, 10))
 # Magic Link: login alternativo sem senha, escopo = usuarios ja cadastrados
 MAGIC_LINK_EXPIRE_MINUTES = 10
-magic_link_email_attempts: dict[str, dict] = {}
-magic_link_ip_attempts: dict[str, dict] = {}
-magic_link_confirm_attempts: dict[str, dict] = {}
 MAGIC_LINK_EMAIL_LOCKS = ((3, 15),)   # 3 por e-mail por 15 min
 MAGIC_LINK_IP_LOCKS = ((5, 15),)      # 5 por IP por 15 min
 MAGIC_LINK_CONFIRM_LOCKS = ((5, 10),) # 5 falhas por IP por 10 min
@@ -359,7 +353,7 @@ def _clear_mfa_pending_setup(user: Usuario) -> None:
 
 
 def _raise_if_mfa_locked(key: str) -> None:
-    state = mfa_failures.get(key)
+    state = rate_limit.get_state(f"mfa:{key}")
     if not state:
         return
     now = datetime.utcnow()
@@ -372,13 +366,12 @@ def _raise_if_mfa_locked(key: str) -> None:
                     status_code=429,
                     detail=f"Muitas tentativas incorretas de MFA. Tente novamente em {remaining} minuto(s).",
                 )
-            mfa_failures.pop(key, None)
+            rate_limit.clear_state(f"mfa:{key}")
             return
 
 
 def _register_mfa_failure(key: str) -> None:
-    state = mfa_failures.setdefault(key, {"attempts": 0, "first_failure": datetime.utcnow()})
-    state["attempts"] += 1
+    state = rate_limit.bump_state(f"mfa:{key}")
     for threshold, minutes in MFA_LOCKS:
         if state["attempts"] >= threshold:
             raise HTTPException(
@@ -388,7 +381,7 @@ def _register_mfa_failure(key: str) -> None:
 
 
 def _clear_mfa_failures(key: str) -> None:
-    mfa_failures.pop(key, None)
+    rate_limit.clear_state(f"mfa:{key}")
 
 
 def _generate_backup_codes(db: Session, user: Usuario) -> list[str]:
@@ -606,7 +599,7 @@ def _locked_until(attempts: int, first_failure: datetime) -> Optional[datetime]:
 
 
 def _raise_if_login_locked(key: str) -> None:
-    state = login_failures.get(key)
+    state = rate_limit.get_state(f"login:{key}")
     if not state:
         return
     now = datetime.utcnow()
@@ -618,12 +611,11 @@ def _raise_if_login_locked(key: str) -> None:
             detail=f"Muitas tentativas incorretas. Tente novamente em {remaining} minuto(s).",
         )
     if locked_until and now >= locked_until:
-        login_failures.pop(key, None)
+        rate_limit.clear_state(f"login:{key}")
 
 
 def _register_failed_login(key: str) -> None:
-    state = login_failures.setdefault(key, {"attempts": 0, "first_failure": datetime.utcnow()})
-    state["attempts"] += 1
+    state = rate_limit.bump_state(f"login:{key}")
     locked_until = _locked_until(state["attempts"], state["first_failure"])
     if locked_until:
         minutes = max(1, int((locked_until - datetime.utcnow()).total_seconds() // 60) + 1)
@@ -634,7 +626,7 @@ def _register_failed_login(key: str) -> None:
 
 
 def _clear_login_failures(key: str) -> None:
-    login_failures.pop(key, None)
+    rate_limit.clear_state(f"login:{key}")
 
 
 def _build_token_response(user: Usuario) -> TokenResponse:
@@ -1527,6 +1519,7 @@ def get_me(
     responsavel_aluno = current_user.responsavel.aluno if current_user.responsavel and current_user.responsavel.aluno else None
     aluno_turma = current_user.aluno.turma if current_user.aluno else None
     responsavel_turma = responsavel_aluno.turma if responsavel_aluno else None
+    aluno_responsavel = current_user.aluno.responsaveis[0] if current_user.aluno and current_user.aluno.responsaveis else None
     access = get_user_access_status(current_user)
     code_fields = _responsavel_code_fields(current_user, access)
     return {
@@ -1544,6 +1537,8 @@ def get_me(
         "aluno_nome": current_user.nome if current_user.aluno else None,
         "aluno_turma_id": aluno_turma.id if aluno_turma else None,
         "aluno_turma_nome": aluno_turma.nome if aluno_turma else None,
+        "aluno_responsavel_id": aluno_responsavel.usuario_id if aluno_responsavel else None,
+        "aluno_responsavel_nome": aluno_responsavel.usuario.nome if aluno_responsavel and aluno_responsavel.usuario else None,
         "codigo_responsavel": code_fields["codigo_responsavel"],
         "responsavel_vinculado": bool(current_user.responsavel and current_user.responsavel.aluno_id),
         "responsavel_aluno_id": current_user.responsavel.aluno_id if current_user.responsavel else None,
@@ -2067,50 +2062,46 @@ def mfa_status(db: Session = Depends(get_db), current_user: Usuario = Depends(ge
 
 def _raise_if_reset_request_locked(ip: Optional[str]) -> None:
     key = f"reset_req|{ip}"
-    state = reset_request_attempts.get(key)
+    state = rate_limit.get_state(key)
     if not state:
         return
     now = datetime.utcnow()
     for threshold, minutes in RESET_REQUEST_LOCKS:
         if state["attempts"] >= threshold:
-            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            locked_until = state["first_failure"] + timedelta(minutes=minutes)
             if now < locked_until:
                 raise HTTPException(
                     status_code=429,
                     detail="Muitas solicitacoes. Tente novamente mais tarde.",
                 )
-            reset_request_attempts.pop(key, None)
+            rate_limit.clear_state(key)
             return
 
 
 def _register_reset_request(ip: Optional[str]) -> None:
-    key = f"reset_req|{ip}"
-    state = reset_request_attempts.setdefault(key, {"attempts": 0, "first_attempt": datetime.utcnow()})
-    state["attempts"] += 1
+    rate_limit.bump_state(f"reset_req|{ip}")
 
 
 def _raise_if_reset_confirm_locked(ip: Optional[str]) -> None:
     key = f"reset_conf|{ip}"
-    state = reset_confirm_attempts.get(key)
+    state = rate_limit.get_state(key)
     if not state:
         return
     now = datetime.utcnow()
     for threshold, minutes in RESET_CONFIRM_LOCKS:
         if state["attempts"] >= threshold:
-            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            locked_until = state["first_failure"] + timedelta(minutes=minutes)
             if now < locked_until:
                 raise HTTPException(
                     status_code=429,
                     detail="Muitas tentativas. Tente novamente mais tarde.",
                 )
-            reset_confirm_attempts.pop(key, None)
+            rate_limit.clear_state(key)
             return
 
 
 def _register_reset_confirm_failure(ip: Optional[str]) -> None:
-    key = f"reset_conf|{ip}"
-    state = reset_confirm_attempts.setdefault(key, {"attempts": 0, "first_attempt": datetime.utcnow()})
-    state["attempts"] += 1
+    state = rate_limit.bump_state(f"reset_conf|{ip}")
     for threshold, minutes in RESET_CONFIRM_LOCKS:
         if state["attempts"] >= threshold:
             raise HTTPException(
@@ -2257,84 +2248,78 @@ def update_consentimento(body: ConsentimentoUpdate, db: Session = Depends(get_db
 #   explicito via botao "Confirmar acesso", impossivel de simular por bots.
 
 def _ml_raise_if_email_locked(email: str) -> None:
-    state = magic_link_email_attempts.get(email)
+    key = f"magic_email|{email}"
+    state = rate_limit.get_state(key)
     if not state:
         return
     now = datetime.utcnow()
     for threshold, minutes in MAGIC_LINK_EMAIL_LOCKS:
         if state["attempts"] >= threshold:
-            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            locked_until = state["first_failure"] + timedelta(minutes=minutes)
             if now < locked_until:
                 raise HTTPException(
                     status_code=429,
                     detail="Muitas solicitacoes. Tente novamente em alguns minutos.",
                 )
-            magic_link_email_attempts.pop(email, None)
+            rate_limit.clear_state(key)
             return
 
 
 def _ml_register_email_attempt(email: str) -> None:
-    state = magic_link_email_attempts.setdefault(
-        email, {"attempts": 0, "first_attempt": datetime.utcnow()}
-    )
-    state["attempts"] += 1
+    rate_limit.bump_state(f"magic_email|{email}")
 
 
 def _ml_raise_if_ip_locked(ip: Optional[str]) -> None:
     if not ip:
         return
-    state = magic_link_ip_attempts.get(ip)
+    key = f"magic_ip|{ip}"
+    state = rate_limit.get_state(key)
     if not state:
         return
     now = datetime.utcnow()
     for threshold, minutes in MAGIC_LINK_IP_LOCKS:
         if state["attempts"] >= threshold:
-            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            locked_until = state["first_failure"] + timedelta(minutes=minutes)
             if now < locked_until:
                 raise HTTPException(
                     status_code=429,
                     detail="Muitas solicitacoes. Tente novamente em alguns minutos.",
                 )
-            magic_link_ip_attempts.pop(ip, None)
+            rate_limit.clear_state(key)
             return
 
 
 def _ml_register_ip_attempt(ip: Optional[str]) -> None:
     if not ip:
         return
-    state = magic_link_ip_attempts.setdefault(
-        ip, {"attempts": 0, "first_attempt": datetime.utcnow()}
-    )
-    state["attempts"] += 1
+    rate_limit.bump_state(f"magic_ip|{ip}")
 
 
 def _ml_raise_if_confirm_locked(ip: Optional[str]) -> None:
     if not ip:
         return
-    state = magic_link_confirm_attempts.get(ip)
+    key = f"magic_confirm|{ip}"
+    state = rate_limit.get_state(key)
     if not state:
         return
     now = datetime.utcnow()
     for threshold, minutes in MAGIC_LINK_CONFIRM_LOCKS:
         if state["attempts"] >= threshold:
-            locked_until = state["first_attempt"] + timedelta(minutes=minutes)
+            locked_until = state["first_failure"] + timedelta(minutes=minutes)
             if now < locked_until:
                 remaining = max(1, int((locked_until - now).total_seconds() // 60) + 1)
                 raise HTTPException(
                     status_code=429,
                     detail=f"Muitas tentativas invalidas. Tente novamente em {remaining} minuto(s).",
                 )
-            magic_link_confirm_attempts.pop(ip, None)
+            rate_limit.clear_state(key)
             return
 
 
 def _ml_register_confirm_failure(ip: Optional[str]) -> None:
     if not ip:
         return
-    state = magic_link_confirm_attempts.setdefault(
-        ip, {"attempts": 0, "first_attempt": datetime.utcnow()}
-    )
-    state["attempts"] += 1
+    state = rate_limit.bump_state(f"magic_confirm|{ip}")
     for threshold, minutes in MAGIC_LINK_CONFIRM_LOCKS:
         if state["attempts"] >= threshold:
             raise HTTPException(
@@ -2500,7 +2485,8 @@ def magic_link_confirm(
 
     # Mark as used — one-time-use enforced
     db_token.used_at = now
-    magic_link_confirm_attempts.pop(ip or "", None)
+    if ip:
+        rate_limit.clear_state(f"magic_confirm|{ip}")
 
     # Admin MFA is not bypassed: issue an MFA pending token instead.
     mfa_mandatory = _mfa_mandatory_for_user(user)
