@@ -3,10 +3,7 @@ import { auth } from './auth.js';
 
 export async function renderDiario() {
   let turmas = [];
-  try { turmas = await api.coordenador.turmas(); }
-  catch {
-    try { turmas = await api.admin.turmas(); } catch {}
-  }
+  try { turmas = await api.admin.minhasTurmas(); } catch {}
 
   setTimeout(() => {
     document.getElementById('btn-carregar-diario')?.addEventListener('click', carregarDiario);
@@ -61,12 +58,7 @@ window.carregarDiscsDiario = async function(turmaId) {
   if (!turmaId) return;
   const sel = document.getElementById('diario-disc');
   try {
-    let discs = [];
-    try {
-      discs = await api.coordenador.disciplinas(turmaId);
-    } catch {
-      discs = await api.admin.disciplinas(turmaId);
-    }
+    const discs = await api.admin.minhasDisciplinas(turmaId);
     sel.innerHTML = `<option value="">Selecione...</option>${discs.map(d => `<option value="${d.id}">${d.nome}</option>`).join('')}`;
   } catch {
     sel.innerHTML = '<option value="">Erro ao carregar</option>';

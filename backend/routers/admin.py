@@ -48,8 +48,24 @@ class AlunoUpdateRestrito(BaseModel):
 dev_admin   = require_perfil("admin")
 escola_admin = require_perfil("diretor")
 academic_view = require_perfil("coordenador", "diretor")
+professor_view = require_perfil("professor", "coordenador", "diretor")
 school_manager = require_coord_features
 director_manager = require_director_features
+
+
+def _professor_turma_ids(db: Session, current_user: Usuario) -> Optional[set]:
+    """None = sem restricao (coordenador/diretor). Um set (possivelmente vazio)
+    para professor, com as turmas onde ele tem disciplina ativa."""
+    if current_user.perfil.value != "professor":
+        return None
+    if not current_user.professor:
+        return set()
+    return {
+        d.turma_id for d in db.query(Disciplina).filter(
+            Disciplina.professor_id == current_user.professor.id,
+            Disciplina.ativo == True,
+        ).all()
+    }
 
 
 def _eid(u) -> Optional[int]:
@@ -462,6 +478,51 @@ def delete_turma(turma_id: int, db: Session = Depends(get_db), current_user=Depe
     turma.ativo = False
     db.commit()
     return {"message": "Turma desativada"}
+
+
+# ── Minhas turmas/disciplinas/alunos (professor + coordenador/diretor) ────────
+# Mesmas rotas de admin/turmas, admin/disciplinas e admin/alunos, mas
+# acessiveis tambem a professores, restritas as turmas onde eles lecionam.
+@router.get("/minhas-turmas", response_model=List[TurmaOut])
+def list_minhas_turmas(db: Session = Depends(get_db), current_user=Depends(professor_view)):
+    eid = _eid(current_user)
+    q = db.query(Turma).filter(Turma.ativo == True, Turma.escola_id == eid)
+    turma_ids = _professor_turma_ids(db, current_user)
+    if turma_ids is not None:
+        if not turma_ids:
+            return []
+        q = q.filter(Turma.id.in_(turma_ids))
+    return q.all()
+
+
+@router.get("/minhas-disciplinas", response_model=List[DisciplinaOut])
+def list_minhas_disciplinas(turma_id: Optional[int] = None, db: Session = Depends(get_db), current_user=Depends(professor_view)):
+    eid = _eid(current_user)
+    q = db.query(Disciplina).filter(Disciplina.ativo == True).join(
+        Turma, Turma.id == Disciplina.turma_id
+    ).filter(Turma.escola_id == eid)
+    if turma_id:
+        q = q.filter(Disciplina.turma_id == turma_id)
+    if current_user.perfil.value == "professor":
+        if not current_user.professor:
+            return []
+        q = q.filter(Disciplina.professor_id == current_user.professor.id)
+    return q.all()
+
+
+@router.get("/minhas-turmas/{turma_id}/alunos", response_model=List[AlunoOut])
+def list_alunos_da_turma(turma_id: int, db: Session = Depends(get_db), current_user=Depends(professor_view)):
+    eid = _eid(current_user)
+    turma = db.query(Turma).filter(Turma.id == turma_id, Turma.escola_id == eid).first()
+    if not turma:
+        raise HTTPException(404, "Turma não encontrada")
+    if current_user.perfil.value == "professor":
+        turma_ids = _professor_turma_ids(db, current_user)
+        if turma_id not in turma_ids:
+            raise HTTPException(403, "Professor não vinculado a esta turma")
+    return db.query(Aluno).join(Usuario, Usuario.id == Aluno.usuario_id).filter(
+        Aluno.turma_id == turma_id, Usuario.escola_id == eid
+    ).all()
 
 
 # ── Disciplinas ───────────────────────────────────────────────────────────────

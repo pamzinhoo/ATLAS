@@ -65,7 +65,7 @@ async function renderVerNotas() {
 
 async function renderLancarNotas() {
   let turmas = [];
-  try { turmas = await api.admin.turmas(); } catch {}
+  try { turmas = await api.admin.minhasTurmas(); } catch {}
 
   const html = `
     <div class="section-title">LANÇAR NOTAS</div>
@@ -113,12 +113,12 @@ async function carregarAlunosParaNota() {
   area.innerHTML = '<div class="loading"><div class="spinner"></div> Carregando...</div>';
   try {
     const [alunos, disciplinas, notas] = await Promise.all([
-      api.admin.alunos(),
-      api.admin.disciplinas(turmaId),
+      api.admin.alunosDaTurma(turmaId),
+      api.admin.minhasDisciplinas(turmaId),
       api.notas.list({ bimestre, ano_letivo: ano }),
     ]);
 
-    notasState.alunos = alunos.filter(a => a.turma_id === turmaId);
+    notasState.alunos = alunos;
     notasState.disciplinas = disciplinas;
     notasState.turmaId = turmaId;
     notasState.bimestre = bimestre;

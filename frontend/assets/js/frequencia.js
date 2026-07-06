@@ -65,7 +65,7 @@ async function renderVerFrequência() {
 
 async function renderRegistrarFrequência() {
   let turmas = [];
-  try { turmas = await api.admin.turmas(); } catch {}
+  try { turmas = await api.admin.minhasTurmas(); } catch {}
 
   setTimeout(() => {
     document.getElementById('btn-carregar-freq')?.addEventListener('click', carregarAlunosFreq);
@@ -100,11 +100,10 @@ async function carregarAlunosFreq() {
 
   area.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
   try {
-    const [alunos, discs] = await Promise.all([
-      api.admin.alunos(),
-      api.admin.disciplinas(turmaId),
+    const [turmaAlunos, discs] = await Promise.all([
+      api.admin.alunosDaTurma(turmaId),
+      api.admin.minhasDisciplinas(turmaId),
     ]);
-    const turmaAlunos = alunos.filter(a => a.turma_id == turmaId);
     if (!turmaAlunos.length) { area.innerHTML = '<p>Nenhum aluno nesta turma.</p>'; return; }
 
     area.innerHTML = `

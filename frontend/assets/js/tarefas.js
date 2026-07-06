@@ -89,7 +89,7 @@ async function renderGerenciarTarefas() {
   let tarefas = [];
   let turmas = [];
   try {
-    [tarefas, turmas] = await Promise.all([api.get('/tarefas/'), api.admin.turmas()]);
+    [tarefas, turmas] = await Promise.all([api.get('/tarefas/'), api.admin.minhasTurmas()]);
   } catch {}
 
   setTimeout(() => {
@@ -242,7 +242,7 @@ window.carregarDiscsTarefa = async function(turmaId) {
   if (!turmaId) return;
   const sel = document.getElementById('tar-disc');
   try {
-    const discs = await api.admin.disciplinas(turmaId);
+    const discs = await api.admin.minhasDisciplinas(turmaId);
     sel.innerHTML = discs.map(d => `<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join('');
   } catch {
     sel.innerHTML = '<option value="">Erro ao carregar</option>';
