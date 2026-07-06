@@ -77,6 +77,13 @@ export async function renderMural() {
     document.querySelectorAll('.btn-ver-atividade').forEach(btn => {
       btn.addEventListener('click', () => verAtividade(btn.dataset.id));
     });
+    document.querySelectorAll('.btn-del-atividade').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!(await notify.confirm('Remover atividade?', { title: 'Remover atividade', danger: true, confirmText: 'Remover' }))) return;
+        await api.del(`/atividades/${btn.dataset.id}`);
+        window.atlasNav('mural');
+      });
+    });
   }, 100);
 
   const tipoIcone = { recado: 'push-pin', destaque: 'star', foto: 'camera', evento: 'calendar' };
@@ -161,7 +168,7 @@ export async function renderMural() {
     ${atividades.length > 0 ? `
     <div class="section-title" style="margin-top:8px">ATIVIDADES</div>
     <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px">
-      ${atividades.map(a => cardAtividade(a, ehAlunoOuResponsavel)).join('')}
+      ${atividades.map(a => cardAtividade(a, ehAlunoOuResponsavel, podeApagarAtividade(a, perfil))).join('')}
     </div>
     <div id="modal-atividade" style="display:none" class="modal-overlay">
       <div class="modal" style="max-width:560px">
@@ -206,7 +213,12 @@ export async function renderMural() {
 const ATIVIDADE_ACCEPT = '.png,.jpg,.jpeg,.pdf,.mp3,.mp4';
 const ATIVIDADE_MAX_ARQUIVOS = 5;
 
-function cardAtividade(a, ehAlunoOuResponsavel) {
+function podeApagarAtividade(a, perfil) {
+  if (['coordenador', 'diretor', 'admin'].includes(perfil)) return true;
+  return perfil === 'professor' && a.autor_id === auth.getId();
+}
+
+function cardAtividade(a, ehAlunoOuResponsavel, podeApagar) {
   const previewIcone = safeFileUrl(a.link_preview_icone_url);
   const linkPreview = a.link ? `
     <a href="${esc(a.link)}" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:8px;margin-top:8px;text-decoration:none;color:inherit;border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px">
@@ -235,8 +247,9 @@ function cardAtividade(a, ehAlunoOuResponsavel) {
           ${linkPreview}
           <div style="font-size:11px;color:var(--text-light);margin-top:8px">${esc(a.created_at?.slice(0,10))}</div>
         </div>
-        <div style="flex-shrink:0">
+        <div style="flex-shrink:0;display:flex;flex-direction:column;gap:6px">
           <button class="btn btn-secondary btn-sm btn-ver-atividade" data-id="${esc(a.id)}">${ehAlunoOuResponsavel ? 'Ver' : 'Ver entregas'}</button>
+          ${podeApagar ? `<button class="btn btn-sm btn-del-atividade" data-id="${esc(a.id)}" style="background:#fee2e2;color:#dc2626" title="Excluir atividade" aria-label="Excluir atividade"><i class="ph ph-trash"></i></button>` : ''}
         </div>
       </div>
     </div>`;

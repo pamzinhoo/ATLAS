@@ -429,3 +429,27 @@ def avaliar_entrega(
     db.commit()
     db.refresh(entrega)
     return _entrega_to_dict(entrega)
+
+
+@router.delete("/{atividade_id}")
+def delete_atividade(
+    atividade_id: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
+):
+    atividade = _get_atividade_or_404(db, atividade_id)
+    escola_id = _school_id(current_user)
+    if atividade.escola_id != escola_id:
+        raise HTTPException(403, "Acesso negado")
+
+    perfil = current_user.perfil.value
+    # So o autor original pode apagar a atividade (diferente de avaliar, que
+    # qualquer professor da turma pode fazer); coordenador/diretor podem
+    # apagar qualquer atividade da escola (supervisao pedagogica).
+    if perfil == "professor" and atividade.autor_id != current_user.id:
+        raise HTTPException(403, "Apenas o professor autor pode apagar esta atividade")
+
+    db.delete(atividade)
+    db.commit()
+    return {"ok": True}
