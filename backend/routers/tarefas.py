@@ -211,6 +211,7 @@ async def create_tarefa(
                 titulo="Nova Tarefa",
                 mensagem=f'A tarefa "{titulo}" foi publicada. Prazo: {prazo or "Sem prazo"}',
                 tipo="tarefa",
+                link="#tarefas",
             ))
     db.commit()
     db.refresh(tarefa)
@@ -323,6 +324,7 @@ def corrigir_entrega(
         titulo="Tarefa Corrigida",
         mensagem=f"Sua tarefa foi corrigida. Nota: {nota}. {feedback or ''}",
         tipo="tarefa",
+        link="#tarefas",
     ))
     db.commit()
     return {"ok": True, "nota": nota}

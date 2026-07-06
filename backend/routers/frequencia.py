@@ -241,6 +241,9 @@ def review_justificativa(
         titulo="Justificativa avaliada",
         mensagem=f"Sua justificativa foi {status}. {obs or ''}",
         tipo="justificativa",
+        # Aluno nao tem rota propria de justificativas (so ve mensagem
+        # generica em "justificativas"); a frequencia mostra o historico dele.
+        link="#frequencia",
     )
     db.add(notif)
     db.commit()

@@ -106,6 +106,7 @@ def verificar_e_conceder(
             usuario_id=aluno.usuario_id,
             titulo=f"Conquista desbloqueada: {b['titulo']}",
             mensagem=b["descricao"], tipo="conquista",
+            link="#ranking",
         ))
         concedidas.append(tipo)
 

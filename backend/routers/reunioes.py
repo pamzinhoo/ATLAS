@@ -154,6 +154,7 @@ def agendar_reuniao(
             titulo="Reunião Agendada",
             mensagem=f"{resp_nome} agendou reunião para {slot.data} às {slot.horario}. Motivo: {motivo or 'Não informado'}",
             tipo="reuniao",
+            link="#reunioes",
         ))
     try:
         db.commit()
