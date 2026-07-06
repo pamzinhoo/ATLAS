@@ -39,9 +39,11 @@ from models.models import (  # noqa: E402
     AtividadeEntrega,
     AtividadeEntregaArquivo,
     AtividadeTurma,
+    Comunicado,
     Coordenador,
     Disciplina,
     Escola,
+    Notificacao,
     PerfilEnum,
     Professor,
     Responsavel,
@@ -51,6 +53,8 @@ from models.models import (  # noqa: E402
 from utils.security import create_access_token  # noqa: E402
 
 _TABLES_EM_ORDEM_DE_LIMPEZA = [
+    Notificacao,
+    Comunicado,
     AtividadeEntregaArquivo,
     AtividadeEntrega,
     AtividadeTurma,

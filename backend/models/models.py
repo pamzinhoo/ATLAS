@@ -549,6 +549,7 @@ class Notificacao(Base):
     mensagem = Column(Text, nullable=False)
     tipo = Column(String(50), nullable=True)
     lida = Column(Boolean, default=False)
+    oculta = Column(Boolean, default=False)
     link = Column(String(500), nullable=True)
     comunicado_id = Column(Integer, ForeignKey("comunicados.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

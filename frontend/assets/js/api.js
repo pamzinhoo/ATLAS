@@ -224,6 +224,8 @@ export const api = {
     notificacoes: () => request('GET', '/comunicados/notificacoes'),
     marcarLida: (id) => request('PUT', `/comunicados/notificacoes/${id}/lida`),
     marcarTodasLidas: (tipo = '') => request('PUT', '/comunicados/notificacoes/lidas' + (tipo ? `?tipo=${encodeURIComponent(tipo)}` : '')),
+    apagarNotificacao: (id) => request('DELETE', `/comunicados/notificacoes/${id}`),
+    apagarTodasNotificacoes: () => request('DELETE', '/comunicados/notificacoes'),
   },
   chat: {
     historico: (turmaId) => request('GET', `/chat/historico/${turmaId}`),

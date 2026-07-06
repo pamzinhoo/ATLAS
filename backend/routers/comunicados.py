@@ -183,6 +183,42 @@ async def upload_anexo(
     return {"arquivo_url": com.arquivo_url}
 
 
+@router.delete("/notificacoes/{notif_id}")
+def delete_notificacao(
+    notif_id: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    # Oculta em vez de apagar de verdade: notificacoes de comunicado sao
+    # recriadas pelo backfill (_backfill_comunicado_notificacoes) se o
+    # registro sumir de vez, entao um "apagar" real ressuscitaria o item.
+    notif = db.query(Notificacao).filter(
+        Notificacao.id == notif_id,
+        Notificacao.usuario_id == current_user.id,
+    ).first()
+    if notif:
+        notif.oculta = True
+        db.commit()
+    return {"message": "Notificacao removida"}
+
+
+@router.delete("/notificacoes")
+def delete_all_notificacoes(
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    db.query(Notificacao).filter(
+        Notificacao.usuario_id == current_user.id,
+        Notificacao.oculta == False,
+    ).update({"oculta": True}, synchronize_session=False)
+    db.commit()
+    return {"message": "Historico da caixa de entrada limpo"}
+
+
+# IMPORTANTE: esta rota tem que vir DEPOIS de /notificacoes e /notificacoes/{notif_id}
+# acima. "/{com_id}" e um segmento generico e o Starlette casa rotas na ordem
+# de registro - se viesse antes, "/comunicados/notificacoes" seria capturado
+# aqui (tentando converter "notificacoes" pra int) em vez de cair na rota certa.
 @router.delete("/{com_id}")
 def delete_comunicado(
     com_id: int,
@@ -260,7 +296,8 @@ def get_notificacoes(
 ):
     _backfill_comunicado_notificacoes(db, current_user)
     notifs = db.query(Notificacao).filter(
-        Notificacao.usuario_id == current_user.id
+        Notificacao.usuario_id == current_user.id,
+        Notificacao.oculta == False,
     ).order_by(Notificacao.created_at.desc()).limit(20).all()
     unread = sum(1 for n in notifs if not n.lida)
     return {

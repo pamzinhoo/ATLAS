@@ -107,6 +107,7 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "turmas",           "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "comunicados",      "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "notificacoes",     "comunicado_id", "INTEGER REFERENCES comunicados(id)")
+        _add_col_if_missing(conn, insp, "notificacoes",     "oculta", "BOOLEAN DEFAULT FALSE")
         _add_col_if_missing(conn, insp, "eventos",          "escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "biblioteca_livros","escola_id", "INTEGER REFERENCES escolas(id)")
         _add_col_if_missing(conn, insp, "laboratorios",     "escola_id", "INTEGER REFERENCES escolas(id)")

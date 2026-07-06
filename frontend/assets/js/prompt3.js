@@ -340,23 +340,41 @@ export async function renderPrompt3CaixaEntrada() {
       const target = btn.dataset.route || 'avisos';
       refresh(target);
     }));
+    document.querySelectorAll('.btn-del-notificacao').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try { await api.comunicados.apagarNotificacao(btn.dataset.id); } catch {}
+        refresh('caixa-entrada');
+      });
+    });
+    document.getElementById('btn-limpar-caixa-entrada')?.addEventListener('click', async () => {
+      if (!(await notify.confirm('Apagar todo o histórico da caixa de entrada?', { title: 'Limpar caixa de entrada', danger: true, confirmText: 'Limpar' }))) return;
+      try { await api.comunicados.apagarTodasNotificacoes(); } catch {}
+      refresh('caixa-entrada');
+    });
   }, 50);
 
   return `
-    <div class="page-header"><h2>Caixa de Entrada</h2></div>
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <h2>Caixa de Entrada</h2>
+      ${data.notificacoes?.length ? '<button class="btn btn-secondary btn-sm" id="btn-limpar-caixa-entrada"><i class="ph ph-trash"></i> Limpar histórico</button>' : ''}
+    </div>
     <div class="card">
       ${data.notificacoes?.length
         ? `<div style="display:grid;gap:10px">${data.notificacoes.map(item => `
-            <button class="btn btn-secondary" data-p3-notif-link="${item.id}" data-route="${String(item.link || '').replace(/^#/, '') || 'avisos'}" style="text-align:left;display:block;padding:14px 16px">
-              <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
-                <div>
-                  <strong>${esc(item.titulo || '-')}</strong>
-                  <div style="color:var(--text-light);margin-top:6px">${esc(item.mensagem || '-')}</div>
-                  <div style="font-size:12px;color:var(--text-light);margin-top:6px">${fmtDate(item.created_at)}</div>
+            <div style="display:flex;gap:8px;align-items:stretch">
+              <button class="btn btn-secondary" data-p3-notif-link="${item.id}" data-route="${String(item.link || '').replace(/^#/, '') || 'avisos'}" style="text-align:left;display:block;padding:14px 16px;flex:1">
+                <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+                  <div>
+                    <strong>${esc(item.titulo || '-')}</strong>
+                    <div style="color:var(--text-light);margin-top:6px">${esc(item.mensagem || '-')}</div>
+                    <div style="font-size:12px;color:var(--text-light);margin-top:6px">${fmtDate(item.created_at)}</div>
+                  </div>
+                  ${item.lida ? '<span class="badge badge-gray">Lida</span>' : '<span class="badge badge-red">Nova</span>'}
                 </div>
-                ${item.lida ? '<span class="badge badge-gray">Lida</span>' : '<span class="badge badge-red">Nova</span>'}
-              </div>
-            </button>
+              </button>
+              <button class="btn btn-sm btn-del-notificacao" data-id="${item.id}" style="background:#fee2e2;color:#dc2626;flex-shrink:0" title="Excluir notificação" aria-label="Excluir notificação"><i class="ph ph-trash"></i></button>
+            </div>
           `).join('')}</div>`
         : '<p style="color:var(--text-light)">Nenhum aviso novo.</p>'}
     </div>`;
