@@ -914,3 +914,18 @@ class ContractLead(Base):
     status = Column(String(20), nullable=False, default="novo", index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class RateLimitBucket(Base):
+    """Contador de tentativas/lockout compartilhado entre processos.
+
+    Substitui os dicts em memoria usados antes para rate limit e lockout
+    (login, MFA, reset de senha, magic link, endpoints sensiveis). Em memoria,
+    cada instancia do Render tinha seu proprio contador — bastava a requisicao
+    cair em outra instancia pra burlar o limite. Aqui o contador vive no banco,
+    entao vale pra todas as instancias.
+    """
+    __tablename__ = "rate_limit_buckets"
+    key = Column(String(255), primary_key=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    first_at = Column(DateTime, nullable=False)

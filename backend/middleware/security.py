@@ -1,4 +1,3 @@
-from collections import defaultdict
 from datetime import datetime, timedelta
 from ipaddress import ip_address
 from os import getenv
@@ -9,11 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from config import settings
-
-# Rate limit em memoria: suficiente para Render single instance.
-# Para varias instancias/produção maior, migrar para Redis/Upstash.
-rate_limit_hits: dict[str, list[datetime]] = defaultdict(list)
-login_attempts: dict[str, list[datetime]] = defaultdict(list)
+from utils import rate_limit
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -87,10 +82,20 @@ def _valid_ip(value: str):
         return None
 
 
-def _prune(key: str, window_seconds: int) -> None:
-    now = datetime.utcnow()
-    window = now - timedelta(seconds=window_seconds)
-    rate_limit_hits[key] = [t for t in rate_limit_hits[key] if t > window]
+def _window_locked(key: str, threshold: int, window_seconds: int) -> bool:
+    """True se `key` ja bateu `threshold` tentativas dentro da janela atual.
+
+    Limpa o estado sozinho quando a janela expira (equivalente ao pruning que
+    a lista de timestamps em memoria fazia antes).
+    """
+    state = rate_limit.get_state(key)
+    if not state or state["attempts"] < threshold:
+        return False
+    window_end = state["first_failure"] + timedelta(seconds=window_seconds)
+    if datetime.utcnow() < window_end:
+        return True
+    rate_limit.clear_state(key)
+    return False
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -119,23 +124,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         if path == "/api/auth/login" and method == "POST":
-            now = datetime.utcnow()
-            window = now - timedelta(seconds=settings.RATE_LIMIT_WINDOW_SECONDS)
-            login_attempts[ip] = [t for t in login_attempts[ip] if t > window]
-            if len(login_attempts[ip]) >= settings.RATE_LIMIT_ATTEMPTS:
+            key = f"mw_login|{ip}"
+            if _window_locked(key, settings.RATE_LIMIT_ATTEMPTS, settings.RATE_LIMIT_WINDOW_SECONDS):
                 return JSONResponse(status_code=429, content={"detail": "Muitas tentativas de login. Aguarde alguns minutos."})
             response = await call_next(request)
             if response.status_code in (400, 401, 403):
-                login_attempts[ip].append(now)
+                rate_limit.bump_state(key)
             elif response.status_code < 400:
-                login_attempts.pop(ip, None)
+                rate_limit.clear_state(key)
             return response
 
         if method == "POST" and any(path.startswith(prefix.rstrip("/")) for prefix in self.STRICT_POST_PREFIXES):
-            key = f"{ip}:{path}"
-            _prune(key, settings.RATE_LIMIT_WINDOW_SECONDS)
-            if len(rate_limit_hits[key]) >= settings.RATE_LIMIT_ATTEMPTS:
+            key = f"mw_strict|{ip}:{path}"
+            if _window_locked(key, settings.RATE_LIMIT_ATTEMPTS, settings.RATE_LIMIT_WINDOW_SECONDS):
                 return JSONResponse(status_code=429, content={"detail": "Muitas requisicoes. Aguarde alguns minutos."})
-            rate_limit_hits[key].append(datetime.utcnow())
+            rate_limit.bump_state(key)
 
         return await call_next(request)
