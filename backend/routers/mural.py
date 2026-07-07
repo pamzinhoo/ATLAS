@@ -3,8 +3,8 @@ from sqlalchemy.orm import Session
 from typing import Optional
 import os, uuid
 from database import get_db
-from models.models import Disciplina, MuralPost, Turma, Usuario
-from services import storage
+from models.models import Aluno, Disciplina, MuralPost, Turma, Usuario
+from services import realtime, storage
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Mural"])
@@ -162,6 +162,12 @@ def delete_post(
     if not post:
         raise HTTPException(404, "Post não encontrado")
     _ensure_post_manage_access(db, post, current_user)
+    turma_id = post.turma_id
+    escola_id = post.escola_id
     db.delete(post)
     db.commit()
+    alunos_query = db.query(Aluno).filter(Aluno.turma_id == turma_id) if turma_id \
+        else db.query(Aluno).join(Usuario, Aluno.usuario_id == Usuario.id).filter(Usuario.escola_id == escola_id)
+    for aluno in alunos_query.all():
+        realtime.push_to_user(aluno.usuario_id, {"type": "conteudo_removido", "rota": "mural"})
     return {"ok": True}

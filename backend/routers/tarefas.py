@@ -6,7 +6,7 @@ from typing import Optional
 import os, uuid
 from database import get_db
 from models.models import Tarefa, EntregaTarefa, Aluno, Disciplina, Notificacao, Turma, Usuario
-from services import notas_service, storage
+from services import notas_service, realtime, storage
 from services.notificacoes import criar_notificacao
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
@@ -245,7 +245,11 @@ def delete_tarefa(
     tarefa.ativo = False
     entrega_ids = [e.id for e in db.query(EntregaTarefa).filter(EntregaTarefa.tarefa_id == tarefa_id).all()]
     notas_service.remover_componentes_de_origem(db, origem="tarefa", origem_entrega_ids=entrega_ids)
+    turma_id = tarefa.turma_id
     db.commit()
+    if turma_id:
+        for aluno in db.query(Aluno).filter(Aluno.turma_id == turma_id).all():
+            realtime.push_to_user(aluno.usuario_id, {"type": "conteudo_removido", "rota": "tarefas"})
     return {"ok": True}
 
 

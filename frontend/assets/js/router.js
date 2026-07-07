@@ -51,6 +51,10 @@ export const router = {
     clearRouteCache();
   },
 
+  invalidate(route) {
+    routeCache.delete(route);
+  },
+
   async navigate(route, options = {}) {
     const start = performance.now();
     const forceRefresh = options === true || !!options.forceRefresh;

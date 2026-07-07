@@ -1,5 +1,6 @@
 import { api, getWsApiBase } from './api.js';
 import { notify } from './notify.js';
+import { router } from './router.js';
 
 let ws = null;
 let reconnectTimer = null;
@@ -20,6 +21,12 @@ function handleMessage(payload) {
   if (payload?.type === 'notificacao_nova') {
     if (payload.titulo) notify.info(payload.titulo);
     window.dispatchEvent(new CustomEvent('atlas:notificacoes-atualizadas'));
+  }
+  if (payload?.type === 'conteudo_removido' && payload.rota) {
+    router.invalidate(payload.rota);
+    if (window.atlasCurrentRoute === payload.rota) {
+      router.navigate(payload.rota, { forceRefresh: true });
+    }
   }
 }
 

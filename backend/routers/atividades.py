@@ -17,7 +17,7 @@ from models.models import (
     Turma,
     Usuario,
 )
-from services import notas_service, storage
+from services import notas_service, realtime, storage
 from utils.link_preview import fetch_link_preview
 from utils.security import (
     block_support_mode,
@@ -513,6 +513,10 @@ def delete_atividade(
 
     entrega_ids = [e.id for e in atividade.entregas]
     notas_service.remover_componentes_de_origem(db, origem="atividade", origem_entrega_ids=entrega_ids)
+    turma_ids = [t.turma_id for t in atividade.turmas]
     db.delete(atividade)
     db.commit()
+    if turma_ids:
+        for aluno in db.query(Aluno).filter(Aluno.turma_id.in_(turma_ids)).all():
+            realtime.push_to_user(aluno.usuario_id, {"type": "conteudo_removido", "rota": "mural"})
     return {"ok": True}
