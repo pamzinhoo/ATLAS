@@ -79,6 +79,19 @@ def _ensure_disciplina_do_aluno(db: Session, aluno: Aluno, disciplina_id: int):
     return disciplina
 
 
+def _restringir_turma_atual(q, aluno: Optional[Aluno]):
+    """Restringe as notas as disciplinas da turma atual do aluno.
+
+    Sem isso, notas antigas de uma disciplina vinculada a uma turma anterior
+    continuam aparecendo depois que o aluno e movido de turma.
+    """
+    if aluno and aluno.turma_id:
+        q = q.join(Disciplina, Nota.disciplina_id == Disciplina.id).filter(
+            Disciplina.turma_id == aluno.turma_id
+        )
+    return q
+
+
 @router.get("/", response_model=List[NotaOut])
 def list_notas(
     aluno_id: Optional[int] = None,
@@ -93,10 +106,12 @@ def list_notas(
         if not current_user.aluno:
             return []
         q = q.filter(Nota.aluno_id == current_user.aluno.id)
+        q = _restringir_turma_atual(q, current_user.aluno)
     elif current_user.perfil.value == "responsavel":
         if not current_user.responsavel or not current_user.responsavel.aluno_id:
             return []
         q = q.filter(Nota.aluno_id == current_user.responsavel.aluno_id)
+        q = _restringir_turma_atual(q, current_user.responsavel.aluno)
     elif current_user.perfil.value == "professor":
         disc_ids = _professor_disciplina_ids(current_user)
         if not disc_ids:
@@ -106,11 +121,13 @@ def list_notas(
             aluno = _ensure_aluno_escola(db, aluno_id, current_user)
             _ensure_boletim_access(db, aluno, current_user)
             q = q.filter(Nota.aluno_id == aluno_id)
+            q = _restringir_turma_atual(q, aluno)
     else:
         if aluno_id:
             # V-03: valida escola antes de filtrar por aluno específico
-            _ensure_aluno_escola(db, aluno_id, current_user)
+            aluno = _ensure_aluno_escola(db, aluno_id, current_user)
             q = q.filter(Nota.aluno_id == aluno_id)
+            q = _restringir_turma_atual(q, aluno)
         elif current_user.perfil.value in {"coordenador", "diretor"}:
             if not current_user.escola_id:
                 raise HTTPException(403, "Usuario sem escola vinculada")
@@ -205,7 +222,8 @@ def get_boletim(
     if not aluno:
         raise HTTPException(404, "Aluno não encontrado")
     _ensure_boletim_access(db, aluno, current_user)
-    notas = db.query(Nota).filter(Nota.aluno_id == aluno_id, Nota.ano_letivo == ano_letivo).all()
+    notas_q = db.query(Nota).filter(Nota.aluno_id == aluno_id, Nota.ano_letivo == ano_letivo)
+    notas = _restringir_turma_atual(notas_q, aluno).all()
     resultado = {}
     for nota in notas:
         disc_nome = nota.disciplina.nome if nota.disciplina else str(nota.disciplina_id)
@@ -246,7 +264,8 @@ def get_boletim_pdf(
 
     _ensure_boletim_access(db, aluno, current_user)
 
-    notas = db.query(Nota).filter(Nota.aluno_id == aluno_id, Nota.ano_letivo == ano_letivo).all()
+    notas_q = db.query(Nota).filter(Nota.aluno_id == aluno_id, Nota.ano_letivo == ano_letivo)
+    notas = _restringir_turma_atual(notas_q, aluno).all()
 
     total_aulas = db.query(Frequencia).filter(Frequencia.aluno_id == aluno_id).count()
     presencas = db.query(Frequencia).filter(Frequencia.aluno_id == aluno_id, Frequencia.presente == True).count()

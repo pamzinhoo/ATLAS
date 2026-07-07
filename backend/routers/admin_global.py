@@ -53,7 +53,7 @@ from services.notificacoes import criar_notificacao
 from utils.security import (
     block_support_mode, create_access_token, decode_token, hash_password, require_perfil,
     validate_email_domain, validate_nome_seguro, validate_email_formato, validate_senha_caracteres, validate_senha_forte,
-    invalidate_user_sessions,
+    invalidate_user_sessions, get_current_user,
 )
 from utils.planos import check_limite_plano, planos_da_escola
 
@@ -68,7 +68,7 @@ VISIBLE_USER_PERFIS = [
     PerfilEnum.aluno,
     PerfilEnum.responsavel,
 ]
-AUDIT_VISIBLE_PERFIS = [PerfilEnum.diretor, PerfilEnum.coordenador]
+AUDIT_VISIBLE_PERFIS = list(PerfilEnum)
 PACOTE_REDES_SOCIAIS = "redes_sociais"
 PACOTES_VALIDOS = {PACOTE_REDES_SOCIAIS}
 SOCIAL_KEYS = ("instagram", "facebook", "tiktok", "whatsapp")
@@ -530,6 +530,8 @@ def get_dashboard(db: Session = Depends(get_db), _=Depends(admin_only)):
         "total_escolas": db.query(Escola).count(),
         "escolas_ativas": db.query(Escola).filter(Escola.ativo == True).count(),
         "acoes_hoje": db.query(Auditoria).filter(Auditoria.created_at >= ontem).count(),
+        "total_contas": db.query(Usuario).count(),
+        "cadastros_24h": db.query(Usuario).filter(Usuario.created_at >= ontem).count(),
         "escolas": escola_cards,
     }
 
@@ -660,6 +662,25 @@ def toggle_escola(escola_id: int, db: Session = Depends(get_db), current_user: U
     _log(db, current_user, "update", "escolas", escola.id, {"ativo": escola.ativo})
     db.commit()
     return {"ativo": escola.ativo, "nome": escola.nome}
+
+
+@router.delete("/escolas/{escola_id}")
+def delete_escola(escola_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    escola = db.query(Escola).filter(Escola.id == escola_id).first()
+    if not escola:
+        raise HTTPException(404, "Escola nao encontrada")
+    usuarios_vinculados = db.query(Usuario).filter(Usuario.escola_id == escola_id).count()
+    if usuarios_vinculados:
+        raise HTTPException(
+            400,
+            "Nao e possivel excluir: existem usuarios vinculados a esta escola. Desative-a em vez de excluir.",
+        )
+    db.query(EscolaPlano).filter(EscolaPlano.escola_id == escola_id).delete()
+    nome = escola.nome
+    _log(db, current_user, "delete", "escolas", escola.id, {"nome": nome})
+    db.delete(escola)
+    db.commit()
+    return {"message": "Escola excluida"}
 
 
 @router.post("/escolas/{escola_id}/planos-adicionais")
@@ -1211,6 +1232,8 @@ def delete_plano(plano_id: int, db: Session = Depends(get_db), current_user: Usu
 def get_auditoria_global(
     escola_id: Optional[int] = None,
     acao: Optional[str] = None,
+    perfil: Optional[str] = None,
+    usuario_id: Optional[int] = None,
     limit: int = 100,
     db: Session = Depends(get_db),
     _=Depends(admin_only),
@@ -1225,6 +1248,10 @@ def get_auditoria_global(
         query = query.filter(Usuario.escola_id == escola_id)
     if acao:
         query = query.filter(Auditoria.acao == acao)
+    if perfil:
+        query = query.filter(Usuario.perfil == perfil)
+    if usuario_id:
+        query = query.filter(Auditoria.usuario_id == usuario_id)
 
     logs = query.limit(min(limit, 500)).all()
     result = []
@@ -1245,6 +1272,19 @@ def get_auditoria_global(
     return result
 
 
+VERSAO_PADRAO = "2.0.0"
+
+
+def _versao_atual(db: Session) -> str:
+    ultima = db.query(AtualizacaoSistema).order_by(AtualizacaoSistema.created_at.desc()).first()
+    return ultima.versao if ultima else VERSAO_PADRAO
+
+
+@router.get("/versao-atual")
+def get_versao_atual(db: Session = Depends(get_db), _=Depends(get_current_user)):
+    return {"versao": _versao_atual(db)}
+
+
 @router.get("/sistema")
 def get_sistema(db: Session = Depends(get_db), _=Depends(admin_only)):
     import platform
@@ -1254,7 +1294,7 @@ def get_sistema(db: Session = Depends(get_db), _=Depends(admin_only)):
     db_name = parsed_db_url.path.lstrip("/") or "desconhecido"
 
     return {
-        "versao": "2.0.0",
+        "versao": _versao_atual(db),
         "python": platform.python_version(),
         "plataforma": platform.system(),
         "db_engine": db_engine,
@@ -1402,14 +1442,8 @@ def excluir_atualizacao(update_id: int, db: Session = Depends(get_db), current_u
     return {"message": "Atualizacao excluida"}
 
 
-@router.post("/backups/manual")
-def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
-    """Gera backup real quando possível.
-
-    SQLite: copia o arquivo .db.
-    PostgreSQL/Supabase: tenta usar pg_dump se disponível no ambiente.
-    Em produção séria, mantenha também backup nativo/agendado do Supabase.
-    """
+def _gerar_backup_arquivo():
+    """Gera o arquivo de backup local (SQLite ou pg_dump). Retorna (nome, destino)."""
     from pathlib import Path
     import shutil
     import subprocess
@@ -1450,12 +1484,59 @@ def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
             destino.unlink(missing_ok=True)
             raise HTTPException(500, "Falha ao gerar backup PostgreSQL com pg_dump")
 
-    return {
+    return nome, destino
+
+
+def _gerar_backup_com_drive():
+    """Gera o backup local e, se configurado, envia uma copia para o Google Drive.
+
+    Falhas no upload do Drive nao derrubam o backup local: ficam reportadas
+    em "drive_erro" na resposta.
+    """
+    from services import gdrive_backup
+
+    nome, destino = _gerar_backup_arquivo()
+    resposta = {
         "filename": nome,
         "size_bytes": destino.stat().st_size,
         "created_at": datetime.utcnow().isoformat() + "Z",
         "download_url": f"/api/admin-global/backups/download/{nome}",
+        "drive": None,
+        "drive_erro": None,
     }
+    if gdrive_backup.is_configured():
+        try:
+            resposta["drive"] = gdrive_backup.upload_backup(destino, nome)
+        except Exception as exc:
+            logger.exception("Falha ao enviar backup para o Google Drive")
+            resposta["drive_erro"] = str(exc)
+    return resposta
+
+
+@router.post("/backups/manual")
+def gerar_backup_manual(current_user: Usuario = Depends(admin_only)):
+    """Gera backup real quando possível e envia uma copia ao Google Drive (se configurado).
+
+    SQLite: copia o arquivo .db.
+    PostgreSQL/Supabase: tenta usar pg_dump se disponível no ambiente.
+    Em produção séria, mantenha também backup nativo/agendado do Supabase.
+    """
+    return _gerar_backup_com_drive()
+
+
+@router.post("/backups/auto")
+def gerar_backup_automatico(request: Request):
+    """Endpoint para disparo automatico do backup por um agendador externo
+    (cron job, GitHub Actions, cron-job.org, etc). Protegido por segredo
+    compartilhado (header X-Backup-Secret), nao por login de admin - o
+    agendador nao tem sessao de usuario.
+    """
+    segredo = settings.BACKUP_CRON_SECRET
+    if not segredo:
+        raise HTTPException(501, "BACKUP_CRON_SECRET nao configurado neste ambiente.")
+    if request.headers.get("x-backup-secret") != segredo:
+        raise HTTPException(403, "Segredo invalido")
+    return _gerar_backup_com_drive()
 
 
 @router.get("/backups")
@@ -1471,9 +1552,17 @@ def listar_backups(_=Depends(admin_only)):
             "size_bytes": f.stat().st_size,
             "created_at": datetime.fromtimestamp(f.stat().st_mtime).isoformat(),
         })
+    from services import gdrive_backup
     return {
         "items": items,
-        "automatico": "Configure backup nativo no Supabase e/ou agende /api/admin-global/backups/manual fora do horario de pico.",
+        "drive_configurado": gdrive_backup.is_configured(),
+        "automatico": (
+            "Backup automatico no Google Drive configurado. Um agendador externo pode chamar "
+            "POST /api/admin-global/backups/auto com o header X-Backup-Secret."
+            if settings.BACKUP_CRON_SECRET
+            else "Configure GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON, GOOGLE_DRIVE_BACKUP_FOLDER_ID e "
+                 "BACKUP_CRON_SECRET para habilitar o backup automatico no Google Drive."
+        ),
     }
 
 

@@ -182,6 +182,41 @@ def listar_turmas_disponiveis(
     ]
 
 
+_SEED_RESUMOS = {
+    "feriado": "Feriado no calendário oficial da SEED-PR.",
+    "recesso": "Recesso escolar programado pela SEED-PR.",
+    "ferias": "Período de férias escolares da rede estadual.",
+    "ferias_2027": "Período de férias escolares da rede estadual.",
+    "planejamento": "Dias de estudo e planejamento pedagógico, sem aula.",
+    "trimestre": "Marco do calendário letivo definido pela SEED-PR.",
+    "encerramento": "Marco do calendário letivo definido pela SEED-PR.",
+    "conselho": "Conselho de classe e fechamento do ano letivo.",
+}
+
+
+@router.get("/seed-noticias")
+async def listar_seed_noticias(current_user: Usuario = Depends(get_current_user)):
+    from datetime import date
+    from services.seed_calendar import get_seed_events
+
+    eventos, fonte = await get_seed_events()
+    hoje = date.today().isoformat()
+
+    noticias = [
+        {
+            "titulo": ev["titulo"],
+            "resumo": _SEED_RESUMOS.get(ev["tipo"], "Atualização do calendário escolar da SEED-PR."),
+            "data_inicio": ev["data_inicio"],
+            "data_fim": ev.get("data_fim"),
+            "tipo": ev["tipo"],
+            "encerrado": (ev.get("data_fim") or ev["data_inicio"]) < hoje,
+        }
+        for ev in eventos
+    ]
+    noticias.sort(key=lambda n: n["data_inicio"])
+    return {"fonte": fonte, "items": noticias}
+
+
 @router.post("/sync-seed")
 async def sync_seed_calendar(
     db: Session = Depends(get_db),

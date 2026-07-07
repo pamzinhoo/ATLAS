@@ -277,21 +277,34 @@ export function renderSobre() {
 }
 
 // ── Notícias ──────────────────────────────────────────────────────────────────
-export function renderNoticias() {
+function fmtDataBr(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+export async function renderNoticias() {
+  let items = [];
+  try {
+    const data = await api.calendario.seedNoticias();
+    items = data.items || [];
+  } catch {}
+
+  const hoje = new Date().toISOString().slice(0, 10);
+  const proximas = items.filter(n => (n.data_fim || n.data_inicio) >= hoje);
+  const passadas = items.filter(n => (n.data_fim || n.data_inicio) < hoje).slice(-5).reverse();
+  const destaque = [...proximas, ...passadas];
+
   return `
     <div class="section-title">NOTÍCIAS</div>
     <div class="info-content">
-      <p style="color:var(--text-light);font-size:13px;margin-bottom:16px">Últimas notícias da Secretaria da Educação do Paraná</p>
-      ${[
-        { titulo: 'SEED lança novo portal educacional', data: '03/06/2026', resumo: 'A Secretaria da Educação disponibilizou novas ferramentas digitais para professores e alunos.' },
-        { titulo: 'Rematrícula 2027: prazo encerra em junho', data: '01/06/2026', resumo: 'Alunos devem realizar a rematrícula para o ano letivo 2027 até 30 de junho de 2026.' },
-        { titulo: 'Resultado do ENEM 2025 disponível', data: '28/05/2026', resumo: 'Os resultados do Exame Nacional do Ensino Médio 2025 já estão disponíveis no site do INEP.' },
-      ].map(n => `
+      <p style="color:var(--text-light);font-size:13px;margin-bottom:16px">Calendário e novidades da Secretaria da Educação do Paraná (SEED-PR)</p>
+      ${destaque.length ? destaque.map(n => `
         <div class="aviso-card">
           <div class="aviso-title">${n.titulo}</div>
-          <div class="aviso-meta">${n.data}</div>
+          <div class="aviso-meta">${fmtDataBr(n.data_inicio)}${n.data_fim && n.data_fim !== n.data_inicio ? ` a ${fmtDataBr(n.data_fim)}` : ''}${n.encerrado ? ' · encerrado' : ''}</div>
           <div class="aviso-body">${n.resumo}</div>
-        </div>`).join('')}
+        </div>`).join('') : '<p style="color:var(--text-light)">Nenhuma novidade da SEED-PR no momento.</p>'}
     </div>`;
 }
 

@@ -1558,6 +1558,31 @@ def get_me(
     }
 
 
+@router.get("/me/auditoria")
+def get_meu_historico(
+    limit: int = 50,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    logs = (
+        db.query(Auditoria)
+        .filter(Auditoria.usuario_id == current_user.id)
+        .order_by(Auditoria.created_at.desc())
+        .limit(min(limit, 200))
+        .all()
+    )
+    return [
+        {
+            "id": log.id,
+            "acao": log.acao,
+            "tabela_afetada": log.tabela_afetada,
+            "ip": log.ip,
+            "created_at": log.created_at,
+        }
+        for log in logs
+    ]
+
+
 @router.get("/debug-token")
 def debug_token(request: Request, db: Session = Depends(get_db)):
     if not settings.debug_endpoints_enabled():

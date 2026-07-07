@@ -398,6 +398,19 @@ body.sidebar-resizing .header-logo {
 .nav-item .nav-arrow { font-size: 12px; transition: transform var(--transition); }
 .nav-item.open .nav-arrow { transform: rotate(180deg); }
 
+.nav-section-label {
+  padding: 14px 16px 4px;
+  font-size: .68em;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: rgba(255,255,255,.5);
+  text-transform: uppercase;
+  white-space: nowrap;
+  user-select: none;
+}
+.nav-section-label:first-child { padding-top: 8px; }
+#sidebar.collapsed .nav-section-label { display: none; }
+
 .nav-submenu {
   display: none;
   background: rgba(0,0,0,.15);

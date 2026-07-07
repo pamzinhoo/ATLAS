@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 import { notify } from './notify.js';
 
@@ -229,6 +229,31 @@ export async function renderDiretorProfissionais() {
     </div>`;
 }
 
+async function baixarBoletimAntesDeMudar(alunoId, nome) {
+  const ano = new Date().getFullYear();
+  try {
+    const base = getApiBase();
+    const res = await fetch(`${base}/notas/boletim/${alunoId}/pdf?ano_letivo=${ano}`, {
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: 'Erro ao gerar PDF' }));
+      throw new Error(err.detail || 'Erro ao gerar PDF');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `boletim_${(nome || 'aluno').replace(/\s+/g, '_')}_${ano}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert('Erro ao baixar boletim: ' + e.message);
+  }
+}
+
 export async function renderDesignarAluno() {
   const [alunos, turmas] = await Promise.all([
     api.coordenador.alunos(),
@@ -262,13 +287,28 @@ export async function renderDesignarAluno() {
       updateAlunoInfo();
     };
     const btnDesativar = document.getElementById('btn-desativar-aluno');
+    const btnBoletim = document.getElementById('btn-boletim-antes-mudar');
 
     const syncBtnDesativar = () => {
       if (btnDesativar) btnDesativar.style.display = selectAluno?.value ? 'inline-flex' : 'none';
+      if (btnBoletim) btnBoletim.style.display = selectAluno?.value ? 'inline-flex' : 'none';
     };
 
     filtro?.addEventListener('input', () => { syncFiltro(); syncBtnDesativar(); });
     selectAluno?.addEventListener('change', () => { updateAlunoInfo(); syncBtnDesativar(); });
+
+    btnBoletim?.addEventListener('click', async () => {
+      const alunoId = parseInt(selectAluno?.value, 10);
+      if (!alunoId) return;
+      const nome = selectAluno.selectedOptions[0]?.text?.split(' - ')[0]?.trim() || 'aluno';
+      btnBoletim.disabled = true;
+      btnBoletim.textContent = 'Gerando PDF...';
+      try { await baixarBoletimAntesDeMudar(alunoId, nome); }
+      finally {
+        btnBoletim.disabled = false;
+        btnBoletim.innerHTML = '<i class="ph ph-file-pdf"></i> Baixar boletim antes de mudar';
+      }
+    });
 
     document.getElementById('btn-designar-aluno')?.addEventListener('click', async () => {
       const alunoId = parseInt(selectAluno?.value, 10);
@@ -328,8 +368,11 @@ export async function renderDesignarAluno() {
           </select>
         </div>
       </div>
-      <div style="display:flex;gap:10px;margin-top:14px;align-items:center">
+      <div style="display:flex;gap:10px;margin-top:14px;align-items:center;flex-wrap:wrap">
         <button class="btn btn-primary" id="btn-designar-aluno" type="button">Salvar turma do aluno</button>
+        <button class="btn btn-secondary btn-sm" id="btn-boletim-antes-mudar" type="button" style="display:none">
+          <i class="ph ph-file-pdf"></i> Baixar boletim antes de mudar
+        </button>
         <button class="btn btn-danger btn-sm" id="btn-desativar-aluno" type="button" style="display:none">
           <i class="ph ph-user-minus"></i> Desativar aluno
         </button>

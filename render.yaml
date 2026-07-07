@@ -68,3 +68,19 @@ services:
         value: 9d440c113b4d3886051bb9726e091c42
       - key: S3_SECRET_ACCESS_KEY
         sync: false
+      # Backup automatico do banco no Google Drive (ver backend/services/gdrive_backup.py).
+      # OAuth da propria conta Google do usuario - GOOGLE_DRIVE_OAUTH_CLIENT_ID/SECRET vem
+      # do OAuth client "App para computador", GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN e gerado
+      # rodando backend/scripts/gerar_refresh_token_drive.py localmente uma unica vez.
+      # GOOGLE_DRIVE_BACKUP_FOLDER_ID = ID da pasta do Drive dessa conta.
+      # BACKUP_CRON_SECRET = segredo que o agendador externo envia no header X-Backup-Secret.
+      - key: GOOGLE_DRIVE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_DRIVE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN
+        sync: false
+      - key: GOOGLE_DRIVE_BACKUP_FOLDER_ID
+        sync: false
+      - key: BACKUP_CRON_SECRET
+        sync: false

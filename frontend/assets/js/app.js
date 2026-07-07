@@ -124,11 +124,17 @@ window.addEventListener('appinstalled', () => {
 });
 
 // â”€â”€ Nav definitions by profile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function section(label) {
+  return { isSection: true, label };
+}
+
 const NAV_CONFIG = {
   aluno: [
+    section('Geral'),
     { icon: ic('house'),          label: 'Dashboard',  route: 'dashboard' },
     { icon: ic('bell'),          label: 'Avisos',     route: 'avisos' },
     { icon: ic('envelope-simple'), label: 'Caixa de Entrada', route: 'caixa-entrada' },
+    section('Acadêmico'),
     { icon: ic('check-square'),  label: 'Frequência', route: 'frequencia' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
@@ -138,6 +144,8 @@ const NAV_CONFIG = {
         { label: 'Mural',    route: 'mural' },
       ]
     },
+    { icon: ic('trophy'),        label: 'Ranking',    route: 'ranking' },
+    section('Serviços'),
     {
       icon: ic('squares-four'), label: 'Recursos', route: 'funcoes',
       sub: [
@@ -146,17 +154,19 @@ const NAV_CONFIG = {
         { label: 'Documentos',  route: 'documentos' },
       ]
     },
-    { icon: ic('trophy'),        label: 'Ranking',    route: 'ranking' },
     { icon: ic('heartbeat'),     label: 'Saúde',      route: 'saude' },
     { icon: ic('lifebuoy'),      label: 'Suporte',    route: 'suporte' },
     { icon: ic('calendar'),      label: 'Calendário', route: 'calendario' },
+    section('Outros'),
     { icon: ic('squares-four'),  label: 'Plataformas',route: 'plataformas' },
     { icon: ic('newspaper'),     label: 'Notícias',   route: 'noticias' },
   ],
   professor: [
+    section('Geral'),
     { icon: ic('house'),          label: 'Dashboard',    route: 'dashboard' },
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
     { icon: ic('envelope-simple'), label: 'Caixa de Entrada', route: 'caixa-entrada' },
+    section('Acadêmico'),
     { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
     { icon: ic('clipboard-text'), label: 'Justificativas', route: 'justificativas' },
     {
@@ -168,6 +178,7 @@ const NAV_CONFIG = {
         { label: 'Diário',        route: 'diario' },
       ]
     },
+    section('Outros'),
     { icon: ic('calendar-check'), label: 'Reuniões',    route: 'reunioes' },
     { icon: ic('lifebuoy'),       label: 'Suporte',      route: 'suporte' },
     { icon: ic('flask'),          label: 'Laboratórios',route: 'laboratorios' },
@@ -177,6 +188,7 @@ const NAV_CONFIG = {
   coordenador: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
     { icon: ic('envelope-simple'), label: 'Caixa de Entrada', route: 'caixa-entrada' },
+    section('Acadêmico'),
     { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
@@ -205,9 +217,11 @@ const NAV_CONFIG = {
         { label: 'Risco de Reprovação', route: 'risco' },
       ]
     },
+    section('Comunicação'),
     { icon: ic('megaphone'),     label: 'Comunicados',  route: 'comunicados' },
     { icon: ic('lifebuoy'),      label: 'Suporte',      route: 'suporte' },
     { icon: ic('rocket-launch'), label: 'Atualizações', route: 'atualizacoes' },
+    section('Outros'),
     { icon: ic('heartbeat'),     label: 'Saúde',        route: 'saude' },
     { icon: ic('calendar'),      label: 'Calendário',   route: 'calendario' },
     { icon: ic('flask'),         label: 'Laboratórios', route: 'laboratorios' },
@@ -215,6 +229,7 @@ const NAV_CONFIG = {
   diretor: [
     { icon: ic('bell'),          label: 'Avisos',       route: 'avisos' },
     { icon: ic('envelope-simple'), label: 'Caixa de Entrada', route: 'caixa-entrada' },
+    section('Acadêmico'),
     { icon: ic('check-square'),  label: 'Frequência',   route: 'frequencia' },
     {
       icon: ic('users'), label: 'Turmas', route: 'turmas',
@@ -242,17 +257,21 @@ const NAV_CONFIG = {
         { label: 'Risco de Reprovação', route: 'risco' },
       ]
     },
+    section('Comunicação'),
     { icon: ic('megaphone'),     label: 'Comunicados',  route: 'comunicados' },
     { icon: ic('lifebuoy'),      label: 'Suporte',      route: 'suporte' },
     { icon: ic('rocket-launch'), label: 'Atualizações', route: 'atualizacoes' },
+    section('Outros'),
     { icon: ic('heartbeat'),     label: 'Saúde',        route: 'saude' },
     { icon: ic('calendar'),      label: 'Calendário',   route: 'calendario' },
     { icon: ic('flask'),         label: 'Reservas',     route: 'laboratorios' },
   ],
   responsavel: [
+    section('Geral'),
     { icon: ic('house'),          label: 'Dashboard',     route: 'dashboard' },
     { icon: ic('bell'),          label: 'Avisos',         route: 'avisos' },
     { icon: ic('envelope-simple'), label: 'Caixa de Entrada', route: 'caixa-entrada' },
+    section('Acompanhamento'),
     { icon: ic('check-square'),  label: 'Frequência',     route: 'frequencia' },
     {
       icon: ic('student'), label: 'Acompanhamento', route: 'turmas',
@@ -264,6 +283,7 @@ const NAV_CONFIG = {
     },
     { icon: ic('calendar-check'), label: 'Reuniões',      route: 'reunioes' },
     { icon: ic('file-text'),      label: 'Documentos',    route: 'documentos' },
+    section('Serviços'),
     { icon: ic('heartbeat'),      label: 'Saúde',         route: 'saude' },
     { icon: ic('lifebuoy'),       label: 'Suporte',       route: 'suporte' },
     { icon: ic('megaphone'),      label: 'Comunicados',   route: 'comunicados' },
@@ -276,15 +296,19 @@ const NAV_CONFIG = {
     },
   ],
   admin: [
+    section('Geral'),
     { icon: ic('house'),          label: 'Dashboard Global', route: 'dashboard' },
     { icon: ic('envelope-simple'), label: 'Caixa de Entrada', route: 'caixa-entrada' },
+    section('Gestão'),
     { icon: ic('buildings'),      label: 'Gestão de Escolas', route: 'sa-escolas' },
     { icon: ic('users-three'),    label: 'Gestão de Usuários', route: 'sa-usuarios' },
     { icon: ic('currency-dollar'), label: 'Financeiro', route: 'sa-financeiro' },
     { icon: ic('handshake'),      label: 'Contratos', route: 'sa-contratos' },
     { icon: ic('stack'),          label: 'Gestão de Planos', route: 'sa-planos' },
+    section('Comunicação e suporte'),
     { icon: ic('lifebuoy'),       label: 'Suporte', route: 'sa-suporte' },
     { icon: ic('megaphone'),      label: 'Comunicação Global', route: 'sa-comunicacao' },
+    section('Operação e segurança'),
     { icon: ic('chart-bar'),      label: 'Analytics Educacional', route: 'sa-analytics' },
     { icon: ic('puzzle-piece'),   label: 'Gestão de Módulos', route: 'sa-modulos' },
     { icon: ic('flag'),           label: 'Feature Flags', route: 'sa-flags' },
@@ -301,6 +325,7 @@ function getProfileNav(perfil) {
 
   if (perfil === 'coordenador') {
     return [
+      section('Geral'),
       { icon: ic('house'), label: 'Dashboard', route: 'dashboard' },
       { icon: ic('student'), label: 'Alunos', route: 'alunos' },
       { icon: ic('warning-circle'), label: 'Central Pedagógica', route: 'central-pedagogica' },
@@ -320,6 +345,7 @@ function getProfileNav(perfil) {
 
   if (perfil === 'diretor') {
     return [
+      section('Geral'),
       { icon: ic('house'), label: 'Dashboard', route: 'dashboard' },
       { icon: ic('student'), label: 'Alunos', route: 'alunos' },
       { icon: ic('warning-circle'), label: 'Central Pedagógica', route: 'central-pedagogica' },
@@ -475,6 +501,14 @@ function buildNav(perfil) {
 
   container.innerHTML = '';
   items.forEach(item => {
+    if (item.isSection) {
+      const label = document.createElement('div');
+      label.className = 'nav-section-label';
+      label.textContent = item.label;
+      container.appendChild(label);
+      return;
+    }
+
     const el = document.createElement('div');
     el.className = 'nav-item';
     el.dataset.route = item.route;
@@ -1277,6 +1311,15 @@ async function init() {
     window.location.reload();
   });
 
+  // Itens fixos do rodape da sidebar (Manual, Sobre) nao fazem parte do
+  // #nav-items gerado por buildNav(), entao precisam de bind proprio.
+  document.querySelectorAll('.sidebar-footer .nav-item[data-route]').forEach(el => {
+    el.addEventListener('click', () => {
+      router.navigate(el.dataset.route);
+      window.atlasCloseMobileSidebar?.();
+    });
+  });
+
   window.addEventListener('atlas:logout', (e) => {
     if (api.auth.mfa.hasPendingToken()) return;
     _clearPendingLocalSession();
@@ -1397,6 +1440,53 @@ async function init() {
     document.getElementById('notif-popup').style.display = 'none';
   });
 
+  const syncVersaoAtlas = () => {
+    const el = document.getElementById('config-versao');
+    if (!el) return;
+    api.auth.versaoAtual().then(r => { el.textContent = r.versao; }).catch(() => {});
+  };
+
+  const syncResponsavelVinculo = () => {
+    const wrap = document.getElementById('config-responsavel-vinculo');
+    if (!wrap) return;
+    if (auth.getPerfil() !== 'responsavel') {
+      wrap.style.display = 'none';
+      return;
+    }
+    wrap.style.display = '';
+    const nomeEl = document.getElementById('config-responsavel-aluno-nome');
+    const form = document.getElementById('config-responsavel-vincular-form');
+    const vinculado = !!auth.user?.responsavel_vinculado;
+    if (nomeEl) nomeEl.textContent = vinculado ? (auth.user?.responsavel_aluno_nome || '—') : 'Nenhum aluno vinculado';
+    if (form) form.style.display = vinculado ? 'none' : 'flex';
+  };
+
+  document.getElementById('config-responsavel-vincular-btn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('config-responsavel-vincular-btn');
+    const err = document.getElementById('config-responsavel-vincular-error');
+    const codigo = document.getElementById('config-responsavel-codigo')?.value?.trim();
+    if (err) err.classList.remove('visible');
+    if (!codigo) return;
+    btn.disabled = true;
+    btn.textContent = 'Vinculando...';
+    try {
+      await api.auth.vincularResponsavel(codigo);
+      await refreshUserContext();
+      syncResponsavelVinculo();
+    } catch (e) {
+      if (err) { err.textContent = e.message; err.classList.add('visible'); }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Vincular';
+    }
+  });
+
+  document.getElementById('config-responsavel-codigo')?.addEventListener('input', (e) => {
+    const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^ATL/, '');
+    const body = raw.slice(0, 8);
+    e.target.value = `ATL-${body.slice(0, 4)}${body.length > 4 ? '-' + body.slice(4) : ''}`.replace(/-$/, '');
+  });
+
   const openConfigModal = () => {
     if (auth.isAccessBlocked()) {
       renderAccessGate();
@@ -1405,6 +1495,8 @@ async function init() {
     document.getElementById('config-user-nome').textContent = auth.getNome();
     document.getElementById('config-user-perfil').textContent = capitalize(auth.getPerfil() || '---');
     syncAccessibilityControls();
+    syncVersaoAtlas();
+    syncResponsavelVinculo();
     document.getElementById('modal-config').classList.add('open');
     window.atlasCloseMobileSidebar?.();
   };
@@ -1431,6 +1523,8 @@ async function init() {
 
     // Sincroniza controles com valores salvos
     syncAccessibilityControls();
+    syncVersaoAtlas();
+    syncResponsavelVinculo();
     document.getElementById('modal-config').classList.add('open');
   });
 

@@ -112,19 +112,20 @@ async function renderGestãoDocumentos() {
     </div>
     ${pendentes.length > 0 ? `
       <div class="section-title" style="color:#f59e0b">PENDENTES DE ASSINATURA</div>
-      ${pendentes.map(d => docCard(d, true)).join('')}
+      ${pendentes.map(d => docCard(d, true, true)).join('')}
     ` : ''}
     <div class="section-title" style="margin-top:16px">DOCUMENTOS ASSINADOS</div>
     ${assinados.length === 0 ? '<p style="color:var(--text-light)">Nenhum documento assinado.</p>' : ''}
-    ${assinados.map(d => docCard(d, false)).join('')}`;
+    ${assinados.map(d => docCard(d, false, true)).join('')}`;
 }
 
-function docCard(d, pendente) {
+function docCard(d, pendente, mostrarSolicitante) {
   return `
     <div class="card" style="margin-bottom:10px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
           <strong>${esc(d.titulo)}</strong>
+          ${mostrarSolicitante ? `<div style="font-size:12px;color:var(--text)">Solicitante: <strong>${esc(d.aluno_nome || 'Não identificado')}</strong>${d.aluno_turma_nome ? ` · ${esc(d.aluno_turma_nome)}` : ''}</div>` : ''}
           <div style="font-size:11px;color:var(--text-light)">Solicitado em ${esc(d.created_at?.slice(0, 10))}</div>
           ${d.assinado ? `<span class="badge badge-green" style="font-size:10px">Assinado ${esc(d.data_assinatura)}</span>` : ''}
         </div>

@@ -244,6 +244,13 @@ async function renderSaContratos() {
         }
       });
     });
+    document.querySelectorAll('.btn-sa-excluir-contrato').forEach(btn => btn.addEventListener('click', async () => {
+      if (!(await notify.confirm(`Excluir a solicitação de "${btn.dataset.nome}"?`, { title: 'Excluir contrato' }))) return;
+      try {
+        await api.adminPlatform.excluirContrato(btn.dataset.id);
+        btn.closest('tr')?.remove();
+      } catch (e) { alert(e.message); }
+    }));
   }, 100);
 
   return `
@@ -272,6 +279,7 @@ async function renderSaContratos() {
             <th>Mensagem</th>
             <th>Status</th>
             <th>Data</th>
+            <th>Ações</th>
           </tr>
         </thead>
         <tbody id="sa-ct-tbody">
@@ -293,8 +301,9 @@ async function renderSaContratos() {
                 </select>
               </td>
               <td>${fmtDate(item.created_at)}</td>
+              <td><button class="btn btn-danger btn-sm btn-sa-excluir-contrato" data-id="${item.id}" data-nome="${esc(item.escola)}">Excluir</button></td>
             </tr>
-          `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-light);padding:24px">Nenhuma solicitação recebida.</td></tr>'}
+          `).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--text-light);padding:24px">Nenhuma solicitação recebida.</td></tr>'}
         </tbody>
       </table></div>
     </div>`;
@@ -430,11 +439,34 @@ async function renderSaBackups() {
   try { data = await api.adminPlatform.listarBackups(); } catch {}
   setTimeout(()=>{
     document.getElementById('btn-backup-manual')?.addEventListener('click', async()=>{
-      try { const b = await api.adminPlatform.gerarBackup(); alert(`Backup gerado: ${b.filename}`); reRender(await renderSaBackups()); }
+      const btn = document.getElementById('btn-backup-manual');
+      btn.disabled = true;
+      btn.textContent = 'Gerando...';
+      try {
+        const b = await api.adminPlatform.gerarBackup();
+        const driveMsg = b.drive
+          ? `\nEnviado ao Google Drive: ${b.drive.name}`
+          : b.drive_erro
+            ? `\nFalha ao enviar ao Google Drive: ${b.drive_erro}`
+            : '';
+        alert(`Backup gerado: ${b.filename}${driveMsg}`);
+        reRender(await renderSaBackups());
+      }
       catch(e){ alert(e.message); }
+      finally { btn.disabled = false; btn.textContent = 'Salvar backup manual'; }
     });
   },100);
-  return `<div class="page-header"><h2>Backups</h2></div><div class="card" style="margin-bottom:16px"><button class="btn btn-primary" id="btn-backup-manual">Salvar backup manual</button></div><div class="card"><div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Tamanho</th><th>Criado em</th><th>Download</th></tr></thead><tbody>${(data.items||[]).map(b=>`<tr><td>${esc(b.filename)}</td><td>${storageLabel((b.size_bytes || 0) / 1024 / 1024)}</td><td>${fmtDate(b.created_at)}</td><td><a class="btn btn-secondary btn-sm" href="${getApiBase()}/admin-global/backups/download/${encodeURIComponent(b.filename)}" target="_blank" rel="noopener noreferrer">Baixar</a></td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:24px">Nenhum backup gerado.</td></tr>'}</tbody></table></div></div>`;
+  return `<div class="page-header"><h2>Backups</h2></div>
+    <div class="card" style="margin-bottom:16px">
+      <button class="btn btn-primary" id="btn-backup-manual">Salvar backup manual</button>
+      <div style="margin-top:12px;font-size:0.86em;color:var(--text-light)">
+        <span class="badge ${data.drive_configurado ? 'badge-green' : 'badge-yellow'}">
+          ${data.drive_configurado ? 'Google Drive conectado' : 'Google Drive não configurado'}
+        </span>
+        <div style="margin-top:6px">${esc(data.automatico || '')}</div>
+      </div>
+    </div>
+    <div class="card"><div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Tamanho</th><th>Criado em</th><th>Download</th></tr></thead><tbody>${(data.items||[]).map(b=>`<tr><td>${esc(b.filename)}</td><td>${storageLabel((b.size_bytes || 0) / 1024 / 1024)}</td><td>${fmtDate(b.created_at)}</td><td><a class="btn btn-secondary btn-sm" href="${getApiBase()}/admin-global/backups/download/${encodeURIComponent(b.filename)}" target="_blank" rel="noopener noreferrer">Baixar</a></td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:24px">Nenhum backup gerado.</td></tr>'}</tbody></table></div></div>`;
 }
 
 async function renderSaAtualizacoes() {
@@ -624,7 +656,7 @@ async function renderSaDashboard() {
       <tr>
         <td><strong>${esc(l.escola_nome || 'Sem escola vinculada')}</strong></td>
         <td>${esc(l.usuario_nome || '-')}</td>
-        <td><span class="badge ${badge[l.ação] || 'badge-blue'}">${esc(l.ação)}</span></td>
+        <td><span class="badge ${badge[l.acao] || 'badge-blue'}">${esc(l.acao)}</span></td>
         <td style="font-size:0.84em;white-space:nowrap">${fmtDate(l.created_at)}</td>
         <td style="font-size:0.82em;color:var(--text-light)">${esc(l.ip || '-')}</td>
       </tr>`).join('') ||
@@ -636,7 +668,9 @@ async function renderSaDashboard() {
     <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin-bottom:20px">
       ${card('ESC', m.total_escolas, 'Total Escolas')}
       ${card('ON', m.escolas_ativas, 'Escolas Ativas')}
-      ${card('LOG', m.ações_hoje ?? 0, 'Ações Hoje')}
+      ${card('LOG', m.acoes_hoje ?? 0, 'Ações Hoje')}
+      ${card('NEW', m.cadastros_24h ?? 0, 'Cadastros (24h)')}
+      ${card('TOT', m.total_contas ?? 0, 'Total de Contas')}
     </div>
 
     <div class="card" style="margin-bottom:20px">
@@ -976,6 +1010,11 @@ async function renderSaEscolas() {
       try { await api.adminPlatform.toggleEscola(btn.dataset.id); invalidateAdminCache('escolas', 'dashboard', 'escola'); reRender(await renderSaEscolas()); }
       catch (e) { alert(e.message); }
     }));
+    document.querySelectorAll('.btn-sa-excluir-esc').forEach(btn => btn.addEventListener('click', async () => {
+      if (!(await notify.confirm(`Excluir a escola "${btn.dataset.nome}" definitivamente? Essa ação não pode ser desfeita.`, { title: 'Excluir escola' }))) return;
+      try { await api.adminPlatform.excluirEscola(btn.dataset.id); invalidateAdminCache('escolas', 'dashboard'); reRender(await renderSaEscolas()); }
+      catch (e) { alert(e.message); }
+    }));
   }, 100);
 
   return `
@@ -1001,6 +1040,7 @@ async function renderSaEscolas() {
                 <td><div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button class="btn btn-primary btn-sm btn-sa-ver" data-id="${e.id}">Ver</button>
                   <button class="btn btn-sm ${e.ativo ? 'btn-danger' : 'btn-success'} btn-sa-tog-esc" data-id="${e.id}" data-nome="${esc(e.nome)}">${e.ativo ? 'Desativar' : 'Ativar'}</button>
+                  ${!e.total_usuarios ? `<button class="btn btn-danger btn-sm btn-sa-excluir-esc" data-id="${e.id}" data-nome="${esc(e.nome)}">Excluir</button>` : ''}
                 </div></td>
               </tr>`).join('') ||
               '<tr><td colspan="8" style="text-align:center;color:var(--text-light);padding:40px">Nenhuma escola cadastrada.</td></tr>'}
@@ -1322,14 +1362,6 @@ async function renderSaSistema() {
   try { s = await api.adminPlatform.sistema(); } catch {}
   const tab = s.tabelas || {};
   const resumo = s.resumo || {};
-  setTimeout(() => {
-    document.getElementById('btn-reset-all-data')?.addEventListener('click', async () => {
-      if (!(await notify.confirm('ATENÇÃO: isto apaga absolutamente tudo. Continuar?', { title: 'Apagar todos os dados', danger: true, confirmText: 'Continuar' }))) return;
-      if (!(await notify.confirm('Confirma novamente? Esta ação não recria nenhum usuário.', { title: 'Confirmação final', danger: true, confirmText: 'Confirmar' }))) return;
-      try { await api.adminPlatform.resetAllData(); notify.warning('Banco totalmente limpo. Será necessário criar novos usuários manualmente.', { duration: 8000 }); }
-      catch (e) { alert(e.message); }
-    });
-  }, 100);
   return `
     <div class="page-header"><h2>Sistema DEV</h2></div>
     <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin-bottom:20px">
@@ -1359,7 +1391,6 @@ async function renderSaSistema() {
           <div style="font-size:0.86em;font-weight:700;color:var(--text-light);margin-bottom:8px">Acesso Restrito</div>
           <div style="font-size:0.86em;color:var(--text-light);line-height:1.7">Painel exclusivo para desenvolvedores. O perfil admin não aparece nas listagens de usuários.</div>
         </div>
-        <button class="btn btn-danger" id="btn-reset-all-data" style="width:100%;margin-top:16px">Limpar banco geral</button>
       </div>
     </div>`;
 }

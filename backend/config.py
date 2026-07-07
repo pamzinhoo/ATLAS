@@ -72,6 +72,19 @@ class Settings(BaseSettings):
     S3_ACCESS_KEY_ID: str = ""
     S3_SECRET_ACCESS_KEY: str = ""
 
+    # Backup automatico do banco de dados no Google Drive, autenticado via OAuth da propria
+    # conta Google do usuario (contas de servico nao tem cota de armazenamento em contas
+    # pessoais, entao nao servem aqui). GOOGLE_DRIVE_OAUTH_CLIENT_ID/SECRET vem do OAuth
+    # client "App para computador" criado no Google Cloud Console. GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN
+    # e gerado uma unica vez rodando backend/scripts/gerar_refresh_token_drive.py localmente.
+    # GOOGLE_DRIVE_BACKUP_FOLDER_ID e o ID da pasta no Drive dessa mesma conta. BACKUP_CRON_SECRET
+    # protege o endpoint usado por um agendador externo (cron job) para disparar o backup automatico.
+    GOOGLE_DRIVE_OAUTH_CLIENT_ID: str = ""
+    GOOGLE_DRIVE_OAUTH_CLIENT_SECRET: str = ""
+    GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN: str = ""
+    GOOGLE_DRIVE_BACKUP_FOLDER_ID: str = ""
+    BACKUP_CRON_SECRET: str = ""
+
     def cors_origins(self) -> list[str]:
         origins = []
         origins.extend(_split_csv(self.ALLOWED_ORIGINS))

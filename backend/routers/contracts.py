@@ -1,6 +1,8 @@
 import re
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -12,6 +14,18 @@ router = APIRouter(tags=["Contracts"])
 admin_only = require_perfil("admin")
 ALLOWED_STATUS = {"novo", "em_contato", "reuniao_marcada", "proposta_enviada", "em_implantacao", "ativo", "perdido", "em análise", "contatado", "fechado", "recusado"}
 EMAIL_RE = re.compile(r"^[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}$", re.IGNORECASE)
+RECUSADO_EXPIRA_DIAS = 5
+
+
+def _visible_leads_query(db: Session):
+    """Esconde contratos recusados ha mais de RECUSADO_EXPIRA_DIAS dias."""
+    limite = datetime.utcnow() - timedelta(days=RECUSADO_EXPIRA_DIAS)
+    return db.query(ContractLead).filter(
+        or_(
+            ContractLead.status != "recusado",
+            func.coalesce(ContractLead.updated_at, ContractLead.created_at) >= limite,
+        )
+    )
 
 
 def _clean_text(value: str | None, max_len: int, required: bool = False) -> str | None:
@@ -98,7 +112,7 @@ def list_contract_leads(
     _: Usuario = Depends(admin_only),
 ):
     limit, offset = clamp_pagination(limit, offset, 200)
-    q = db.query(ContractLead)
+    q = _visible_leads_query(db)
     if status:
         q = q.filter(ContractLead.status == _clean_status(status))
     leads = q.order_by(ContractLead.created_at.desc(), ContractLead.id.desc()).offset(offset).limit(limit).all()
@@ -147,3 +161,25 @@ def update_contract_lead_status(
     ))
     db.commit()
     return {"success": True, "message": "Status atualizado com sucesso."}
+
+
+@router.delete("/admin/{lead_id}")
+def delete_contract_lead(
+    lead_id: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(admin_only),
+):
+    lead = db.query(ContractLead).filter(ContractLead.id == lead_id).first()
+    if not lead:
+        raise HTTPException(404, "Solicitacao nao encontrada")
+
+    db.add(Auditoria(
+        usuario_id=current_user.id,
+        acao="delete_contract_lead",
+        tabela_afetada="contract_leads",
+        registro_id=lead.id,
+        dados_anteriores={"nome": lead.nome, "escola": lead.escola, "status": lead.status},
+    ))
+    db.delete(lead)
+    db.commit()
+    return {"success": True, "message": "Solicitacao excluida com sucesso."}

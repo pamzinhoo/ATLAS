@@ -98,6 +98,9 @@ def list_documentos(
         "assinado": d.assinado,
         "data_assinatura": d.data_assinatura,
         "created_at": str(d.created_at),
+        "aluno_id": d.aluno_id,
+        "aluno_nome": d.aluno.usuario.nome if d.aluno and d.aluno.usuario else None,
+        "aluno_turma_nome": d.aluno.turma.nome if d.aluno and d.aluno.turma else None,
     } for d in q.order_by(Documento.created_at.desc()).all()]
 
 

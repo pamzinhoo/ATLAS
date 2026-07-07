@@ -300,6 +300,20 @@
         <span class="cfg-label">Perfil</span>
         <span id="config-user-perfil" class="cfg-value">—</span>
       </div>
+      <div id="config-responsavel-vinculo" style="display:none">
+        <div class="cfg-row">
+          <span class="cfg-label">Aluno vinculado</span>
+          <span id="config-responsavel-aluno-nome" class="cfg-value">—</span>
+        </div>
+        <div id="config-responsavel-vincular-form" class="cfg-row cfg-row-col" style="display:none">
+          <span class="cfg-label" style="margin-bottom:6px">Vincular código do filho (caso de bug/erro no vínculo)</span>
+          <div style="display:flex;gap:8px;width:100%">
+            <input id="config-responsavel-codigo" placeholder="ATL-X7K9-P4M2" maxlength="13" style="text-transform:uppercase;flex:1">
+            <button class="btn btn-primary btn-sm" id="config-responsavel-vincular-btn" type="button">Vincular</button>
+          </div>
+          <div id="config-responsavel-vincular-error" class="login-error" style="margin-top:8px"></div>
+        </div>
+      </div>
     </div>
 
     <!-- ── Acessibilidade ── -->
@@ -369,7 +383,7 @@
       </div>
       <div class="cfg-row">
         <span class="cfg-label">Versão ATLAS</span>
-        <span class="cfg-value cfg-badge">2.0.0</span>
+        <span id="config-versao" class="cfg-value cfg-badge">—</span>
       </div>
       <div class="cfg-row">
         <span class="cfg-label"><i class="ph ph-sign-out"></i> Encerrar sessão</span>

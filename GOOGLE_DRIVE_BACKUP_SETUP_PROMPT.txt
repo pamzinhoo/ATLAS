@@ -1,0 +1,19 @@
+Preciso que você crie uma credencial OAuth do Google Cloud para o backup automático do sistema ATLAS no Google Drive, usando a MINHA própria conta Google (não uma conta de serviço — já tentamos isso e contas de serviço não têm cota de armazenamento em contas pessoais).
+
+1. Acesse https://console.cloud.google.com (já estou logado na minha conta Google). Use o mesmo projeto que já existe: "ATLAS" (ID: mineral-seat-498418-a4).
+
+2. Vá em "APIs e serviços" → "Tela de consentimento OAuth" (OAuth consent screen).
+   - Se ainda não estiver configurada, escolha tipo de usuário "Externo" (External).
+   - Nome do app: "ATLAS Backup"
+   - E-mail de suporte do usuário: use o e-mail da minha conta Google logada.
+   - E-mail de contato do desenvolvedor: o mesmo e-mail.
+   - Salve e continue pelas telas seguintes com os valores padrão (não precisa adicionar escopos nem testadores agora, a não ser que a tela peça explicitamente — se pedir para adicionar um "test user", adicione o e-mail da minha conta logada).
+
+3. Vá em "APIs e serviços" → "Credenciais" → "Criar credenciais" → "ID do cliente OAuth" (OAuth client ID).
+   - Tipo de aplicativo: "App para computador" (Desktop app).
+   - Nome: "atlas-backup-desktop"
+   - Criar.
+
+4. Depois de criado, vai aparecer um "Client ID" e um "Client Secret" na tela (ou você pode baixar o JSON clicando em "Fazer download do JSON"). Me mostre os dois valores (Client ID e Client Secret), ou o conteúdo do JSON baixado.
+
+Não execute nenhuma outra ação no projeto além do que está listado acima (não mexa em cobrança/billing, não delete nada, não crie outras credenciais).
