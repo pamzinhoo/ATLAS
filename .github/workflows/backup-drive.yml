@@ -1,0 +1,28 @@
+name: Backup ATLAS database to Google Drive
+
+on:
+  schedule:
+    # 06:13 UTC todo domingo (~03:13 no horário de Brasília), independente do Claude Code estar aberto.
+    - cron: "13 6 * * 0"
+  workflow_dispatch: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Disparar backup e upload para o Google Drive
+        run: |
+          url="${ATLAS_BACKEND_URL:-https://atlas-api-dixg.onrender.com}/api/admin-global/backups/auto"
+          status=$(curl -s -o /tmp/response.json -w "%{http_code}" -X POST \
+            -H "X-Backup-Secret: ${BACKUP_CRON_SECRET}" \
+            "$url")
+          echo "HTTP status: $status"
+          cat /tmp/response.json
+          echo
+          if [ "$status" -ge 400 ]; then
+            echo "::error::Backup falhou (HTTP $status). Confira se BACKUP_CRON_SECRET está configurado igual no Render e se o deploy já inclui o endpoint /backups/auto."
+            exit 1
+          fi
+        env:
+          BACKUP_CRON_SECRET: ${{ secrets.BACKUP_CRON_SECRET }}
+          ATLAS_BACKEND_URL: ${{ vars.ATLAS_BACKEND_URL }}
