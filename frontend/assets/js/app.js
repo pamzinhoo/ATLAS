@@ -2501,7 +2501,9 @@ function getA11ySettings() {
 }
 
 function saveA11ySettings(s) {
-  localStorage.setItem(A11Y_KEY, JSON.stringify(s));
+  // Modo privado (iOS Safari) ou cota cheia lançam exceção: as preferências
+  // continuam valendo na sessão mesmo sem persistir.
+  try { localStorage.setItem(A11Y_KEY, JSON.stringify(s)); } catch {}
 }
 
 function applyA11ySettings(s = getA11ySettings()) {
@@ -2599,6 +2601,23 @@ function initAccessibility() {
     s.darkMode = e.target.checked;
     saveA11ySettings(s);
     applyA11ySettings(s);
+  });
+
+  // Fallback do toggle de tema da tela de login: o bind principal vive no
+  // react-shell.js, que depende de CDN externo (esm.sh). Se o CDN falhar ou o
+  // navegador não suportar módulos, este delegado garante que o botão funcione.
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target.closest?.('#login-theme-toggle');
+    if (!btn || btn.dataset.atlasThemeBound === '1') return;
+    const s = getA11ySettings();
+    s.darkMode = !document.body.classList.contains('dark-mode');
+    saveA11ySettings(s);
+    applyA11ySettings(s);
+    const dark = !!s.darkMode;
+    btn.innerHTML = dark
+      ? '<i class="ph ph-sun" aria-hidden="true"></i><span>Modo claro</span>'
+      : '<i class="ph ph-moon-stars" aria-hidden="true"></i><span>Modo escuro</span>';
+    btn.setAttribute('aria-label', dark ? 'Ativar modo claro' : 'Ativar modo escuro');
   });
 }
 

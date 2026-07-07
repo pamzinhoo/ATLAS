@@ -55,7 +55,9 @@ function bindLoginThemeToggle() {
     let a11y = {};
     try { a11y = JSON.parse(localStorage.getItem('atlas_a11y') || '{}'); } catch {}
     a11y.darkMode = !document.body.classList.contains('dark-mode');
-    localStorage.setItem('atlas_a11y', JSON.stringify(a11y));
+    // localStorage pode lançar em modo privado (iOS) ou com cota cheia:
+    // o tema deve alternar mesmo sem conseguir persistir.
+    try { localStorage.setItem('atlas_a11y', JSON.stringify(a11y)); } catch {}
     document.body.classList.toggle('dark-mode', !!a11y.darkMode);
     syncThemeButton();
   });

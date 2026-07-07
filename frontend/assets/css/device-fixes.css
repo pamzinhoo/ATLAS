@@ -1,0 +1,127 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   ATLAS — device-fixes.css
+   Camada de compatibilidade entre dispositivos (carregada DEPOIS do main.css).
+   Arquivo aditivo: corrige responsividade, tema e espaçamento sem alterar
+   as regras existentes do main.css (evita conflitos de merge).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Base: comportamento consistente de texto e rolagem ─────────────────── */
+html {
+  -webkit-text-size-adjust: 100%; /* iOS: não inflar texto em landscape */
+  text-size-adjust: 100%;
+}
+
+/* Altura real da tela em navegadores mobile (barra de endereço dinâmica).
+   dvh acompanha a UI do navegador; vh fica como fallback p/ browsers antigos. */
+@supports (height: 100dvh) {
+  #app { height: 100dvh; }
+  #login-page { min-height: 100dvh; }
+  .modal { max-height: 90dvh; }
+  .cfg-modal { max-height: 88dvh; }
+}
+
+/* ── 2. Safe areas (iPhone notch / Android gesto) ──────────────────────────── */
+@supports (padding: env(safe-area-inset-left)) {
+  #header {
+    padding-left: calc(12px + env(safe-area-inset-left));
+    padding-right: calc(12px + env(safe-area-inset-right));
+  }
+  #sidebar { padding-bottom: env(safe-area-inset-bottom); }
+  #content-panel { padding-bottom: env(safe-area-inset-bottom); }
+  .modal-overlay {
+    padding: calc(10px + env(safe-area-inset-top))
+             calc(10px + env(safe-area-inset-right))
+             calc(10px + env(safe-area-inset-bottom))
+             calc(10px + env(safe-area-inset-left));
+  }
+}
+
+/* ── 3. Modal de Configurações: fim do conteúdo cortado ────────────────────────
+   O .modal é flex-column; quando a altura da tela é pequena os filhos
+   (.cfg-section, .modal-header) ENCOLHEM e o texto é clipado (bug do print
+   "Perfil" cortado). flex-shrink:0 garante que cada seção mantenha a altura
+   natural e a rolagem aconteça no modal, nunca dentro do card. */
+.modal > * { flex-shrink: 0; }
+.cfg-modal .cfg-section { flex-shrink: 0; }
+.cfg-modal .modal-header { flex-shrink: 0; }
+
+/* Overlay sempre com respiro nas bordas em qualquer tela */
+.modal-overlay { padding: 10px; }
+
+/* Rolagem suave e sem "scroll chaining" para a página atrás do modal */
+.modal, .cfg-modal {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── 4. Telas estreitas (≤420px): espaçamento e quebra de linha ────────────── */
+@media (max-width: 420px) {
+  .modal { padding: 18px 14px; width: min(500px, 100%); }
+  .cfg-modal { padding: 16px 12px; }
+  .cfg-section { padding: 12px; border-radius: 14px !important; }
+  .cfg-row { flex-wrap: wrap; row-gap: 6px; }
+  .cfg-row .btn { margin-left: auto; }
+  .cfg-label { min-width: 0; }
+  .cfg-value { max-width: 100%; overflow-wrap: anywhere; }
+}
+
+/* Telas muito estreitas (≤340px, ex.: Galaxy Fold fechado) */
+@media (max-width: 340px) {
+  .cfg-section-title { letter-spacing: .04em; font-size: 0.8em; }
+  .modal-header h3 { font-size: 1.05em; }
+}
+
+/* ── 5. Alvos de toque adequados (WCAG 2.5.5 / Android & iOS guidelines) ───── */
+@media (pointer: coarse) {
+  .cfg-toggle-track { min-width: 44px; min-height: 24px; }
+  .cfg-toggle { padding: 8px 0; margin: -8px 0; } /* hitbox 44px sem mudar layout */
+  .modal-close {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cfg-slider { height: 28px; }
+  /* iOS: font-size <16px em campos de texto dispara zoom automático */
+  input[type="text"], input[type="email"], input[type="password"],
+  input[type="search"], input[type="number"], textarea, select {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Slider utilizável em qualquer densidade de tela */
+.cfg-slider { width: 100%; touch-action: pan-y; }
+
+/* ── 6. Tema: garantia de consistência claro/escuro ─────────────────────────
+   color-scheme sincroniza scrollbars, inputs nativos e teclados virtuais
+   com o tema ativo — evita "modal claro com scrollbar escura" e vice-versa. */
+body.dark-mode { color-scheme: dark; }
+body:not(.dark-mode) { color-scheme: light; }
+
+/* Fallback de variáveis para o modal caso um skin não as defina */
+body.dark-mode .modal { background: #1e293b; color: #e2e8f0; }
+
+/* ── 7. Preferências do sistema ────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .atlas-intro { display: none !important; }
+}
+
+/* ── 8. Robustez de layout geral em mobile ─────────────────────────────────── */
+/* Tabelas nunca estouram a largura da tela */
+@media (max-width: 768px) {
+  .table-wrap { max-width: 100%; overflow-x: auto; }
+  img, video, canvas { max-width: 100%; height: auto; }
+}
+
+/* Evita overflow horizontal global por elementos largos esquecidos */
+@media (max-width: 480px) {
+  body { overflow-x: hidden; }
+  #content-area { padding-left: 12px; padding-right: 12px; }
+}
