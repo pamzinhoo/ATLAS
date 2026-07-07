@@ -1234,6 +1234,7 @@ def get_auditoria_global(
     acao: Optional[str] = None,
     perfil: Optional[str] = None,
     usuario_id: Optional[int] = None,
+    nome: Optional[str] = None,
     limit: int = 100,
     db: Session = Depends(get_db),
     _=Depends(admin_only),
@@ -1252,6 +1253,8 @@ def get_auditoria_global(
         query = query.filter(Usuario.perfil == perfil)
     if usuario_id:
         query = query.filter(Auditoria.usuario_id == usuario_id)
+    if nome:
+        query = query.filter(Usuario.nome.ilike(f"%{nome.strip()}%"))
 
     logs = query.limit(min(limit, 500)).all()
     result = []

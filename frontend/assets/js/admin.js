@@ -1311,6 +1311,8 @@ function bindUserButtons(root) {
   });
 }
 
+let _auditNomeDebounce = null;
+
 async function renderSaAuditoria() {
   let escolas = [], logs = [];
   try { [escolas, logs] = await Promise.all([loadAdminEscolas(), api.adminPlatform.auditoria({ limit: 100 })]); } catch {}
@@ -1318,20 +1320,54 @@ async function renderSaAuditoria() {
     const doFilter = async () => {
       const p = { limit: document.getElementById('sa-aud-limit')?.value || 100 };
       const escola = document.getElementById('sa-aud-escola')?.value || '';
-      const ação = document.getElementById('sa-aud-ação')?.value || '';
+      const acao = document.getElementById('sa-aud-acao')?.value || '';
+      const perfil = document.getElementById('sa-aud-perfil')?.value || '';
+      const nome = document.getElementById('sa-aud-nome')?.value?.trim() || '';
       if (escola) p.escola_id = escola;
-      if (ação) p.ação = ação;
+      if (acao) p.acao = acao;
+      if (perfil) p.perfil = perfil;
+      if (nome) p.nome = nome;
       try { renderAuditTable(await api.adminPlatform.auditoria(p)); } catch {}
     };
-    ['sa-aud-escola', 'sa-aud-ação', 'sa-aud-limit'].forEach(id => document.getElementById(id)?.addEventListener('change', doFilter));
+    ['sa-aud-escola', 'sa-aud-acao', 'sa-aud-perfil', 'sa-aud-limit'].forEach(id => document.getElementById(id)?.addEventListener('change', doFilter));
+    document.getElementById('sa-aud-nome')?.addEventListener('input', () => {
+      clearTimeout(_auditNomeDebounce);
+      _auditNomeDebounce = setTimeout(doFilter, 350);
+    });
     document.getElementById('btn-aud-refresh')?.addEventListener('click', doFilter);
     renderAuditTable(logs);
   }, 100);
   return `
-    <div class="page-header"><h2>Auditoria de Diretores/Coordenadores</h2></div>
+    <div class="page-header"><h2>Auditoria de Usuários</h2></div>
+    <p style="margin:-6px 0 14px;color:var(--text-light);font-size:0.9em">Mostra as ações de todos os perfis (admin, diretor, coordenador, professor, aluno, responsável).</p>
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px">
+      <input id="sa-aud-nome" type="text" placeholder="Buscar por nome..." style="${selStyle()}min-width:200px">
       <select id="sa-aud-escola" style="${selStyle()}"><option value="">Todas as escolas</option>${escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select>
-      <select id="sa-aud-ação" style="${selStyle()}"><option value="">Todas as ações</option><option value="login">Login</option><option value="logout">Logout</option><option value="login_google">Login Google</option></select>
+      <select id="sa-aud-perfil" style="${selStyle()}">
+        <option value="">Todos os perfis</option>
+        <option value="admin">Admin</option>
+        <option value="diretor">Diretor</option>
+        <option value="coordenador">Coordenador</option>
+        <option value="professor">Professor</option>
+        <option value="aluno">Aluno</option>
+        <option value="responsavel">Responsável</option>
+      </select>
+      <select id="sa-aud-acao" style="${selStyle()}">
+        <option value="">Todas as ações</option>
+        <option value="login">Login</option>
+        <option value="logout">Logout</option>
+        <option value="login_google">Login Google</option>
+        <option value="login_falha">Falha de login</option>
+        <option value="cadastro">Cadastro</option>
+        <option value="create">Criação</option>
+        <option value="update">Atualização</option>
+        <option value="delete">Exclusão</option>
+        <option value="publish">Publicação</option>
+        <option value="lancar_nota">Nota lançada</option>
+        <option value="editar_nota">Nota editada</option>
+        <option value="chamado_saude_criado">Chamado de saúde criado</option>
+        <option value="chamado_saude_atualizado">Chamado de saúde atualizado</option>
+      </select>
       <select id="sa-aud-limit" style="${selStyle()}"><option value="50">50 registros</option><option value="100" selected>100 registros</option><option value="200">200 registros</option><option value="500">500 registros</option></select>
       <button class="btn btn-secondary btn-sm" id="btn-aud-refresh">Atualizar</button>
     </div>
@@ -1344,15 +1380,16 @@ function renderAuditTable(logs) {
   const badge = { login: 'badge-green', logout: 'badge-yellow', login_google: 'badge-green' };
   wrap.innerHTML = `
     <div class="table-wrap"><table>
-      <thead><tr><th>Data/Hora</th><th>Escola</th><th>Diretor/Coordenador</th><th>Ação</th><th>IP</th></tr></thead>
+      <thead><tr><th>Data/Hora</th><th>Escola</th><th>Usuário</th><th>Perfil</th><th>Ação</th><th>IP</th></tr></thead>
       <tbody>${logs.map(l => `
         <tr>
           <td style="font-size:0.8em;white-space:nowrap">${fmtDate(l.created_at)}</td>
           <td>${esc(l.escola_nome || 'Sem escola vinculada')}</td>
           <td><strong>${esc(l.usuario_nome || '-')}</strong></td>
-          <td><span class="badge ${badge[l.ação] || 'badge-blue'}">${esc(l.ação)}</span></td>
+          <td><span class="badge badge-gray">${esc(l.usuario_perfil || '-')}</span></td>
+          <td><span class="badge ${badge[l.acao] || 'badge-blue'}">${esc(l.acao)}</span></td>
           <td style="font-size:0.8em;color:var(--text-light)">${esc(l.ip || '-')}</td>
-        </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:30px">Nenhum registro encontrado</td></tr>'}</tbody>
+        </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:30px">Nenhum registro encontrado</td></tr>'}</tbody>
     </table></div>
     <div style="font-size:0.86em;color:var(--text-light);margin-top:8px;text-align:right">${logs.length} registro(s)</div>`;
 }
