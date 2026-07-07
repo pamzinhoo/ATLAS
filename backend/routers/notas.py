@@ -5,9 +5,10 @@ from typing import List, Optional
 import io
 from xml.sax.saxutils import escape as _xesc
 from database import get_db
-from models.models import Nota, Aluno, Disciplina, Auditoria, Usuario, Frequencia
+from models.models import Nota, Aluno, Disciplina, Auditoria, Responsavel, Usuario, Frequencia
 from schemas.schemas import NotaCreate, NotaOut, NotaUpdate
 from services import notas_service
+from services.notificacoes import criar_notificacao
 from utils.security import get_current_user, require_perfil
 
 router = APIRouter(tags=["Notas"])
@@ -68,6 +69,30 @@ def _ensure_professor_disciplina(current_user: Usuario, disciplina_id: int):
         return
     if disciplina_id not in _professor_disciplina_ids(current_user):
         raise HTTPException(403, "Sem permissao para esta disciplina")
+
+
+def _notificar_nota(db: Session, aluno: Aluno, disciplina_nome: str, bimestre: int):
+    """Avisa o aluno e seus responsaveis que uma nota foi lancada/atualizada."""
+    if not aluno.usuario_id:
+        return
+    criar_notificacao(
+        db,
+        usuario_id=aluno.usuario_id,
+        titulo="Nota lançada",
+        mensagem=f"{disciplina_nome} - {bimestre}° bimestre foi atualizado.",
+        tipo="nota",
+        link="#notas",
+    )
+    for resp in aluno.responsaveis:
+        if resp.usuario_id:
+            criar_notificacao(
+                db,
+                usuario_id=resp.usuario_id,
+                titulo="Nota lançada",
+                mensagem=f"{disciplina_nome} - {bimestre}° bimestre foi atualizado.",
+                tipo="nota",
+                link="#notas",
+            )
 
 
 def _ensure_disciplina_do_aluno(db: Session, aluno: Aluno, disciplina_id: int):
@@ -175,6 +200,8 @@ def create_nota(
                     tabela_afetada="notas", dados_novos=body.model_dump())
     db.add(log)
     notas_service.recalcular_media(db, body.aluno_id, body.disciplina_id, body.bimestre, body.ano_letivo)
+    disciplina = db.query(Disciplina).filter(Disciplina.id == body.disciplina_id).first()
+    _notificar_nota(db, aluno, disciplina.nome if disciplina else "Disciplina", body.bimestre)
     db.commit()
     db.refresh(nota)
     return nota
@@ -206,6 +233,8 @@ def update_nota(
                     dados_anteriores=dados_anteriores, dados_novos=body.model_dump())
     db.add(log)
     notas_service.recalcular_media(db, nota.aluno_id, nota.disciplina_id, nota.bimestre, nota.ano_letivo)
+    disciplina = db.query(Disciplina).filter(Disciplina.id == nota.disciplina_id).first()
+    _notificar_nota(db, aluno, disciplina.nome if disciplina else "Disciplina", nota.bimestre)
     db.commit()
     db.refresh(nota)
     return nota

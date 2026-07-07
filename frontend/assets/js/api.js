@@ -322,7 +322,6 @@ export const api = {
     contratos:      ()           => request('GET',  '/contracts/admin'),
     atualizarContratoStatus: (id, status) => request('PATCH', `/contracts/admin/${id}/status`, { status }),
     excluirContrato: (id)        => request('DELETE', `/contracts/admin/${id}`),
-    resetAllData:   ()           => request('POST', '/admin-global/sistema/reset-all-data'),
     planos:         ()           => request('GET',  '/admin-global/planos'),
     criarPlano:     (body)       => request('POST', '/admin-global/planos', body),
     atualizarPlano: (id, body)   => request('PUT',  `/admin-global/planos/${id}`, body),
@@ -347,7 +346,7 @@ export const api = {
     criarTurma:        (body)       => request('POST', '/coordenador/turmas', body),
     deletarTurma:      (id)         => request('DELETE', `/coordenador/turmas/${id}`),
     alunos:            ()           => request('GET',  '/coordenador/alunos'),
-    centralPedagogica: ()           => request('GET',  '/coordenador/central-pedagogica'),
+    centralPedagogica: (turmaId)    => request('GET',  '/coordenador/central-pedagogica' + (turmaId ? '?turma_id=' + turmaId : '')),
     designarAluno:     (alunoId, turmaId) => request('PUT', `/coordenador/alunos/${alunoId}/turma`, { turma_id: turmaId }),
     professores:       ()           => request('GET',  '/coordenador/professores'),
     disciplinas:       (turmaId)    => request('GET',  `/coordenador/disciplinas?turma_id=${turmaId || ''}`),
@@ -386,6 +385,7 @@ export const api = {
   saude: {
     list: (params = {}) => request('GET', '/saude/chamados?' + new URLSearchParams(params)),
     create: (body) => request('POST', '/saude/chamados', body),
+    update: (id, body) => request('PUT', `/saude/chamados/${id}`, body),
   },
   suporte: {
     list: (params = {}) => request('GET', '/suporte/tickets?' + new URLSearchParams(params)),

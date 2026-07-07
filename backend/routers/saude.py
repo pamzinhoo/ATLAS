@@ -5,8 +5,10 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.models import Auditoria, ChamadoSaude, Usuario
-from schemas.schemas import ChamadoSaudeCreate
+from schemas.schemas import ChamadoSaudeCreate, ChamadoSaudeUpdate
 from utils.security import get_current_user, require_perfil, clamp_pagination
+
+STATUS_VALIDOS = {"pendente", "agendado", "em_atendimento", "concluido"}
 
 router = APIRouter(tags=["Saude"])
 
@@ -75,30 +77,40 @@ def listar_chamados_saude(
 
     if perfil in {"aluno", "responsavel"}:
         q = q.filter(ChamadoSaude.solicitante_id == current_user.id)
-    elif perfil in {"coordenador", "diretor"}:
-        if not escola_id:
-            raise HTTPException(403, "Usuario sem escola vinculada")
-        q = q.filter(ChamadoSaude.escola_id == escola_id)
+    elif perfil in {"coordenador", "diretor", "admin"}:
+        if perfil != "admin":
+            if not escola_id:
+                raise HTTPException(403, "Usuario sem escola vinculada")
+            q = q.filter(ChamadoSaude.escola_id == escola_id)
     else:
         raise HTTPException(403, "Acesso negado")
 
     limit, offset = clamp_pagination(limit, offset, 200)
     chamados = q.offset(offset).limit(limit).all()
 
-    if perfil in {"coordenador", "diretor"}:
+    if perfil in {"coordenador", "diretor", "admin"}:
         return [
             {
+                "id": item.id,
                 "protocolo": item.protocolo,
                 "categoria": item.categoria,
                 "descricao": item.descricao,
                 "data": item.created_at,
                 "status": item.status,
+                "solicitante_nome": item.solicitante.nome if item.solicitante else None,
+                "perfil_solicitante": item.solicitante.perfil.value if item.solicitante else None,
+                "turma": (
+                    item.solicitante.aluno.turma.nome
+                    if item.solicitante and item.solicitante.aluno and item.solicitante.aluno.turma
+                    else None
+                ),
             }
             for item in chamados
         ]
 
     return [
         {
+            "id": item.id,
             "protocolo": item.protocolo,
             "categoria": item.categoria,
             "descricao": item.descricao,
@@ -107,3 +119,36 @@ def listar_chamados_saude(
         }
         for item in chamados
     ]
+
+
+@router.put("/chamados/{chamado_id}")
+def atualizar_chamado_saude(
+    chamado_id: int,
+    body: ChamadoSaudeUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+):
+    chamado = db.query(ChamadoSaude).filter(ChamadoSaude.id == chamado_id).first()
+    if not chamado:
+        raise HTTPException(404, "Chamado nao encontrado")
+
+    if current_user.perfil.value != "admin":
+        escola_id = _normalize_school_id(current_user)
+        if not escola_id or chamado.escola_id != escola_id:
+            raise HTTPException(403, "Acesso negado: chamado de outra escola")
+
+    novo_status = (body.status or "").strip().lower()
+    if novo_status not in STATUS_VALIDOS:
+        raise HTTPException(400, "Status invalido")
+
+    chamado.status = novo_status
+    db.add(Auditoria(
+        escola_id=chamado.escola_id,
+        usuario_id=current_user.id,
+        acao="chamado_saude_atualizado",
+        tabela_afetada="chamados_saude",
+        registro_id=chamado.id,
+        dados_novos={"status": novo_status},
+    ))
+    db.commit()
+    return {"message": "Chamado atualizado", "status": novo_status}

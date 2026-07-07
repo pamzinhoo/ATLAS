@@ -28,9 +28,19 @@ function statusBadge(status) {
     resolvido: 'badge-green',
     encerrado: 'badge-gray',
     pendente: 'badge-yellow',
+    agendado: 'badge-blue',
+    em_atendimento: 'badge-yellow',
+    concluido: 'badge-green',
   };
   return `<span class="badge ${map[status] || 'badge-blue'}">${esc(status || '-')}</span>`;
 }
+
+const SAUDE_STATUS_LABELS = {
+  pendente: 'Pendente',
+  agendado: 'Agendado',
+  em_atendimento: 'Em atendimento',
+  concluido: 'Concluido',
+};
 
 function refresh(route) {
   window.atlasNav?.(route);
@@ -265,6 +275,7 @@ export async function renderPrompt3Saude() {
   const perfil = auth.getPerfil();
   const canCreate = ['aluno', 'responsavel'].includes(perfil);
   const canView = ['aluno', 'responsavel', 'coordenador', 'diretor', 'admin'].includes(perfil);
+  const isGestor = ['coordenador', 'diretor', 'admin'].includes(perfil);
 
   if (perfil === 'professor') {
     return `<div class="page-header"><h2>Saúde</h2></div><div class="card"><p style="color:var(--text-light)">Professor não possui acesso a este módulo.</p></div>`;
@@ -291,14 +302,41 @@ export async function renderPrompt3Saude() {
         alert(e.message);
       }
     });
+    document.querySelectorAll('[data-p3-saude-save]').forEach(btn => btn.addEventListener('click', async () => {
+      const chamadoId = btn.dataset.p3SaudeSave;
+      const status = document.getElementById(`p3-saude-status-${chamadoId}`)?.value || 'pendente';
+      try {
+        await api.saude.update(chamadoId, { status });
+        notify.success('Chamado atualizado com sucesso.');
+        refresh('saude');
+      } catch (e) {
+        alert(e.message);
+      }
+    }));
   }, 50);
 
-  const headers = perfil === 'admin'
-    ? '<th>Data</th><th>Protocolo</th><th>Categoria</th><th>Descricao</th><th>Status</th><th>Solicitante</th><th>Perfil</th>'
+  const headers = isGestor
+    ? '<th>Data</th><th>Protocolo</th><th>Solicitante</th><th>Turma</th><th>Categoria</th><th>Descricao</th><th>Status</th><th>Acoes</th>'
     : '<th>Data</th><th>Protocolo</th><th>Categoria</th><th>Descricao</th><th>Status</th>';
 
-  const rows = chamados.map(c => perfil === 'admin'
-    ? `<tr><td>${fmtDate(c.data)}</td><td><strong>${esc(c.protocolo)}</strong></td><td>${esc(c.categoria)}</td><td>${esc(c.descricao)}</td><td>${statusBadge(c.status)}</td><td>${esc(c.solicitante_nome || '-')}</td><td>${esc(c.perfil_solicitante || '-')}</td></tr>`
+  const statusOptions = (current) => Object.entries(SAUDE_STATUS_LABELS)
+    .map(([value, label]) => `<option value="${value}" ${current === value ? 'selected' : ''}>${label}</option>`)
+    .join('');
+
+  const rows = chamados.map(c => isGestor
+    ? `<tr>
+        <td style="white-space:nowrap">${fmtDate(c.data)}</td>
+        <td><strong>${esc(c.protocolo)}</strong></td>
+        <td>${esc(c.solicitante_nome || '-')}${c.perfil_solicitante ? `<br><small style="color:var(--text-light)">${esc(c.perfil_solicitante)}</small>` : ''}</td>
+        <td>${esc(c.turma || '-')}</td>
+        <td>${esc(c.categoria)}</td>
+        <td>${esc(c.descricao)}</td>
+        <td>${statusBadge(c.status)}</td>
+        <td>
+          <select id="p3-saude-status-${c.id}" style="padding:6px 8px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:0.9em;margin-bottom:6px">${statusOptions(c.status)}</select>
+          <button class="btn btn-primary btn-sm" data-p3-saude-save="${c.id}">Salvar</button>
+        </td>
+      </tr>`
     : `<tr><td>${fmtDate(c.data)}</td><td><strong>${esc(c.protocolo)}</strong></td><td>${esc(c.categoria)}</td><td>${esc(c.descricao)}</td><td>${statusBadge(c.status)}</td></tr>`
   ).join('');
 
@@ -317,7 +355,7 @@ export async function renderPrompt3Saude() {
       <div class="table-wrap">
         <table>
           <thead><tr>${headers}</tr></thead>
-          <tbody>${rows || `<tr><td colspan="${perfil === 'admin' ? 7 : 5}" style="text-align:center;color:var(--text-light);padding:24px">Nenhum chamado encontrado.</td></tr>`}</tbody>
+          <tbody>${rows || `<tr><td colspan="${isGestor ? 8 : 5}" style="text-align:center;color:var(--text-light);padding:24px">Nenhum chamado encontrado.</td></tr>`}</tbody>
         </table>
       </div>
     </div>`;

@@ -17,16 +17,26 @@ function scheduleReconnect() {
   reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
 }
 
+function refreshRouteIfOpen(rota) {
+  if (!rota) return;
+  router.invalidate(rota);
+  if (window.atlasCurrentRoute === rota) {
+    router.navigate(rota, { forceRefresh: true });
+  }
+}
+
 function handleMessage(payload) {
   if (payload?.type === 'notificacao_nova') {
     if (payload.titulo) notify.info(payload.titulo);
     window.dispatchEvent(new CustomEvent('atlas:notificacoes-atualizadas'));
-  }
-  if (payload?.type === 'conteudo_removido' && payload.rota) {
-    router.invalidate(payload.rota);
-    if (window.atlasCurrentRoute === payload.rota) {
-      router.navigate(payload.rota, { forceRefresh: true });
+    // Avisos (comunicados) chegam via notificacao_nova, um por destinatario -
+    // sem isso a lista so atualiza quando o usuario sai e volta pra pagina.
+    if (payload.tipo === 'comunicado' || payload.tipo === 'comunicado_global') {
+      refreshRouteIfOpen('avisos');
     }
+  }
+  if (payload?.type === 'conteudo_novo' || payload?.type === 'conteudo_removido') {
+    refreshRouteIfOpen(payload.rota);
   }
 }
 

@@ -357,6 +357,7 @@ def delete_disciplina(
 
 @router.get("/central-pedagogica", response_model=CentralPedagogicaOut)
 def get_central_pedagogica(
+    turma_id: Optional[int] = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_coord_features),
 ):
@@ -367,6 +368,7 @@ def get_central_pedagogica(
     justificativas_q = db.query(Justificativa).join(Aluno, Justificativa.aluno_id == Aluno.id).join(Usuario, Aluno.usuario_id == Usuario.id)
     reservas_q = db.query(Reserva).join(Professor, Reserva.professor_id == Professor.id).join(Usuario, Professor.usuario_id == Usuario.id)
 
+    escola_id = None
     if current_user.perfil.value != "admin":
         escola_id = _require_user_school(current_user)
         alunos_q = alunos_q.filter(Usuario.escola_id == escola_id)
@@ -374,10 +376,22 @@ def get_central_pedagogica(
         justificativas_q = justificativas_q.filter(Usuario.escola_id == escola_id)
         reservas_q = reservas_q.filter(Usuario.escola_id == escola_id)
 
+    turmas_q = db.query(Turma).order_by(Turma.nome)
+    if escola_id:
+        turmas_q = turmas_q.filter(Turma.escola_id == escola_id)
+    turmas_disponiveis = turmas_q.all()
+
+    if turma_id:
+        turma = next((t for t in turmas_disponiveis if t.id == turma_id), None)
+        if not turma:
+            raise HTTPException(404, "Turma nao encontrada")
+        alunos_q = alunos_q.filter(Aluno.turma_id == turma_id)
+
     alunos = alunos_q.order_by(Usuario.nome).all()
     aluno_ids = [a.id for a in alunos]
     medias = {}
     frequencias = {}
+    faltas_por_aluno = {}
     if aluno_ids:
         medias = dict(
             db.query(Nota.aluno_id, func.round(cast(func.avg(Nota.media), Numeric), 2))
@@ -397,7 +411,9 @@ def get_central_pedagogica(
         )
         for aluno_id, total, presentes in freq_rows:
             if total:
-                frequencias[aluno_id] = round((presentes or 0) * 100 / total, 2)
+                presentes = presentes or 0
+                frequencias[aluno_id] = round(presentes * 100 / total, 2)
+                faltas_por_aluno[aluno_id] = total - presentes
 
     responsaveis = {}
     if aluno_ids:
@@ -416,21 +432,32 @@ def get_central_pedagogica(
         frequencia = frequencias.get(aluno.id)
         media = medias.get(aluno.id)
         tem_responsavel = aluno.id in responsaveis
+        nivel_risco = "ok"
         if frequencia is not None and frequencia < 75:
             motivos.append("frequencia abaixo de 75%")
-        if media is not None and media < 6:
+            nivel_risco = "alto"
+        if media is not None and media < 5:
+            motivos.append("media abaixo de 5")
+            nivel_risco = "alto"
+        elif media is not None and media < 6:
             motivos.append("media abaixo de 6")
+            if nivel_risco != "alto":
+                nivel_risco = "medio"
         if not tem_responsavel:
             motivos.append("sem responsavel vinculado")
+            if nivel_risco == "ok":
+                nivel_risco = "medio"
 
         if motivos:
             alunos_em_risco.append({
                 "id": aluno.id,
                 "nome": aluno.usuario.nome,
                 "turma": aluno.turma.nome if aluno.turma else "Sem turma",
+                "turma_id": aluno.turma_id,
                 "frequencia": frequencia,
                 "media": media,
                 "motivos": motivos,
+                "nivel_risco": nivel_risco,
             })
 
         if not tem_responsavel:
@@ -440,6 +467,24 @@ def get_central_pedagogica(
                 "matricula": aluno.matricula,
                 "turma": aluno.turma.nome if aluno.turma else "Sem turma",
             })
+
+    alunos_em_risco.sort(key=lambda x: {"alto": 0, "medio": 1}.get(x["nivel_risco"], 2))
+
+    alunos_em_atencao = sorted(
+        (
+            {
+                "id": aluno.id,
+                "nome": aluno.usuario.nome,
+                "turma": aluno.turma.nome if aluno.turma else "Sem turma",
+                "turma_id": aluno.turma_id,
+                "frequencia": frequencias.get(aluno.id),
+                "faltas": faltas_por_aluno.get(aluno.id),
+            }
+            for aluno in alunos
+            if faltas_por_aluno.get(aluno.id, 0) > 0
+        ),
+        key=lambda x: (-(x["faltas"] or 0), x["frequencia"] if x["frequencia"] is not None else 100),
+    )[:10]
 
     professores = professores_q.order_by(Usuario.nome).all()
     professores_pendentes = []
@@ -537,8 +582,11 @@ def get_central_pedagogica(
     return {
         "cards": cards,
         "alunos_em_risco": alunos_em_risco[:10],
+        "alunos_em_atencao": alunos_em_atencao,
         "professores_pendentes": professores_pendentes[:10],
         "justificativas_pendentes": justificativas_pendentes,
         "reservas_pendentes": reservas_pendentes,
         "responsaveis_nao_vinculados": responsaveis_nao_vinculados[:10],
+        "turmas": [{"id": t.id, "nome": t.nome} for t in turmas_disponiveis],
+        "turma_id": turma_id,
     }

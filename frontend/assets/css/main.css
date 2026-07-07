@@ -2947,6 +2947,13 @@ body:not(.dark-mode) .nav-submenu {
 body:not(.dark-mode) .nav-subitem {
   color: #52647d !important;
 }
+body:not(.dark-mode) .nav-section-label {
+  color: #5b7089 !important;
+}
+body:not(.dark-mode) .nav-item.nav-group .nav-label::after {
+  color: #1f6fb2 !important;
+  background: rgba(31,111,178,.14) !important;
+}
 body:not(.dark-mode) #content-panel,
 body:not(.dark-mode) #content-area,
 body:not(.dark-mode) #page-content,

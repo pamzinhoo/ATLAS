@@ -346,6 +346,71 @@ function bindCentralPage() {
       window.atlasNav?.(btn.dataset.centralGo);
     });
   });
+  document.getElementById('central-turma-filter')?.addEventListener('change', async (e) => {
+    const turmaId = e.target.value;
+    const riscoArea = document.getElementById('central-alunos-risco');
+    const atencaoArea = document.getElementById('central-alunos-atencao');
+    if (riscoArea) riscoArea.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+    if (atencaoArea) atencaoArea.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+    try {
+      const central = await api.coordenador.centralPedagogica(turmaId || null);
+      if (riscoArea) riscoArea.innerHTML = renderAlunosRiscoList(central.alunos_em_risco);
+      if (atencaoArea) atencaoArea.innerHTML = renderAlunosAtencaoList(central.alunos_em_atencao);
+      const card = document.getElementById('central-card-alunos-risco');
+      if (card) card.textContent = (central.cards || []).find(c => c.chave === 'alunos_risco')?.valor ?? central.alunos_em_risco.length;
+    } catch (err) {
+      if (riscoArea) riscoArea.innerHTML = `<div class="card"><p style="margin:0;color:#dc2626">${esc(err.message)}</p></div>`;
+    }
+  });
+}
+
+function renderSimpleList(items, emptyText, formatter) {
+  if (!items?.length) {
+    return `<div class="card"><p style="margin:0;color:var(--text-light)">${esc(emptyText)}</p></div>`;
+  }
+  return `
+    <div style="display:grid;gap:10px">
+      ${items.map(item => `
+        <div class="card" style="padding:14px 16px">
+          ${formatter(item)}
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderAlunosRiscoList(items) {
+  return renderSimpleList(items, 'Nenhum aluno em risco com base nos dados atuais.', (item) => `
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+      <div>
+        <div style="font-weight:800">${esc(item.nome)}</div>
+        <div style="font-size:13px;color:var(--text-light);margin-top:4px">${esc(item.turma || 'Sem turma')}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+          ${badge(item.nivel_risco === 'alto' ? 'Risco alto' : 'Risco medio', item.nivel_risco === 'alto' ? 'danger' : 'warning')}
+          ${(item.motivos || []).map(motivo => badge(motivo, 'neutral')).join('')}
+        </div>
+      </div>
+      <div style="text-align:right;font-size:13px;color:var(--text-light)">
+        <div>Freq: ${item.frequencia != null ? `${esc(item.frequencia)}%` : '-'}</div>
+        <div>Media: ${item.media != null ? esc(item.media) : '-'}</div>
+      </div>
+    </div>
+  `);
+}
+
+function renderAlunosAtencaoList(items) {
+  return renderSimpleList(items, 'Nenhum aluno com faltas relevantes no momento.', (item) => `
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+      <div>
+        <div style="font-weight:800">${esc(item.nome)}</div>
+        <div style="font-size:13px;color:var(--text-light);margin-top:4px">${esc(item.turma || 'Sem turma')}</div>
+      </div>
+      <div style="text-align:right;font-size:13px;color:var(--text-light)">
+        <div style="font-weight:800;color:#b91c1c">${item.faltas} falta${item.faltas === 1 ? '' : 's'}</div>
+        <div>Freq: ${item.frequencia != null ? `${esc(item.frequencia)}%` : '-'}</div>
+      </div>
+    </div>
+  `);
 }
 
 export async function renderCentralPedagogica() {
@@ -357,21 +422,6 @@ export async function renderCentralPedagogica() {
   }
 
   setTimeout(bindCentralPage, 0);
-
-  const renderSimpleList = (items, emptyText, formatter) => {
-    if (!items?.length) {
-      return `<div class="card"><p style="margin:0;color:var(--text-light)">${esc(emptyText)}</p></div>`;
-    }
-    return `
-      <div style="display:grid;gap:10px">
-        ${items.map(item => `
-          <div class="card" style="padding:14px 16px">
-            ${formatter(item)}
-          </div>
-        `).join('')}
-      </div>
-    `;
-  };
 
   return `
     <div class="page-header" style="margin-bottom:18px">
@@ -385,7 +435,7 @@ export async function renderCentralPedagogica() {
       ${(central.cards || []).map(card => `
         <section class="card" style="background:linear-gradient(180deg,rgba(15,23,42,.98),rgba(30,58,95,.94));color:#fff;min-height:142px">
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.8">${esc(card.titulo)}</div>
-          <div style="font-size:2rem;font-weight:900;margin:10px 0 6px">${esc(card.valor)}</div>
+          <div style="font-size:2rem;font-weight:900;margin:10px 0 6px" ${card.chave === 'alunos_risco' ? 'id="central-card-alunos-risco"' : ''}>${esc(card.valor)}</div>
           <div style="font-size:13px;line-height:1.5;opacity:.88">${esc(card.descricao)}</div>
         </section>
       `).join('')}
@@ -394,20 +444,23 @@ export async function renderCentralPedagogica() {
     <div style="display:grid;grid-template-columns:1.2fr .8fr;gap:16px;align-items:start">
       <div style="display:grid;gap:16px">
         <section>
-          <div class="page-header" style="margin-bottom:10px"><h3 style="margin:0;font-size:1rem">Alunos em risco</h3><button class="btn btn-secondary btn-sm" data-central-go="alunos" type="button">Abrir alunos</button></div>
-          ${renderSimpleList(central.alunos_em_risco, 'Nenhum aluno em risco com base nos dados atuais.', (item) => `
-            <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
-              <div>
-                <div style="font-weight:800">${esc(item.nome)}</div>
-                <div style="font-size:13px;color:var(--text-light);margin-top:4px">${esc(item.turma || 'Sem turma')}</div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">${(item.motivos || []).map(motivo => badge(motivo, 'danger')).join('')}</div>
-              </div>
-              <div style="text-align:right;font-size:13px;color:var(--text-light)">
-                <div>Freq: ${item.frequencia != null ? `${esc(item.frequencia)}%` : '-'}</div>
-                <div>Media: ${item.media != null ? esc(item.media) : '-'}</div>
-              </div>
+          <div class="page-header" style="margin-bottom:10px;flex-wrap:wrap;gap:10px">
+            <h3 style="margin:0;font-size:1rem">Alunos em risco</h3>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="central-turma-filter" style="padding:7px 10px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:0.85em">
+                <option value="">Todas as turmas</option>
+                ${(central.turmas || []).map(t => `<option value="${t.id}" ${central.turma_id === t.id ? 'selected' : ''}>${esc(t.nome)}</option>`).join('')}
+              </select>
+              <button class="btn btn-secondary btn-sm" data-central-go="alunos" type="button">Abrir alunos</button>
             </div>
-          `)}
+          </div>
+          <div id="central-alunos-risco">${renderAlunosRiscoList(central.alunos_em_risco)}</div>
+        </section>
+
+        <section>
+          <div class="page-header" style="margin-bottom:10px"><h3 style="margin:0;font-size:1rem">Alunos em atenção</h3></div>
+          <p style="margin:-4px 0 10px;font-size:12px;color:var(--text-light)">Alunos com mais faltas — pré-visualização para evitar evasão escolar.</p>
+          <div id="central-alunos-atencao">${renderAlunosAtencaoList(central.alunos_em_atencao)}</div>
         </section>
 
         <section>

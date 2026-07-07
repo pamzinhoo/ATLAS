@@ -257,6 +257,12 @@ class ChamadoSaudeCreate(BaseModel):
     descricao: str = Field(min_length=10, max_length=3000)
 
 
+class ChamadoSaudeUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str = Field(max_length=20)
+
+
 # ── Turma ─────────────────────────────────────────────────────────────────────
 class TurmaBase(BaseModel):
     nome: str
@@ -363,10 +369,13 @@ class CentralCardOut(BaseModel):
 class CentralPedagogicaOut(BaseModel):
     cards: List[CentralCardOut]
     alunos_em_risco: List[dict]
+    alunos_em_atencao: List[dict] = []
     professores_pendentes: List[dict]
     justificativas_pendentes: List[dict]
     reservas_pendentes: List[dict]
     responsaveis_nao_vinculados: List[dict]
+    turmas: List[dict] = []
+    turma_id: Optional[int] = None
 
 
 # ── Professor ─────────────────────────────────────────────────────────────────

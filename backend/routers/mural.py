@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import Optional
 import os, uuid
 from database import get_db
-from models.models import Aluno, Disciplina, MuralPost, Turma, Usuario
+from models.models import Aluno, Disciplina, MuralPost, Responsavel, Turma, Usuario
 from services import realtime, storage
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
@@ -22,6 +22,23 @@ def _school_id(current_user: Usuario):
     if not escola_id:
         raise HTTPException(403, "Usuario sem escola vinculada")
     return escola_id
+
+
+def _recipient_usuario_ids(db: Session, escola_id: int, turma_id: Optional[int]) -> list[int]:
+    """Usuario_id dos alunos (e respectivos responsaveis) que devem ver o post:
+    da turma informada, ou da escola inteira quando o post nao e de uma turma especifica."""
+    alunos_q = db.query(Aluno).join(Usuario, Aluno.usuario_id == Usuario.id).filter(Usuario.escola_id == escola_id)
+    if turma_id:
+        alunos_q = alunos_q.filter(Aluno.turma_id == turma_id)
+    alunos = alunos_q.all()
+    aluno_ids = [a.id for a in alunos]
+    usuario_ids = [a.usuario_id for a in alunos]
+    if aluno_ids:
+        resp_ids = [
+            row[0] for row in db.query(Responsavel.usuario_id).filter(Responsavel.aluno_id.in_(aluno_ids)).all()
+        ]
+        usuario_ids.extend(resp_ids)
+    return usuario_ids
 
 
 def _ensure_turma_access(db: Session, turma_id: Optional[int], current_user: Usuario):
@@ -132,6 +149,10 @@ async def create_post(
     db.add(post)
     db.commit()
     db.refresh(post)
+
+    for usuario_id in _recipient_usuario_ids(db, current_user.escola_id, turma_id):
+        realtime.push_to_user(usuario_id, {"type": "conteudo_novo", "rota": "mural"})
+
     return {"id": post.id, "titulo": post.titulo}
 
 
@@ -166,8 +187,6 @@ def delete_post(
     escola_id = post.escola_id
     db.delete(post)
     db.commit()
-    alunos_query = db.query(Aluno).filter(Aluno.turma_id == turma_id) if turma_id \
-        else db.query(Aluno).join(Usuario, Aluno.usuario_id == Usuario.id).filter(Usuario.escola_id == escola_id)
-    for aluno in alunos_query.all():
-        realtime.push_to_user(aluno.usuario_id, {"type": "conteudo_removido", "rota": "mural"})
+    for usuario_id in _recipient_usuario_ids(db, escola_id, turma_id):
+        realtime.push_to_user(usuario_id, {"type": "conteudo_removido", "rota": "mural"})
     return {"ok": True}

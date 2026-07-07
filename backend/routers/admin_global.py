@@ -23,7 +23,7 @@ from sqlalchemy import or_, func
 from sqlalchemy.orm import Session, selectinload
 
 from config import settings
-from database import DATABASE_URL, get_db, Base, engine
+from database import DATABASE_URL, get_db
 from models.models import (
     Auditoria,
     ChatMensagem,
@@ -1579,20 +1579,3 @@ def baixar_backup(filename: str, _=Depends(admin_only)):
         raise HTTPException(404, "Backup nao encontrado")
     return FileResponse(str(path), filename=filename, media_type="application/octet-stream")
 
-@router.post("/sistema/reset-test-data")
-def reset_test_data(_=Depends(admin_only)):
-    if not settings.dangerous_admin_actions_allowed():
-        raise HTTPException(403, "Reset de dados esta habilitado apenas em desenvolvimento local explicito.")
-    from seed import seed
-
-    seed(reset=True)
-    return {"message": "Banco limpo."}
-
-
-@router.post("/sistema/reset-all-data")
-def reset_all_data(_=Depends(admin_only)):
-    if not settings.dangerous_admin_actions_allowed():
-        raise HTTPException(403, "Reset total esta habilitado apenas em desenvolvimento local explicito.")
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
-    return {"message": "Banco totalmente limpo."}
