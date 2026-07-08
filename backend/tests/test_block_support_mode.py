@@ -330,3 +330,11 @@ def test_bloqueio_de_modo_suporte_registra_impersonated_by_na_auditoria(client, 
     assert log is not None
     assert log.dados_novos.get("impersonated_by") == 1
     assert log.dados_novos.get("path") == "/api/coordenador/turmas"
+
+
+def test_cantina_bloqueia_modo_suporte(client, db):
+    ctx = _montar_escola(db)
+    h = support_headers(ctx["diretor"])
+    _assert_blocked(client.post("/api/cantina/produtos", json={
+        "nome": "Suco", "valor": 3.0, "quantidade_disponivel": 5,
+    }, headers=h))

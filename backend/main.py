@@ -14,7 +14,7 @@ from middleware.security import CsrfProtectionMiddleware, SecurityHeadersMiddlew
 from models.models import ContractLead, EmailVerificationToken, MFABackupCode, PasswordResetToken, MagicLinkToken, RefreshToken, TransferenciaAluno, Usuario
 from routers import auth, notas, frequencia, comunicados, chat, realtime, biblioteca, ranking, calendario, cronograma, laboratorios, admin, contracts
 from routers import admin_global, coordenador
-from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte, transferencias, atividades
+from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte, transferencias, atividades, cantina
 from services import storage
 from services import realtime as realtime_service
 from utils.security import get_current_user
@@ -612,6 +612,7 @@ app.include_router(push_notifications.router, prefix="/api/push")
 app.include_router(saude.router,              prefix="/api/saude")
 app.include_router(suporte.router,            prefix="/api/suporte")
 app.include_router(transferencias.router,     prefix="/api/transferencias")
+app.include_router(cantina.router,            prefix="/api/cantina")
 
 
 @app.get("/")

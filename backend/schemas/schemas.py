@@ -267,6 +267,25 @@ class ChamadoSaudeUpdate(BaseModel):
     status: str = Field(max_length=20)
 
 
+# ── Cantina ───────────────────────────────────────────────────────────────────
+class CantinaProdutoCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str = Field(min_length=2, max_length=200)
+    descricao: Optional[str] = Field(default=None, max_length=1000)
+    categoria: Optional[str] = Field(default=None, max_length=100)
+    valor: float = Field(gt=0, le=1000)
+    quantidade_disponivel: int = Field(default=0, ge=0, le=100000)
+
+
+class CantinaProdutoOut(CantinaProdutoCreate):
+    id: int
+    ativo: bool
+
+    class Config:
+        from_attributes = True
+
+
 # ── Turma ─────────────────────────────────────────────────────────────────────
 class TurmaBase(BaseModel):
     nome: str

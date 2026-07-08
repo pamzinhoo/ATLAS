@@ -260,6 +260,12 @@ export const api = {
     emprestar: (body) => request('POST', '/biblioteca/emprestimos', body),
     devolver: (id, data) => request('PUT', `/biblioteca/emprestimos/${id}/devolver?data_real=${data}`),
   },
+  cantina: {
+    produtos: (params = {}) => request('GET', '/cantina/produtos?' + new URLSearchParams(params)),
+    criarProduto: (body) => request('POST', '/cantina/produtos', body),
+    atualizarProduto: (id, body) => request('PUT', `/cantina/produtos/${id}`, body),
+    removerProduto: (id) => request('DELETE', `/cantina/produtos/${id}`),
+  },
   calendario: {
     list: (params = {}) => request('GET', '/calendario/?' + new URLSearchParams(params)),
     create: (body) => request('POST', '/calendario/', body),
