@@ -428,8 +428,17 @@ def require_director_features(
     return current_user
 
 
-def block_support_mode(current_user=Depends(get_current_user)):
+def block_support_mode(
+    request: Request,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     if getattr(current_user, "modo_suporte", False):
+        # Registra a tentativa bloqueada com o admin real por tras da
+        # impersonacao (impersonated_by), nao so o usuario alvo - sem isso a
+        # trilha de auditoria de uma tentativa de mutacao em modo suporte
+        # ficaria indistinguivel de uma acao normal do usuario alvo.
+        _log_acesso_negado(db, current_user, "modo_suporte_mutacao_bloqueada", request)
         raise HTTPException(status_code=403, detail="Esta acao esta bloqueada durante o modo suporte")
     return current_user
 
@@ -439,11 +448,15 @@ def _log_acesso_negado(db: Session, user, acao: str, request: Request) -> None:
     try:
         ip = getattr(getattr(request, "client", None), "host", None)
         path = str(request.url.path) if request else None
+        dados = {"path": path, "perfil": getattr(getattr(user, "perfil", None), "value", None)}
+        impersonated_by = getattr(user, "impersonated_by", None)
+        if impersonated_by:
+            dados["impersonated_by"] = impersonated_by
         db.add(Auditoria(
             escola_id=getattr(user, "escola_id", None),
             usuario_id=getattr(user, "id", None),
             acao=acao,
-            dados_novos={"path": path, "perfil": getattr(getattr(user, "perfil", None), "value", None)},
+            dados_novos=dados,
             ip=ip,
         ))
         db.commit()

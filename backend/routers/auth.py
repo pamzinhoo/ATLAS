@@ -26,6 +26,7 @@ from utils.security import (
     generate_totp_secret, verify_totp, totp_provisioning_uri,
     validate_nome_seguro, validate_email_formato, validate_senha_caracteres, validate_senha_forte,
     inspect_token_unverified,
+    block_support_mode,
 )
 from utils.planos import check_limite_plano
 from utils import rate_limit
@@ -320,6 +321,10 @@ def _get_mfa_setup_user(request: Request, db: Session) -> tuple[Usuario, bool, b
         payload = decode_token(token)
         if payload.get("type") != "access":
             raise HTTPException(status_code=401, detail="Token invalido")
+        # Este helper nao passa por get_current_user, entao nao herda o gate
+        # de block_support_mode automaticamente: checa a claim direto do token.
+        if payload.get("modo_suporte"):
+            raise HTTPException(status_code=403, detail="Esta acao esta bloqueada durante o modo suporte")
         user = db.query(Usuario).filter(Usuario.id == int(payload.get("sub") or 0), Usuario.ativo == True).first()
         if not user:
             raise HTTPException(status_code=401, detail="Usuario nao encontrado")
@@ -1626,6 +1631,7 @@ def vincular_escola_aluno(
     body: CodigoEscolarRequest,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("aluno")),
+    _: Usuario = Depends(block_support_mode),
 ):
     from models.models import Escola
     codigo = (body.codigo_escolar or "").strip().upper()
@@ -1674,6 +1680,7 @@ def vincular_responsavel(
     request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("responsavel")),
+    _: Usuario = Depends(block_support_mode),
 ):
     codigo = (body.codigo or "").strip().upper()
     if not codigo:
@@ -1717,6 +1724,7 @@ def vincular_aluno_escola(
     body: CodigoEscolarRequest,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("aluno")),
+    _: Usuario = Depends(block_support_mode),
 ):
     access_status = get_user_access_status(current_user)
     if access_status.get("status") == "pending_responsible":
@@ -1786,6 +1794,7 @@ def logout_all(
     response: Response,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     """Revoga todas as sessões ativas do usuário (todos os dispositivos)."""
     db.query(RefreshToken).filter(
@@ -2001,6 +2010,7 @@ def mfa_disable(
     response: Response,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     if not getattr(current_user, "mfa_enabled", False):
         raise HTTPException(status_code=400, detail="MFA nao esta ativado.")
@@ -2040,7 +2050,11 @@ def mfa_disable(
 
 
 @router.post("/mfa/setup/cancel", response_model=dict)
-def mfa_setup_cancel(db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+def mfa_setup_cancel(
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
+):
     if getattr(current_user, "mfa_enabled", False):
         raise HTTPException(status_code=400, detail="MFA ja esta ativado.")
     if current_user.mfa_pending_secret_enc:
@@ -2052,7 +2066,12 @@ def mfa_setup_cancel(db: Session = Depends(get_db), current_user: Usuario = Depe
 
 
 @router.post("/mfa/backup-codes/regenerate", response_model=dict)
-def mfa_regenerate_backup_codes(body: MfaCodeBody, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+def mfa_regenerate_backup_codes(
+    body: MfaCodeBody,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
+):
     if not getattr(current_user, "mfa_enabled", False) or not current_user.mfa_secret_enc:
         raise HTTPException(status_code=400, detail="MFA nao esta ativado.")
 
@@ -2254,7 +2273,12 @@ def password_reset_confirm(body: PasswordResetConfirmBody, request: Request, res
 
 
 @router.put("/consentimento")
-def update_consentimento(body: ConsentimentoUpdate, db: Session = Depends(get_db), current_user: Usuario = Depends(get_current_user)):
+def update_consentimento(
+    body: ConsentimentoUpdate,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
+):
     current_user.consentimento_lgpd = body.consentimento
     db.commit()
     return {"message": "Consentimento atualizado"}

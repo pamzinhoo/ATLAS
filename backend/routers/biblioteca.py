@@ -2,11 +2,17 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from database import get_db
-from models.models import Livro, Emprestimo, Aluno, Usuario
+from models.models import Auditoria, Livro, Emprestimo, Aluno, Usuario
 from schemas.schemas import LivroCreate, LivroOut, EmprestimoCreate, EmprestimoOut
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil, _log_acesso_negado
 
 router = APIRouter(tags=["Biblioteca"])
+
+# Limite de emprestimos ativos que um aluno pode se auto-registrar sem
+# intervencao de coordenador/diretor. Sem isso, o autoatendimento (que nao
+# passa por aprovacao de operador) permitia um aluno esvaziar o acervo
+# sozinho, um pedido a pedido.
+MAX_EMPRESTIMOS_ATIVOS_AUTOATENDIMENTO = 5
 
 
 def _eid(current_user: Usuario) -> Optional[int]:
@@ -147,10 +153,21 @@ def create_emprestimo(
         raise HTTPException(403, "Perfil sem permissao para emprestar livros")
 
     aluno_id = body.aluno_id
-    if current_user.perfil.value == "aluno":
+    autoatendimento = current_user.perfil.value == "aluno"
+    if autoatendimento:
         if not current_user.aluno:
             raise HTTPException(400, "Aluno nao vinculado ao usuario")
         aluno_id = current_user.aluno.id
+        ativos = db.query(Emprestimo).filter(
+            Emprestimo.aluno_id == aluno_id,
+            Emprestimo.status == "ativo",
+        ).count()
+        if ativos >= MAX_EMPRESTIMOS_ATIVOS_AUTOATENDIMENTO:
+            raise HTTPException(
+                409,
+                f"Limite de {MAX_EMPRESTIMOS_ATIVOS_AUTOATENDIMENTO} emprestimos ativos por autoatendimento atingido. "
+                "Procure a coordenacao/direcao para novos emprestimos.",
+            )
     elif not aluno_id:
         raise HTTPException(400, "Informe o aluno para registrar o emprestimo")
 
@@ -183,6 +200,14 @@ def create_emprestimo(
     )
     livro.quantidade_disponivel -= 1
     db.add(emp)
+    if autoatendimento:
+        db.add(Auditoria(
+            escola_id=eid,
+            usuario_id=current_user.id,
+            acao="emprestimo_autoatendimento",
+            tabela_afetada="emprestimos",
+            dados_novos={"livro_id": livro.id, "aluno_id": aluno_id},
+        ))
     db.commit()
     db.refresh(emp)
     return emp

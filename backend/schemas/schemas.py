@@ -241,6 +241,10 @@ class TicketSuporteCreate(BaseModel):
     categoria: str = Field(min_length=2, max_length=100)
     descricao: str = Field(min_length=10, max_length=3000)
     prioridade: str = Field(default="media", max_length=20)
+    # Se True, o ticket nao aparece para o diretor da escola (so para o
+    # proprio criador e o admin global) - uso para assuntos pessoais do
+    # funcionario/aluno que nao sao administrativos/escolares.
+    pessoal: bool = False
 
 
 class TicketSuporteUpdate(BaseModel):

@@ -53,6 +53,7 @@ def criar_ticket(
         descricao=descricao,
         prioridade=prioridade,
         status="aberto",
+        pessoal=bool(body.pessoal),
     )
     db.add(ticket)
     db.flush()
@@ -93,7 +94,14 @@ def listar_tickets(
     elif perfil == "diretor":
         if not escola_id:
             raise HTTPException(403, "Usuario sem escola vinculada")
-        q = q.filter(TicketSuporte.escola_id == escola_id, TicketSuporte.status != "encerrado")
+        # Tickets marcados como pessoais pelo criador nao sao administrativos/
+        # escolares: diretor nao deve ver o conteudo, so o admin global e o
+        # proprio criador.
+        q = q.filter(
+            TicketSuporte.escola_id == escola_id,
+            TicketSuporte.status != "encerrado",
+            TicketSuporte.pessoal.is_(False),
+        )
     else:
         q = q.filter(TicketSuporte.criador_id == current_user.id, TicketSuporte.status != "encerrado")
 
@@ -108,6 +116,7 @@ def listar_tickets(
             "descricao": item.descricao,
             "prioridade": item.prioridade,
             "status": item.status,
+            "pessoal": bool(item.pessoal),
             "escola_id": item.escola_id if perfil == "admin" else None,
             "criador_id": item.criador_id if perfil == "admin" else None,
             "created_at": item.created_at,

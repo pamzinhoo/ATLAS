@@ -109,6 +109,7 @@ def solicitar_documento(
     tipo: str,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("aluno", "responsavel")),
+    _: Usuario = Depends(block_support_mode),
 ):
     tipos_validos = ["declaracao_matricula", "historico_parcial", "atestado_frequencia"]
     if tipo not in tipos_validos:

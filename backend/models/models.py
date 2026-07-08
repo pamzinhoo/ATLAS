@@ -554,6 +554,10 @@ class TicketSuporte(Base):
     prioridade = Column(String(20), default="media")
     status = Column(String(20), default="aberto", index=True)
     resposta_admin = Column(Text, nullable=True)
+    # Ticket marcado como pessoal pelo proprio criador nao aparece na listagem
+    # do diretor da escola (que ve tickets escolares/administrativos por
+    # padrao) - so o admin global e o proprio criador enxergam o conteudo.
+    pessoal = Column(Boolean, default=False)
     encerrado_em = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

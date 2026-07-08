@@ -133,6 +133,7 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "atividades", "disciplina_id", "INTEGER REFERENCES disciplinas(id)")
         _add_col_if_missing(conn, insp, "atividades", "bimestre", "INTEGER")
         _add_col_if_missing(conn, insp, "atividades", "ano_letivo", "INTEGER")
+        _add_col_if_missing(conn, insp, "tickets_suporte", "pessoal", "BOOLEAN DEFAULT FALSE")
 
         if engine.dialect.name == "mysql":
             conn.execute(text(
