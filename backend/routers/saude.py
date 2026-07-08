@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.models import Auditoria, ChamadoSaude, Usuario
 from schemas.schemas import ChamadoSaudeCreate, ChamadoSaudeUpdate
-from utils.security import get_current_user, require_perfil, clamp_pagination
+from utils.security import block_support_mode, get_current_user, require_perfil, clamp_pagination
 
 STATUS_VALIDOS = {"pendente", "agendado", "em_atendimento", "concluido"}
 
@@ -32,6 +32,7 @@ def criar_chamado_saude(
     body: ChamadoSaudeCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("aluno", "responsavel")),
+    _: Usuario = Depends(block_support_mode),
 ):
     categoria = (body.categoria or "acolhimento").strip().lower()
     descricao = (body.descricao or "").strip()
@@ -127,6 +128,7 @@ def atualizar_chamado_saude(
     body: ChamadoSaudeUpdate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor", "admin")),
+    _: Usuario = Depends(block_support_mode),
 ):
     chamado = db.query(ChamadoSaude).filter(ChamadoSaude.id == chamado_id).first()
     if not chamado:

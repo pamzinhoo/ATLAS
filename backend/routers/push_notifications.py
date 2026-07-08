@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, ConfigDict, Field
 from database import get_db
 from models.models import Auditoria, PushSubscription, Usuario
-from utils.security import get_current_user
+from utils.security import block_support_mode, get_current_user
 
 router = APIRouter(tags=["Push Notifications"])
 MAX_SUBSCRIPTIONS_PER_USER = 5
@@ -41,6 +41,7 @@ def subscribe(
     request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     _validate_endpoint(body.endpoint)
     existing = db.query(PushSubscription).filter(
@@ -78,6 +79,7 @@ def unsubscribe(
     endpoint: str = Query(min_length=20, max_length=500),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     _validate_endpoint(endpoint)
     deleted = db.query(PushSubscription).filter(

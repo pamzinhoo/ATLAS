@@ -9,7 +9,7 @@ from models.models import Nota, Aluno, Disciplina, Auditoria, Responsavel, Usuar
 from schemas.schemas import NotaCreate, NotaOut, NotaUpdate
 from services import notas_service
 from services.notificacoes import criar_notificacao
-from utils.security import get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Notas"])
 
@@ -177,6 +177,7 @@ def create_nota(
     body: NotaCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     # V-03: valida que o aluno pertence à escola do profissional
     aluno = _ensure_aluno_escola(db, body.aluno_id, current_user)
@@ -213,6 +214,7 @@ def update_nota(
     body: NotaUpdate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     nota = db.query(Nota).filter(Nota.id == nota_id).first()
     if not nota:

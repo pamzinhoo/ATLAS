@@ -12,6 +12,7 @@ from schemas.schemas import (
     UsuarioOut, UsuarioUpdate, ProfissionalEscolaCreate
 )
 from utils.security import (
+    block_support_mode,
     get_current_user,
     require_perfil,
     require_coord_features,
@@ -255,7 +256,7 @@ def list_alunos(db: Session = Depends(get_db), current_user=Depends(academic_vie
 
 
 @router.post("/alunos", response_model=AlunoOut)
-def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin), _: Usuario = Depends(block_support_mode)):
     eid = _eid(current_user)
     _ensure_turma_escola(db, body.turma_id, eid)
     check_limite_plano(db, eid, "alunos")
@@ -292,7 +293,7 @@ def create_aluno(body: AlunoCreate, db: Session = Depends(get_db), current_user=
 
 
 @router.put("/alunos/{aluno_id}")
-def update_aluno(aluno_id: int, body: AlunoUpdateRestrito, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+def update_aluno(aluno_id: int, body: AlunoUpdateRestrito, db: Session = Depends(get_db), current_user=Depends(escola_admin), _: Usuario = Depends(block_support_mode)):
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno não encontrado")
@@ -330,7 +331,7 @@ def update_aluno(aluno_id: int, body: AlunoUpdateRestrito, db: Session = Depends
 
 
 @router.delete("/alunos/{aluno_id}")
-def delete_aluno(aluno_id: int, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+def delete_aluno(aluno_id: int, db: Session = Depends(get_db), current_user=Depends(escola_admin), _: Usuario = Depends(block_support_mode)):
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno não encontrado")
@@ -383,7 +384,7 @@ def list_professores(db: Session = Depends(get_db), current_user=Depends(require
 
 
 @router.post("/professores", response_model=ProfessorOut)
-def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin), _: Usuario = Depends(block_support_mode)):
     eid = _eid(current_user)
     check_limite_plano(db, eid, "professores")
     if not validate_nome_seguro(body.nome):
@@ -414,7 +415,7 @@ def create_professor(body: ProfessorCreate, db: Session = Depends(get_db), curre
 
 
 @router.delete("/professores/{prof_id}")
-def delete_professor(prof_id: int, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+def delete_professor(prof_id: int, db: Session = Depends(get_db), current_user=Depends(escola_admin), _: Usuario = Depends(block_support_mode)):
     # Aceita usuario_id (retornado por list_profissionais) ou Professor.id
     prof = db.query(Professor).filter(Professor.usuario_id == prof_id).first()
     if not prof:
@@ -442,7 +443,7 @@ def list_turmas(db: Session = Depends(get_db), current_user=Depends(academic_vie
 
 
 @router.post("/turmas", response_model=TurmaOut)
-def create_turma(body: TurmaCreate, db: Session = Depends(get_db), current_user=Depends(director_manager)):
+def create_turma(body: TurmaCreate, db: Session = Depends(get_db), current_user=Depends(director_manager), _: Usuario = Depends(block_support_mode)):
     turma = Turma(**body.model_dump(), escola_id=_eid(current_user))
     db.add(turma)
     db.commit()
@@ -451,7 +452,7 @@ def create_turma(body: TurmaCreate, db: Session = Depends(get_db), current_user=
 
 
 @router.put("/turmas/{turma_id}", response_model=TurmaOut)
-def update_turma(turma_id: int, body: TurmaCreate, db: Session = Depends(get_db), current_user=Depends(director_manager)):
+def update_turma(turma_id: int, body: TurmaCreate, db: Session = Depends(get_db), current_user=Depends(director_manager), _: Usuario = Depends(block_support_mode)):
     eid = _eid(current_user)
     q = db.query(Turma).filter(Turma.id == turma_id)
     if eid is not None:
@@ -467,7 +468,7 @@ def update_turma(turma_id: int, body: TurmaCreate, db: Session = Depends(get_db)
 
 
 @router.delete("/turmas/{turma_id}")
-def delete_turma(turma_id: int, db: Session = Depends(get_db), current_user=Depends(director_manager)):
+def delete_turma(turma_id: int, db: Session = Depends(get_db), current_user=Depends(director_manager), _: Usuario = Depends(block_support_mode)):
     eid = _eid(current_user)
     q = db.query(Turma).filter(Turma.id == turma_id)
     if eid is not None:
@@ -538,7 +539,7 @@ def list_disciplinas(turma_id: Optional[int] = None, db: Session = Depends(get_d
 
 
 @router.post("/disciplinas", response_model=DisciplinaOut)
-def create_disciplina(body: DisciplinaCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+def create_disciplina(body: DisciplinaCreate, db: Session = Depends(get_db), current_user=Depends(escola_admin), _: Usuario = Depends(block_support_mode)):
     eid = _eid(current_user)
     if eid is not None:
         turma = db.query(Turma).filter(Turma.id == body.turma_id, Turma.escola_id == eid).first()
@@ -553,7 +554,7 @@ def create_disciplina(body: DisciplinaCreate, db: Session = Depends(get_db), cur
 
 
 @router.delete("/disciplinas/{disc_id}")
-def delete_disciplina(disc_id: int, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+def delete_disciplina(disc_id: int, db: Session = Depends(get_db), current_user=Depends(escola_admin), _: Usuario = Depends(block_support_mode)):
     disc = db.query(Disciplina).filter(Disciplina.id == disc_id).first()
     if not disc:
         raise HTTPException(404, "Disciplina não encontrada")
@@ -624,12 +625,13 @@ def create_profissional(
     body: ProfissionalEscolaCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(director_manager),
+    _: Usuario = Depends(block_support_mode),
 ):
     return _create_school_professional(db, current_user, body)
 
 
 @router.put("/usuarios/{user_id}", response_model=UsuarioOut)
-def update_usuario(user_id: int, body: UsuarioUpdate, db: Session = Depends(get_db), current_user=Depends(escola_admin)):
+def update_usuario(user_id: int, body: UsuarioUpdate, db: Session = Depends(get_db), current_user=Depends(escola_admin), _: Usuario = Depends(block_support_mode)):
     eid = _eid(current_user)
     q = db.query(Usuario).filter(Usuario.id == user_id)
     if eid is not None:

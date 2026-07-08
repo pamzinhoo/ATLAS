@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape as _xesc
 
 from database import get_db
 from models.models import DiarioClasse, Usuario, Disciplina, Turma
-from utils.security import require_perfil
+from utils.security import block_support_mode, require_perfil
 
 router = APIRouter(tags=["Diario de Classe"])
 
@@ -90,6 +90,7 @@ def create_entrada(
     aula_numero: int = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     disciplina = db.query(Disciplina).filter(Disciplina.id == disciplina_id).first()
     turma = db.query(Turma).filter(Turma.id == turma_id).first()
@@ -142,6 +143,7 @@ def update_entrada(
     aula_numero: int = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     entrada = db.query(DiarioClasse).filter(DiarioClasse.id == entrada_id).first()
     if not entrada:
@@ -171,6 +173,7 @@ def delete_entrada(
     entrada_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     entrada = db.query(DiarioClasse).filter(DiarioClasse.id == entrada_id).first()
     if not entrada:

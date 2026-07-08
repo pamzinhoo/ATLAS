@@ -5,7 +5,7 @@ from typing import Optional
 from database import get_db
 from models.models import SlotReuniao, AgendamentoReuniao, Responsavel, Notificacao, Usuario
 from services.notificacoes import criar_notificacao
-from utils.security import get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Reuniões"])
 
@@ -81,6 +81,7 @@ def create_slot(
     horario: str,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     if not current_user.professor:
         raise HTTPException(400, "Apenas professores podem criar slots")
@@ -101,6 +102,7 @@ def delete_slot(
     slot_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     slot = db.query(SlotReuniao).filter(SlotReuniao.id == slot_id).first()
     if not slot:
@@ -123,6 +125,7 @@ def agendar_reuniao(
     motivo: str = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("responsavel")),
+    _: Usuario = Depends(block_support_mode),
 ):
     slot = db.query(SlotReuniao).filter(SlotReuniao.id == slot_id).first()
     if not slot:
@@ -173,6 +176,7 @@ def cancelar_agendamento(
     agendamento_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     ag = db.query(AgendamentoReuniao).filter(AgendamentoReuniao.id == agendamento_id).first()
     if not ag:

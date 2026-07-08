@@ -322,6 +322,7 @@ def corrigir_entrega(
     feedback: str = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     entrega = db.query(EntregaTarefa).filter(
         EntregaTarefa.id == entrega_id,

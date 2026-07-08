@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.models import Disciplina, Evento, EventoTurma, Responsavel, Turma, Usuario
 from schemas.schemas import EventoCreate, EventoOut
-from utils.security import get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, require_perfil
 
 _SEED_MARKER = "[SEED-PR]"
 
@@ -123,6 +123,7 @@ def create_evento(
     body: EventoCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     allowed_turmas = _allowed_turmas_for_creator(db, current_user)
     allowed_ids = {turma.id for turma in allowed_turmas}
@@ -221,6 +222,7 @@ async def listar_seed_noticias(current_user: Usuario = Depends(get_current_user)
 async def sync_seed_calendar(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("diretor", "coordenador")),
+    _: Usuario = Depends(block_support_mode),
 ):
     from services.seed_calendar import get_seed_events
 
@@ -256,6 +258,7 @@ def update_evento(
     body: EventoCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     escola_id = _current_school_id(current_user)
     q = db.query(Evento).filter(Evento.id == evento_id)
@@ -309,6 +312,7 @@ def delete_evento(
     evento_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     escola_id = _current_school_id(current_user)
     q = db.query(Evento).filter(Evento.id == evento_id)

@@ -5,7 +5,7 @@ from database import get_db
 from models.models import Disciplina, Frequencia, Aluno, Justificativa, Notificacao, Usuario
 from schemas.schemas import FrequenciaCreate, FrequenciaOut, FrequenciaBatch, JustificativaCreate, JustificativaOut
 from services.notificacoes import criar_notificacao
-from utils.security import get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, require_perfil
 
 
 def _scope_aluno_escola(q, model_aluno_id, current_user: Usuario):
@@ -95,6 +95,7 @@ def register_batch(
     body: FrequenciaBatch,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     _ensure_professor_disciplina(current_user, body.disciplina_id)
     disciplina = db.query(Disciplina).filter(Disciplina.id == body.disciplina_id, Disciplina.ativo == True).first()
@@ -172,6 +173,7 @@ def create_justificativa(
     body: JustificativaCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("responsavel", "professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     aluno_id = None
     if current_user.perfil.value == "responsavel" and current_user.responsavel:
@@ -226,6 +228,7 @@ def review_justificativa(
     obs: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     if status not in ("aprovada", "rejeitada", "pendente"):
         raise HTTPException(400, "Status invalido")
