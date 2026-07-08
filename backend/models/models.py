@@ -352,8 +352,12 @@ class Livro(Base):
     __tablename__ = "biblioteca_livros"
     id = Column(Integer, primary_key=True, index=True)
     escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    # turma_id nulo = livro disponivel para todas as turmas da escola (mesma
+    # convencao usada em MuralPost.turma_id); preenchido = restrito aquela turma.
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=True, index=True)
     titulo = Column(String(300), nullable=False)
-    autor = Column(String(200), nullable=False)
+    autor = Column(String(200), nullable=False, default="")
+    descricao = Column(Text, nullable=True)
     isbn = Column(String(20), nullable=True)
     categoria = Column(String(100), nullable=True)
     editora = Column(String(200), nullable=True)
@@ -364,6 +368,7 @@ class Livro(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
+    turma = relationship("Turma")
     emprestimos = relationship("Emprestimo", back_populates="livro")
 
 

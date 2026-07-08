@@ -255,7 +255,7 @@ export const api = {
   },
   biblioteca: {
     livros: (params = {}) => request('GET', '/biblioteca/livros?' + new URLSearchParams(params)),
-    criarLivro: (body) => request('POST', '/biblioteca/livros', body),
+    criarLivro: (formData) => request('POST', '/biblioteca/livros', formData, true),
     emprestimos: (params = {}) => request('GET', '/biblioteca/emprestimos?' + new URLSearchParams(params)),
     emprestar: (body) => request('POST', '/biblioteca/emprestimos', body),
     devolver: (id, data) => request('PUT', `/biblioteca/emprestimos/${id}/devolver?data_real=${data}`),

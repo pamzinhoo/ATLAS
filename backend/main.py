@@ -26,6 +26,7 @@ os.makedirs("uploads/tarefas", exist_ok=True)
 os.makedirs("uploads/mural", exist_ok=True)
 os.makedirs("uploads/documentos", exist_ok=True)
 os.makedirs("uploads/atividades", exist_ok=True)
+os.makedirs("uploads/biblioteca", exist_ok=True)
 
 Base.metadata.create_all(bind=engine)
 
@@ -134,6 +135,8 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "atividades", "bimestre", "INTEGER")
         _add_col_if_missing(conn, insp, "atividades", "ano_letivo", "INTEGER")
         _add_col_if_missing(conn, insp, "tickets_suporte", "pessoal", "BOOLEAN DEFAULT FALSE")
+        _add_col_if_missing(conn, insp, "biblioteca_livros", "descricao", "TEXT")
+        _add_col_if_missing(conn, insp, "biblioteca_livros", "turma_id", "INTEGER REFERENCES turmas(id)")
 
         if engine.dialect.name == "mysql":
             conn.execute(text(
@@ -308,7 +311,7 @@ async def _unhandled_exception_handler(request: Request, exc: Exception):
 
 UPLOADS_ROOT = Path("uploads").resolve()
 PUBLIC_UPLOAD_DIRS = {"fotos"}
-PRIVATE_UPLOAD_DIRS = {"comunicados", "documentos", "tarefas", "justificativas", "mural", "atividades"}
+PRIVATE_UPLOAD_DIRS = {"comunicados", "documentos", "tarefas", "justificativas", "mural", "atividades", "biblioteca"}
 
 
 def _upload_file_path(file_path: str) -> Path:
@@ -471,6 +474,28 @@ def _ensure_mural_upload_access(db: Session, url: str, current_user: Usuario):
             raise HTTPException(403, "Acesso negado")
 
 
+def _ensure_biblioteca_upload_access(db: Session, url: str, current_user: Usuario):
+    from models.models import Livro
+
+    livro = db.query(Livro).filter(Livro.capa_url == url).first()
+    if not livro:
+        raise HTTPException(404, "Arquivo nao encontrado")
+    perfil = current_user.perfil.value
+    if perfil == "admin":
+        return
+    if not current_user.escola_id or livro.escola_id != current_user.escola_id:
+        raise HTTPException(403, "Acesso negado")
+    if perfil == "aluno":
+        turma_id = current_user.aluno.turma_id if current_user.aluno else None
+        if livro.turma_id and livro.turma_id != turma_id:
+            raise HTTPException(403, "Acesso negado")
+    if perfil == "responsavel":
+        aluno = current_user.responsavel.aluno if current_user.responsavel else None
+        turma_id = aluno.turma_id if aluno else None
+        if livro.turma_id and livro.turma_id != turma_id:
+            raise HTTPException(403, "Acesso negado")
+
+
 def _ensure_atividade_upload_access(db: Session, file_path: str, current_user: Usuario):
     from models.models import Atividade, AtividadeEntrega, AtividadeEntregaArquivo, AtividadeTurma, Disciplina
 
@@ -556,6 +581,8 @@ def private_upload(
         _ensure_mural_upload_access(db, url, current_user)
     elif prefix == "atividades":
         _ensure_atividade_upload_access(db, file_path.split("/", 1)[1] if "/" in file_path else "", current_user)
+    elif prefix == "biblioteca":
+        _ensure_biblioteca_upload_access(db, url, current_user)
     return _serve_upload(file_path)
 
 app.include_router(auth.router,               prefix="/api/auth")

@@ -515,12 +515,15 @@ class MensagemOut(BaseModel):
 # ── Livro ─────────────────────────────────────────────────────────────────────
 class LivroCreate(BaseModel):
     titulo: str
-    autor: str
+    autor: Optional[str] = ""
+    descricao: Optional[str] = Field(default=None, max_length=3000)
     isbn: Optional[str] = None
     categoria: Optional[str] = None
     editora: Optional[str] = None
     ano_publicacao: Optional[int] = None
     quantidade_total: int = 1
+    # None = disponivel para todas as turmas da escola; preenchido = restrito aquela turma.
+    turma_id: Optional[int] = None
 
 
 class LivroOut(LivroCreate):

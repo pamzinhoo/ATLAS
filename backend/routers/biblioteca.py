@@ -1,9 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+import uuid
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from database import get_db
-from models.models import Auditoria, Livro, Emprestimo, Aluno, Usuario
+from models.models import Auditoria, Livro, Emprestimo, Aluno, Turma, Usuario
 from schemas.schemas import LivroCreate, LivroOut, EmprestimoCreate, EmprestimoOut
+from services import storage
 from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil, _log_acesso_negado
 
 router = APIRouter(tags=["Biblioteca"])
@@ -13,6 +16,10 @@ router = APIRouter(tags=["Biblioteca"])
 # passa por aprovacao de operador) permitia um aluno esvaziar o acervo
 # sozinho, um pedido a pedido.
 MAX_EMPRESTIMOS_ATIVOS_AUTOATENDIMENTO = 5
+
+_CAPA_ALLOWED_EXT = {"png", "jpg", "jpeg", "webp"}
+_CAPA_ALLOWED_MIME = {"image/png", "image/jpeg", "image/webp"}
+_CAPA_MAX_SIZE = 5 * 1024 * 1024
 
 
 def _eid(current_user: Usuario) -> Optional[int]:
@@ -31,6 +38,32 @@ def _check_livro_escola(livro: Livro, current_user: Usuario, request: Request, d
         raise HTTPException(403, "Acesso negado")
 
 
+def _ensure_turma_da_escola(db: Session, turma_id: Optional[int], escola_id: int) -> None:
+    if not turma_id:
+        return
+    turma = db.query(Turma).filter(Turma.id == turma_id, Turma.escola_id == escola_id).first()
+    if not turma:
+        raise HTTPException(404, "Turma nao encontrada nesta escola")
+
+
+async def _validar_capa(capa: UploadFile) -> bytes:
+    ext = capa.filename.rsplit(".", 1)[-1].lower() if capa.filename and "." in capa.filename else ""
+    if ext not in _CAPA_ALLOWED_EXT:
+        raise HTTPException(400, f"Extensao de capa nao permitida. Use: {', '.join(sorted(_CAPA_ALLOWED_EXT))}")
+    if (capa.content_type or "").lower() not in _CAPA_ALLOWED_MIME:
+        raise HTTPException(400, f"Tipo de arquivo nao permitido para capa: {capa.content_type}")
+    content = await capa.read()
+    if len(content) > _CAPA_MAX_SIZE:
+        raise HTTPException(400, "Capa muito grande. Limite: 5 MB")
+    if ext in {"jpg", "jpeg"} and not content.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(400, "Imagem JPEG invalida")
+    if ext == "png" and not content.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(400, "Imagem PNG invalida")
+    if ext == "webp" and not (content.startswith(b"RIFF") and content[8:12] == b"WEBP"):
+        raise HTTPException(400, "Imagem WEBP invalida")
+    return content
+
+
 @router.get("/livros", response_model=List[LivroOut])
 def list_livros(
     busca: Optional[str] = None,
@@ -43,6 +76,14 @@ def list_livros(
     eid = _eid(current_user)
     if eid is not None:
         q = q.filter(Livro.escola_id == eid)
+    perfil = current_user.perfil.value
+    if perfil == "aluno":
+        turma_id = current_user.aluno.turma_id if current_user.aluno else None
+        q = q.filter((Livro.turma_id == turma_id) | (Livro.turma_id == None))
+    elif perfil == "responsavel":
+        aluno = current_user.responsavel.aluno if current_user.responsavel else None
+        turma_id = aluno.turma_id if aluno else None
+        q = q.filter((Livro.turma_id == turma_id) | (Livro.turma_id == None))
     if busca:
         q = q.filter(
             (Livro.titulo.ilike(f"%{busca}%")) | (Livro.autor.ilike(f"%{busca}%"))
@@ -55,16 +96,49 @@ def list_livros(
 
 
 @router.post("/livros", response_model=LivroOut)
-def create_livro(
-    body: LivroCreate,
+async def create_livro(
+    titulo: str = Form(...),
+    descricao: str = Form(""),
+    autor: str = Form(""),
+    categoria: str = Form(None),
+    editora: str = Form(None),
+    isbn: str = Form(None),
+    ano_publicacao: int = Form(None),
+    quantidade_total: int = Form(1),
+    turma_id: int = Form(None),
+    capa: UploadFile = File(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
     _: Usuario = Depends(block_support_mode),
 ):
+    titulo = (titulo or "").strip()
+    if not titulo:
+        raise HTTPException(400, "Informe o titulo do livro.")
+    if quantidade_total < 1:
+        raise HTTPException(400, "Quantidade deve ser pelo menos 1.")
     eid = _eid(current_user)
+    _ensure_turma_da_escola(db, turma_id, eid)
+
+    capa_url = None
+    if capa and capa.filename:
+        content = await _validar_capa(capa)
+        ext = capa.filename.rsplit(".", 1)[-1].lower()
+        fname = f"{uuid.uuid4()}.{ext}"
+        storage.save_bytes("biblioteca", fname, content)
+        capa_url = f"/uploads/biblioteca/{fname}"
+
     livro = Livro(
-        **body.model_dump(),
-        quantidade_disponivel=body.quantidade_total,
+        titulo=titulo,
+        descricao=(descricao or "").strip() or None,
+        autor=(autor or "").strip(),
+        categoria=categoria,
+        editora=editora,
+        isbn=isbn,
+        ano_publicacao=ano_publicacao,
+        quantidade_total=quantidade_total,
+        quantidade_disponivel=quantidade_total,
+        turma_id=turma_id,
+        capa_url=capa_url,
         escola_id=eid,
     )
     db.add(livro)
@@ -86,6 +160,8 @@ def update_livro(
     if not livro:
         raise HTTPException(404, "Livro não encontrado")
     _check_livro_escola(livro, current_user, request, db)
+    eid = _eid(current_user)
+    _ensure_turma_da_escola(db, body.turma_id, eid)
     for k, v in body.model_dump().items():
         setattr(livro, k, v)
     db.commit()
