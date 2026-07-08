@@ -4,6 +4,14 @@ Protecao contra SSRF: qualquer host (inclusive apos redirect) tem seu DNS
 resolvido e cada IP resolvido e' validado contra faixas privadas/loopback/
 link-local/multicast/reservadas antes de qualquer requisicao HTTP ser feita.
 
+A requisicao HTTP em si e' feita diretamente contra o IP ja validado (via
+extensao `sni_hostname` do httpx/httpcore, que mantem o SNI e a verificacao
+de certificado corretos para o hostname original) em vez de deixar o httpx
+resolver o host de novo. Sem isso have'ria uma janela de TOCTOU classica de
+"DNS rebinding": um DNS malicioso poderia responder um IP publico na nossa
+validacao e um IP interno (ex.: 169.254.169.254) na resolucao seguinte feita
+pelo proprio httpx, milissegundos depois.
+
 Qualquer falha (timeout, DNS que nao resolve, IP bloqueado, erro HTTP, parse
 que falha) faz a funcao retornar None - nunca deixamos uma excecao subir e
 quebrar a criacao da atividade por causa de um link ruim/malicioso.
@@ -13,7 +21,7 @@ from __future__ import annotations
 import ipaddress
 import socket
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, urlunparse
 
 import httpx
 
@@ -45,29 +53,43 @@ def _is_blocked_ip(ip_str: str) -> bool:
     return False
 
 
-def _resolve_and_validate_host(host: str) -> bool:
-    """Resolve o DNS do host e garante que NENHUM IP resolvido e' privado/interno."""
+def _resolve_and_validate_host(host: str) -> str | None:
+    """Resolve o DNS do host, garante que NENHUM IP resolvido e' privado/interno
+    e retorna um dos IPs validados para a conexao ser feita diretamente nele
+    (evita nova resolucao de DNS mais tarde e a janela de rebinding)."""
     try:
         infos = socket.getaddrinfo(host, None)
     except (socket.gaierror, UnicodeError):
-        return False
+        return None
     if not infos:
-        return False
+        return None
+    resolved_ip = None
     for info in infos:
         ip_str = str(info[4][0]).split("%", 1)[0]
         if _is_blocked_ip(ip_str):
-            return False
-    return True
+            return None
+        if resolved_ip is None:
+            resolved_ip = ip_str
+    return resolved_ip
 
 
-def _validate_url_host(url: str) -> bool:
+def _pinned_request_target(url: str) -> tuple[str, str] | None:
+    """Valida o host da URL e retorna (url_com_ip_pinado, hostname_original),
+    ou None se a URL/host nao passar na validacao de SSRF."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
-        return False
+        return None
     host = parsed.hostname
     if not host:
-        return False
-    return _resolve_and_validate_host(host)
+        return None
+    ip = _resolve_and_validate_host(host)
+    if not ip:
+        return None
+    ip_literal = f"[{ip}]" if ":" in ip else ip
+    port = f":{parsed.port}" if parsed.port else ""
+    pinned_netloc = f"{ip_literal}{port}"
+    pinned_url = urlunparse((parsed.scheme, pinned_netloc, parsed.path or "/", parsed.params, parsed.query, parsed.fragment))
+    return pinned_url, host
 
 
 class _PreviewHTMLParser(HTMLParser):
@@ -106,24 +128,36 @@ async def _read_limited(response: httpx.Response) -> bytes:
     return body
 
 
-async def fetch_link_preview(url: str) -> dict | None:
-    """Retorna {"titulo": str|None, "icone_url": str|None} ou None em qualquer falha."""
+async def fetch_link_preview(url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> dict | None:
+    """Retorna {"titulo": str|None, "icone_url": str|None} ou None em qualquer falha.
+
+    `transport` so existe para os testes injetarem um `httpx.MockTransport`
+    sem rede real; em producao nunca e' passado (usa o transporte padrao)."""
     try:
-        return await _fetch_link_preview_unsafe(url)
+        return await _fetch_link_preview_unsafe(url, transport=transport)
     except Exception:
         return None
 
 
-async def _fetch_link_preview_unsafe(url: str) -> dict | None:
+async def _fetch_link_preview_unsafe(url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> dict | None:
     current_url = (url or "").strip()
     if not current_url:
         return None
 
-    async with httpx.AsyncClient(follow_redirects=False, timeout=TIMEOUT_SECONDS) as client:
+    async with httpx.AsyncClient(follow_redirects=False, timeout=TIMEOUT_SECONDS, transport=transport) as client:
         for _ in range(MAX_REDIRECTS + 1):
-            if not _validate_url_host(current_url):
+            target = _pinned_request_target(current_url)
+            if not target:
                 return None
-            async with client.stream("GET", current_url) as response:
+            pinned_url, host = target
+            # Conecta direto no IP ja validado (extensao sni_hostname preserva SNI e
+            # verificacao de certificado pelo hostname original) em vez de deixar o
+            # httpx resolver o DNS de novo, o que fecha a janela de DNS rebinding.
+            request = client.build_request(
+                "GET", pinned_url, headers={"host": host}, extensions={"sni_hostname": host}
+            )
+            response = await client.send(request, stream=True)
+            try:
                 if response.status_code in (301, 302, 303, 307, 308):
                     location = response.headers.get("location")
                     if not location:
@@ -136,6 +170,8 @@ async def _fetch_link_preview_unsafe(url: str) -> dict | None:
                     return None
                 body = await _read_limited(response)
                 break
+            finally:
+                await response.aclose()
         else:
             return None
 

@@ -567,46 +567,6 @@ app.include_router(biblioteca.router,   prefix="/api/biblioteca")
 app.include_router(ranking.router,      prefix="/api/ranking")
 app.include_router(calendario.router,   prefix="/api/calendario")
 app.include_router(cronograma.router,   prefix="/api/cronograma")
-
-# Rota registrada separadamente para evitar conflito com /{evento_id:int}
-from fastapi import Depends
-from sqlalchemy.orm import Session
-from database import get_db
-from models.models import Evento, Usuario
-from utils.security import require_perfil
-
-@app.post("/api/calendario/sync-seed", tags=["Calendário"])
-async def sync_seed_calendar(
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("admin", "diretor", "coordenador")),
-):
-    from services.seed_calendar import get_seed_events
-    _SEED_MARKER = "[SEED-PR]"
-    escola_id = current_user.escola_id
-    if not escola_id and current_user.aluno and current_user.aluno.usuario:
-        escola_id = current_user.aluno.usuario.escola_id
-    if not escola_id and current_user.responsavel and current_user.responsavel.aluno and current_user.responsavel.aluno.usuario:
-        escola_id = current_user.responsavel.aluno.usuario.escola_id
-    eventos, fonte = await get_seed_events()
-    q_del = db.query(Evento).filter(Evento.descricao == _SEED_MARKER)
-    if escola_id is not None:
-        q_del = q_del.filter(Evento.escola_id == escola_id)
-    else:
-        q_del = q_del.filter(Evento.escola_id == None)
-    q_del.delete(synchronize_session=False)
-    for ev in eventos:
-        db.add(Evento(
-            titulo=ev["titulo"],
-            descricao=_SEED_MARKER,
-            tipo=ev["tipo"],
-            cor=ev["cor"],
-            data_inicio=ev["data_inicio"],
-            data_fim=ev.get("data_fim"),
-            criado_por=current_user.id,
-            escola_id=escola_id,
-        ))
-    db.commit()
-    return {"importados": len(eventos), "fonte": fonte}
 app.include_router(laboratorios.router, prefix="/api/laboratorios")
 app.include_router(admin.router,        prefix="/api/admin")
 app.include_router(admin_global.router, prefix="/api/admin-global")
@@ -637,6 +597,14 @@ def health():
 
 
 @app.get("/health/db", include_in_schema=False)
-def health_db(db: Session = Depends(get_db)):
+def health_db(request: Request, db: Session = Depends(get_db)):
+    # Publico apenas em DEV local. Em producao exige o mesmo segredo
+    # compartilhado do endpoint de backup (X-Backup-Secret), para nao deixar
+    # um endpoint anonimo capaz de martelar o banco/diferenciar falha de
+    # infra vs banco disponivel para qualquer visitante.
+    if not settings.debug_endpoints_enabled():
+        segredo = settings.BACKUP_CRON_SECRET
+        if not segredo or request.headers.get("x-backup-secret") != segredo:
+            raise HTTPException(status_code=404, detail="Not Found")
     db.execute(text("SELECT 1"))
     return {"status": "ok", "database": "ok"}

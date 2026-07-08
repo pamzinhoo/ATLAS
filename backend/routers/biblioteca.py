@@ -4,7 +4,7 @@ from typing import List, Optional
 from database import get_db
 from models.models import Livro, Emprestimo, Aluno, Usuario
 from schemas.schemas import LivroCreate, LivroOut, EmprestimoCreate, EmprestimoOut
-from utils.security import get_current_user, normalizar_escola_id_usuario, require_perfil, _log_acesso_negado
+from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil, _log_acesso_negado
 
 router = APIRouter(tags=["Biblioteca"])
 
@@ -53,6 +53,7 @@ def create_livro(
     body: LivroCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     eid = _eid(current_user)
     livro = Livro(
@@ -73,6 +74,7 @@ def update_livro(
     request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     livro = db.query(Livro).filter(Livro.id == livro_id).first()
     if not livro:
@@ -91,6 +93,7 @@ def delete_livro(
     request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     livro = db.query(Livro).filter(Livro.id == livro_id).first()
     if not livro:
@@ -138,6 +141,7 @@ def create_emprestimo(
     request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     if current_user.perfil.value not in ("coordenador", "diretor", "aluno"):
         raise HTTPException(403, "Perfil sem permissao para emprestar livros")
@@ -191,6 +195,7 @@ def devolver(
     request: Request,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     emp = db.query(Emprestimo).filter(Emprestimo.id == emp_id).first()
     if not emp:

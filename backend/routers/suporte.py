@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.models import Auditoria, TicketSuporte, Usuario
 from schemas.schemas import TicketSuporteCreate, TicketSuporteUpdate
-from utils.security import get_current_user, require_perfil, clamp_pagination
+from utils.security import block_support_mode, get_current_user, require_perfil, clamp_pagination
 
 router = APIRouter(tags=["Suporte"])
 
@@ -30,6 +30,7 @@ def criar_ticket(
     body: TicketSuporteCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     titulo = (body.titulo or "").strip()
     categoria = (body.categoria or "").strip()
