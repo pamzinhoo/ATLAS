@@ -95,17 +95,18 @@ Escopo: `backend/`, `backend/routers/`, `backend/models/`, `backend/middleware/`
 | Rota/arquivo | Risco encontrado | Perfil afetado | Impacto | Severidade | Recomendacao objetiva | Status |
 |---|---|---|---|---|---|---|
 | `backend/routers/chat.py` - `WS /api/chat/ws/{turma_id}` e `GET /api/chat/historico/{turma_id}` | WebSocket usava `decode_token` direto, nao validava usuario ativo/status pendente, permitia `admin` global e deixava professor acessar qualquer turma da mesma escola. | admin, professor, aluno/responsavel pendente | Vazamento de mensagens de turma e acesso interno sem vinculo completo. | critica | Reusar a mesma regra do HTTP: usuario ativo, cadastro ok, admin bloqueado, professor vinculado a disciplina/turma. | corrigido |
-| Varias rotas de escrita sem `block_support_mode` | O modo suporte adiciona `modo_suporte` ao usuario, mas muitas mutacoes nao dependem de `block_support_mode`. Exemplos: `biblioteca.py`, `calendario.py`, `frequencia.py`, `diario.py`, `laboratorios.py`, `ranking.py`, `reunioes.py`, `saude.py`, `suporte.py`, parte de `auth.py`. | admin em suporte, diretor/coordenador/professor/aluno/responsavel impersonado | Admin global em suporte pode executar alteracoes como se fosse o usuario alvo em rotas que nao bloqueiam suporte. | critica | Criar dependencia unica para mutacoes (`require_not_support_mode`) ou aplicar `block_support_mode` em todos os POST/PUT/PATCH/DELETE que alteram dados escolares/usuario. | pendente |
-| `backend/schemas/schemas.py` + `backend/routers/admin.py` - `GET /api/admin/alunos` | `AlunoOut` expoe `codigo_responsavel` integral. Esse codigo vincula responsavel ao aluno. | diretor, coordenador | Coordenador/diretor consegue visualizar token de vinculo familiar; se vazado, permite associacao indevida. | alta | Mascarar por padrao, exibir codigo completo apenas em fluxo explicito de regeneracao/entrega controlada e auditada. | pendente |
-| `backend/main.py` - `POST /api/calendario/sync-seed` | Rota duplicada permite `admin` global no decorator, enquanto `backend/routers/calendario.py` permite apenas diretor/coordenador. | admin global | Se a rota duplicada for alcançada por ordem de registro futura, admin global atua em calendario escolar, contrariando "admin global nao e diretor". | media | Remover a rota duplicada em `main.py` ou alinhar perfis para diretor/coordenador. | pendente |
-| `backend/main.py` - `GET /health/db` | Health check de banco esta sem autenticacao e executa query real. | publico | Permite enumerar disponibilidade do banco e diferenciar falha de API vs banco. | media | Manter `/health` publico e proteger `/health/db` ou disponibilizar apenas em DEV/ambiente interno. | pendente |
+| Varias rotas de escrita sem `block_support_mode` | O modo suporte adiciona `modo_suporte` ao usuario, mas muitas mutacoes nao dependem de `block_support_mode`. Exemplos: `biblioteca.py`, `calendario.py`, `frequencia.py`, `diario.py`, `laboratorios.py`, `ranking.py`, `reunioes.py`, `saude.py`, `suporte.py`, parte de `auth.py`. | admin em suporte, diretor/coordenador/professor/aluno/responsavel impersonado | Admin global em suporte pode executar alteracoes como se fosse o usuario alvo em rotas que nao bloqueiam suporte. | critica | Criar dependencia unica para mutacoes (`require_not_support_mode`) ou aplicar `block_support_mode` em todos os POST/PUT/PATCH/DELETE que alteram dados escolares/usuario. | corrigido (2026-07-08): `block_support_mode` aplicado em todos os endpoints de escrita de `biblioteca.py`, `calendario.py`, `frequencia.py`, `diario.py`, `laboratorios.py`, `ranking.py`, `reunioes.py`, `saude.py` e `suporte.py`. Teste de regressao em `backend/tests/test_block_support_mode.py`. |
+| `backend/schemas/schemas.py` + `backend/routers/admin.py` - `GET /api/admin/alunos` | `AlunoOut` expoe `codigo_responsavel` integral. Esse codigo vincula responsavel ao aluno. | diretor, coordenador | Coordenador/diretor consegue visualizar token de vinculo familiar; se vazado, permite associacao indevida. | alta | Mascarar por padrao, exibir codigo completo apenas em fluxo explicito de regeneracao/entrega controlada e auditada. | corrigido: `admin.py` ja mascara com `_mask_codigo_responsavel` antes desta auditoria. |
+| `backend/main.py` - `POST /api/calendario/sync-seed` | Rota duplicada permite `admin` global no decorator, enquanto `backend/routers/calendario.py` permite apenas diretor/coordenador. | admin global | Se a rota duplicada for alcançada por ordem de registro futura, admin global atua em calendario escolar, contrariando "admin global nao e diretor". | media | Remover a rota duplicada em `main.py` ou alinhar perfis para diretor/coordenador. | corrigido (2026-07-08): rota duplicada removida de `main.py`; so existe a versao de `calendario.py` (diretor/coordenador). |
+| `backend/main.py` - `GET /health/db` | Health check de banco esta sem autenticacao e executa query real. | publico | Permite enumerar disponibilidade do banco e diferenciar falha de API vs banco. | media | Manter `/health` publico e proteger `/health/db` ou disponibilizar apenas em DEV/ambiente interno. | corrigido (2026-07-08): fora de DEV local exige o segredo compartilhado `X-Backup-Secret` (mesmo do endpoint de backup); sem segredo configurado, responde 404. Teste em `backend/tests/test_health_db.py`. |
 | `backend/routers/chat.py` antes da correcao; padrao a verificar em futuros WS | WebSocket nao usava `get_current_user`, portanto nao herdava gates de pendencia. | aluno/responsavel sem vinculo | Bypass potencial da regra "sem vinculo nao acessa dados internos". | critica | Para novos WebSockets, centralizar autenticacao WebSocket com status de acesso e usuario ativo. | corrigido no chat atual |
 | `backend/routers/laboratorios.py` - `ensure_reservation_profile` | Coordenador/diretor que reserva laboratorio ganha registro `Professor` sintetico. | coordenador, diretor | Mistura papel administrativo com entidade professor; pode afetar consultas que assumem `Professor` como docente real. | media | Criar modelo/campo de solicitante separado no futuro ou marcar registros sinteticos de gestao; por ora auditar uso em relatorios. | pendente |
 | `backend/routers/biblioteca.py` - `POST /emprestimos` | Aluno pode criar emprestimo para si mesmo diretamente se livro disponivel. | aluno | Pode registrar retirada sem validacao operacional da biblioteca. Nao e vazamento entre escolas, mas e alteracao indevida possivel. | media | Se emprestimo exige aprovacao/operador, restringir criacao a coordenador/diretor e criar solicitacao separada para aluno. | pendente |
 | `backend/routers/suporte.py` - `GET /tickets` | Diretor ve tickets abertos da escola com descricao completa. | diretor | Pode expor conteudo sensivel de suporte pessoal se o ticket nao for escolar/administrativo. | media | Classificar tickets pessoais vs escolares ou restringir diretor a categorias escolares. | pendente |
 | `backend/routers/admin_global.py` - suporte/impersonacao | Modo suporte permite entrar como perfis escolares; ha auditoria, mas permissao efetiva depende de cada rota bloquear mutacao. | admin global e usuario alvo | Acao feita pelo admin pode parecer acao do usuario alvo nos dados de negocio. | alta | Alem de bloquear mutacoes, incluir `impersonated_by` em logs de auditoria de rotas sensiveis. | pendente |
 | `backend/routers/coordenador.py` | Ha ramos `if current_user.perfil.value == "admin"` em helpers/listagens, mas as dependencias `require_coord_features`/`require_director_features` nao permitem admin. | manutencao | Codigo morto pode confundir futuras alteracoes e reintroduzir admin em rotas escolares. | baixa | Remover ramos de admin em refatoracao futura ou adicionar teste que garanta admin bloqueado. | pendente |
-| `backend/routers/atlas_ai.py` | Chat autenticado aceita qualquer perfil com cadastro completo e pode enviar historico/mensagem a provedor externo se `OPENAI_API_KEY` existir. | todos os perfis | Possivel envio de dados pessoais digitados pelo usuario para terceiro. | media | Informar/limitar dados pessoais no backend, aplicar filtro de PII basico ou termo explicito para uso de IA. | pendente |
+| `backend/routers/atlas_ai.py` | Chat autenticado aceita qualquer perfil com cadastro completo e pode enviar historico/mensagem a provedor externo se `OPENAI_API_KEY` existir. | todos os perfis | Possivel envio de dados pessoais digitados pelo usuario para terceiro. | media | Informar/limitar dados pessoais no backend, aplicar filtro de PII basico ou termo explicito para uso de IA. | resolvido por remocao: o router `atlas_ai.py` e o endpoint `/api/atlas-ai/chat` foram removidos do sistema no commit `17c0aaa` ("remove chatbot Atlas AI do sistema"). Nao ha mais endpoint de IA nem superficie de prompt injection associada. `OPENAI_API_KEY` continua declarada em `config.py` mas sem uso. |
+| `backend/utils/link_preview.py` - `fetch_link_preview` | Validava o host contra IP privado/metadata de nuvem, mas fazia a requisicao HTTP na URL original, deixando o httpx resolver o DNS de novo — janela de TOCTOU/DNS rebinding entre a validacao e a conexao real. | professor/coordenador/diretor que criam atividades/mural com link | Um DNS malicioso com TTL curto podia responder IP publico na validacao e IP interno (ex. metadata AWS/GCP) na conexao real feita pelo httpx. | media | Pinar a conexao HTTP no IP ja validado (extensao `sni_hostname` do httpx/httpcore preserva SNI/verificacao de certificado pelo hostname original). | corrigido (2026-07-08). Testes em `backend/tests/test_atividades.py` (caminho feliz com IP pinado + revalidacao a cada redirect). |
 
 ## Pontos positivos confirmados
 
@@ -122,6 +123,47 @@ Escopo: `backend/`, `backend/routers/`, `backend/models/`, `backend/middleware/`
 - Desenvolvimento local: body com `refresh_token` permanece apenas como fallback de teste quando `settings.local_dev_runtime()` e verdadeiro.
 - Mobile/Capacitor: ainda nao ha fluxo dedicado seguro. Nao usar body generico em producao; se o app nativo precisar renovar sessao fora de cookie, criar endpoint/contrato separado com deteccao explicita do cliente nativo e armazenamento seguro.
 - O frontend web atual usa cookie e nao precisa armazenar refresh token em JavaScript.
+
+## Pentest ao vivo (2026-07-08)
+
+Investigacao motivada por 4 pontos reportados como criticos em conversa anterior:
+open redirect, bypass de CSRF, problemas de JWT e prompt injection no endpoint
+de IA. Backend rodado localmente (SQLite de teste, `DEV_MODE=true`) e atacado
+via HTTP real, alem de revisao de codigo. Resultado: nenhum dos 4 seguia
+explorável.
+
+- **Open redirect**: os dois pontos de redirect controlados por parametro
+  (`_google_finish_redirect`/`_frontend_url_with_query` em `auth.py` e
+  `_safe_redirect_target` em `admin_global.py`) ja validam o destino contra a
+  allowlist de origens do frontend (`settings.cors_origins()`/
+  `PRODUCTION_FRONTEND_ORIGINS`) e caem para `FRONTEND_URL` se o alvo nao bate.
+  Sem redirect client-side controlado por query string no frontend.
+- **CSRF**: `CsrfProtectionMiddleware` (`backend/middleware/security.py`) exige
+  Origin/Referer valido em toda escrita (POST/PUT/PATCH/DELETE) quando ha
+  cookie de sessao. Testado ao vivo: `Origin: https://evil.com` com cookies
+  validos -> `403 Origem CSRF invalida`; `Origin` da allowlist -> aceito. A
+  excecao de Origin ausente so vale em `local_dev_runtime()` (loopback puro),
+  nao em producao/Render.
+- **JWT**: testado ao vivo alg confusion (`alg: none` forjado com claim
+  `perfil: admin`) e adulteracao de payload sem reassinar — ambos rejeitados
+  com `401 Token invalido` (python-jose valida contra `algorithms=[settings.ALGORITHM]`
+  fixo e a assinatura HMAC). `get_current_user` tambem nunca confia no claim
+  `perfil` do token: sempre busca o perfil atual do usuario no banco por
+  `sub`. Expiracao, `session_version` (invalidação de sessão) e rotação de
+  refresh token com deteccao de reuso (revoga a família inteira) revisados e
+  corretos.
+- **Prompt injection / endpoint de IA**: o router `atlas_ai.py` e o endpoint
+  `/api/atlas-ai/chat` nao existem mais no codigo — foram removidos no commit
+  `17c0aaa`. Nao ha superficie de IA para injetar prompt hoje.
+
+Achados reais desta rodada (corrigidos, ver linhas correspondentes na tabela
+de achados acima e no changelog do commit): `block_support_mode` faltando em
+9 routers de escrita, rota `/api/calendario/sync-seed` duplicada/morta,
+`/health/db` publico e janela de DNS rebinding em `link_preview.py`. Outros
+itens testados e sem achado: forca bruta de login/MFA (lockout progressivo
+confirmado), path traversal em `/uploads/...` (bloqueado), CORS com allowlist
+estrita (bloqueado para origem nao permitida), SQL injection (sem SQL
+interpolado por string em nenhum router).
 
 ## Security Hardening Phase 4
 
