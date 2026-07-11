@@ -36,3 +36,11 @@ jobs:
             exit 1
           fi
           echo "Nenhum nome indefinido encontrado."
+      - name: Auditar dependencias (pip-audit)
+        run: |
+          pip install pip-audit
+          # Falha o build se houver CVE conhecida numa dependencia fixada.
+          # ecdsa (transitivo de python-jose) e ignorado: PYSEC-2026-1325 e um
+          # side-channel timing sem correcao upstream, e o app usa apenas HS256,
+          # entao o codigo ECDSA vulneravel nunca e executado em runtime.
+          pip-audit -r requirements.txt --ignore-vuln PYSEC-2026-1325
