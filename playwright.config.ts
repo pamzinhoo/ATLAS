@@ -13,6 +13,10 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests',
+  /* Only .spec.ts files are Playwright specs. tests/config-api-base.test.js e
+     tests/security/* usam o runner nativo `node:test` e sao rodados a parte
+     (nao devem ser coletados pelo Playwright). */
+  testMatch: '**/*.spec.ts',
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -26,7 +30,7 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('')`. */
-    // baseURL: 'http://localhost:3000',
+    baseURL: 'http://localhost:3000',
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
@@ -70,10 +74,28 @@ export default defineConfig({
     // },
   ],
 
-  /* Run your local dev server before starting the tests */
-  // webServer: {
-  //   command: 'npm run start',
-  //   url: 'http://localhost:3000',
-  //   reuseExistingServer: !process.env.CI,
-  // },
+  /* Sobe backend + frontend antes dos testes, ambos via Python (presente no
+     runner do GitHub Actions), sem exigir dependencia npm extra.
+     - Backend: uvicorn em 127.0.0.1:8000. DEV_MODE=true faz o config gerar
+       SECRET_KEY efemera e usar SQLite local, entao nao precisa de segredos.
+       Com localhost, o frontend (config.js) aponta a API para :8000.
+     - Frontend estatico em :3000.
+     O teste de login valido se auto-pula sem ATLAS_E2E_EMAIL/PASSWORD; o teste
+     de credenciais invalidas recebe 400 real do backend e exibe #login-error. */
+  webServer: [
+    {
+      command: 'python3 -m uvicorn main:app --host 127.0.0.1 --port 8000',
+      cwd: 'backend',
+      url: 'http://127.0.0.1:8000/health',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env: { DEV_MODE: 'true' },
+    },
+    {
+      command: 'python3 -m http.server 3000 --directory frontend',
+      url: 'http://localhost:3000',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+  ],
 });
