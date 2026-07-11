@@ -13,6 +13,12 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: lts/*
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install backend dependencies
+      # O Playwright sobe o backend (uvicorn) via webServer; precisa das deps.
+      run: pip install -r backend/requirements.txt
     - name: Install dependencies
       run: npm ci
     - name: Install Playwright Browsers
