@@ -1,6 +1,12 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
 let livrosCache = [];
 let filtroLivrosSeq = 0;
 
@@ -233,7 +239,7 @@ function preencherLivrosEmprestimo(livros) {
   if (!select) return;
   const disponiveis = livros.filter(l => Number(l.quantidade_disponivel || 0) > 0);
   select.innerHTML = disponiveis.length
-    ? disponiveis.map(l => `<option value="${l.id}">${l.titulo} - ${l.quantidade_disponivel} disp.</option>`).join('')
+    ? disponiveis.map(l => `<option value="${esc(l.id)}">${esc(l.titulo)} - ${esc(l.quantidade_disponivel)} disp.</option>`).join('')
     : '<option value="">Nenhum livro disponivel</option>';
 }
 
@@ -247,14 +253,14 @@ function renderLivros(livros) {
   grid.innerHTML = livros.map(l => `
     <article class="biblio-book">
       <div class="biblio-book-icon"><i class="ph ph-book-open"></i></div>
-      <div class="biblio-book-title">${l.titulo}</div>
-      <div class="biblio-book-author">${l.autor}</div>
-      ${l.categoria ? `<span class="badge badge-blue" style="font-size:11px;align-self:flex-start">${l.categoria}</span>` : ''}
+      <div class="biblio-book-title">${esc(l.titulo)}</div>
+      <div class="biblio-book-author">${esc(l.autor)}</div>
+      ${l.categoria ? `<span class="badge badge-blue" style="font-size:11px;align-self:flex-start">${esc(l.categoria)}</span>` : ''}
       <div class="biblio-book-stock">
         <span class="badge ${l.quantidade_disponivel > 0 ? 'badge-green' : 'badge-red'}">
-          ${l.quantidade_disponivel > 0 ? `${l.quantidade_disponivel} disp.` : 'Indisponivel'}
+          ${l.quantidade_disponivel > 0 ? `${esc(l.quantidade_disponivel)} disp.` : 'Indisponivel'}
         </span>
-        <span>${l.quantidade_total} total</span>
+        <span>${esc(l.quantidade_total)} total</span>
       </div>
     </article>`).join('');
 }
@@ -276,15 +282,15 @@ function renderEmprestimos(emprestimos, podeGerenciar) {
         <tbody>
           ${emprestimos.map(e => `
             <tr>
-              <td>${e.livro_id}</td>
-              <td>${e.aluno_id}</td>
-              <td>${e.data_emprestimo}</td>
-              <td>${e.data_devolucao_prevista}</td>
-              <td><span class="badge ${e.status === 'ativo' ? 'badge-yellow' : 'badge-green'}">${e.status}</span></td>
+              <td>${esc(e.livro_id)}</td>
+              <td>${esc(e.aluno_id)}</td>
+              <td>${esc(e.data_emprestimo)}</td>
+              <td>${esc(e.data_devolucao_prevista)}</td>
+              <td><span class="badge ${e.status === 'ativo' ? 'badge-yellow' : 'badge-green'}">${esc(e.status)}</span></td>
               <td>
                 ${podeGerenciar && e.status === 'ativo'
-                  ? `<button class="btn btn-sm btn-success" onclick="window.biblioDevolver && window.biblioDevolver(${e.id})">Devolver</button>`
-                  : (e.data_devolucao_real || '-')}
+                  ? `<button class="btn btn-sm btn-success" onclick="window.biblioDevolver && window.biblioDevolver(${Number(e.id)})">Devolver</button>`
+                  : esc(e.data_devolucao_real || '-')}
               </td>
             </tr>`).join('')}
         </tbody>

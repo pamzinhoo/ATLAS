@@ -1,6 +1,6 @@
 import re
 import logging
-from secrets import choice
+from secrets import choice, compare_digest
 from datetime import datetime, timedelta
 from typing import Optional
 from urllib.parse import urlparse
@@ -1476,12 +1476,27 @@ def _gerar_backup_arquivo():
             )
         nome = f"atlas-backup-{timestamp}.dump"
         destino = backups_dir / nome
+        # Nao passar a URL (com a senha) no argv: ela ficaria visivel em `ps`/tabela
+        # de processos do host. As credenciais vao por variaveis de ambiente PG*.
+        import os
+        parsed_db = urlparse(DATABASE_URL)
+        env = os.environ.copy()
+        if parsed_db.password:
+            env["PGPASSWORD"] = parsed_db.password
+        if parsed_db.username:
+            env["PGUSER"] = parsed_db.username
+        if parsed_db.hostname:
+            env["PGHOST"] = parsed_db.hostname
+        if parsed_db.port:
+            env["PGPORT"] = str(parsed_db.port)
+        dbname = (parsed_db.path or "").lstrip("/") or ""
         result = subprocess.run(
-            [pg_dump, "--format=custom", "--no-owner", "--no-privileges", DATABASE_URL, "--file", str(destino)],
+            [pg_dump, "--format=custom", "--no-owner", "--no-privileges", "--dbname", dbname, "--file", str(destino)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
             timeout=120,
+            env=env,
         )
         if result.returncode != 0:
             destino.unlink(missing_ok=True)
@@ -1537,7 +1552,9 @@ def gerar_backup_automatico(request: Request):
     segredo = settings.BACKUP_CRON_SECRET
     if not segredo:
         raise HTTPException(501, "BACKUP_CRON_SECRET nao configurado neste ambiente.")
-    if request.headers.get("x-backup-secret") != segredo:
+    # Comparacao em tempo constante para nao vazar o segredo por timing.
+    enviado = request.headers.get("x-backup-secret") or ""
+    if not compare_digest(enviado, segredo):
         raise HTTPException(403, "Segredo invalido")
     return _gerar_backup_com_drive()
 

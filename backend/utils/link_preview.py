@@ -45,29 +45,49 @@ def _is_blocked_ip(ip_str: str) -> bool:
     return False
 
 
-def _resolve_and_validate_host(host: str) -> bool:
-    """Resolve o DNS do host e garante que NENHUM IP resolvido e' privado/interno."""
+def _resolve_and_pin_host(host: str, port: int) -> str | None:
+    """Resolve o DNS do host UMA vez, garante que NENHUM IP resolvido e'
+    privado/interno e retorna o primeiro IP validado para fixar a conexao.
+
+    Fixar o IP fecha a janela de TOCTOU / DNS rebinding: sem isso, o httpx
+    faria uma segunda resolucao de DNS na hora de conectar e um resolver
+    malicioso poderia devolver um IP interno depois da validacao passar.
+    """
     try:
-        infos = socket.getaddrinfo(host, None)
-    except (socket.gaierror, UnicodeError):
-        return False
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError, OSError):
+        return None
     if not infos:
-        return False
+        return None
+    pinned = None
     for info in infos:
         ip_str = str(info[4][0]).split("%", 1)[0]
         if _is_blocked_ip(ip_str):
-            return False
-    return True
+            # Qualquer IP bloqueado no conjunto reprova o host inteiro.
+            return None
+        if pinned is None:
+            pinned = ip_str
+    return pinned
 
 
-def _validate_url_host(url: str) -> bool:
+def _pin_url_to_ip(url: str) -> tuple[str, str, str] | None:
+    """Valida o host de `url` e retorna (url_com_ip, host_header, sni_hostname)
+    ou None se o esquema/host for invalido ou resolver para IP interno."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
-        return False
+        return None
     host = parsed.hostname
     if not host:
-        return False
-    return _resolve_and_validate_host(host)
+        return None
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    ip = _resolve_and_pin_host(host, port)
+    if not ip:
+        return None
+    ip_netloc = f"[{ip}]" if ":" in ip else ip
+    if parsed.port:
+        ip_netloc += f":{parsed.port}"
+    url_com_ip = parsed._replace(netloc=ip_netloc).geturl()
+    return url_com_ip, parsed.netloc, host
 
 
 class _PreviewHTMLParser(HTMLParser):
@@ -121,21 +141,35 @@ async def _fetch_link_preview_unsafe(url: str) -> dict | None:
 
     async with httpx.AsyncClient(follow_redirects=False, timeout=TIMEOUT_SECONDS) as client:
         for _ in range(MAX_REDIRECTS + 1):
-            if not _validate_url_host(current_url):
+            pinned = _pin_url_to_ip(current_url)
+            if not pinned:
                 return None
-            async with client.stream("GET", current_url) as response:
+            url_com_ip, host_header, sni_hostname = pinned
+            # Conecta direto no IP ja validado (Host + SNI preservados para vhost
+            # e verificacao de certificado TLS). Assim o httpx nao faz uma segunda
+            # resolucao de DNS que abriria espaco para rebinding.
+            request = client.build_request(
+                "GET",
+                url_com_ip,
+                headers={"Host": host_header},
+                extensions={"sni_hostname": sni_hostname},
+            )
+            response = await client.send(request, stream=True)
+            try:
                 if response.status_code in (301, 302, 303, 307, 308):
                     location = response.headers.get("location")
                     if not location:
                         return None
                     # Nao seguir redirect automaticamente: resolve a proxima URL e
-                    # revalida host/IP dela no proximo loop, antes de qualquer request.
+                    # revalida/fixa host/IP dela no proximo loop, antes de qualquer request.
                     current_url = urljoin(current_url, location)
                     continue
                 if response.status_code >= 400:
                     return None
                 body = await _read_limited(response)
                 break
+            finally:
+                await response.aclose()
         else:
             return None
 

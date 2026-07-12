@@ -65,7 +65,7 @@ services:
       - key: S3_REGION
         value: sa-east-1
       - key: S3_ACCESS_KEY_ID
-        value: 9d440c113b4d3886051bb9726e091c42
+        sync: false
       - key: S3_SECRET_ACCESS_KEY
         sync: false
       # Backup automatico do banco no Google Drive (ver backend/services/gdrive_backup.py).

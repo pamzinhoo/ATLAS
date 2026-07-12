@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
 from config import settings
@@ -25,6 +25,17 @@ def _engine_kwargs() -> dict:
 
 
 engine = create_engine(DATABASE_URL, **_engine_kwargs())
+
+
+# O SQLite nao aplica integridade referencial por padrao: sem isto, deletar uma
+# linha referenciada deixa orfaos em vez de respeitar as FKs. Em Postgres (producao)
+# as FKs ja sao aplicadas nativamente, entao o listener so age no SQLite.
+if DATABASE_URL.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def _enable_sqlite_fk(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 SessionLocal = sessionmaker(
     autocommit=False,

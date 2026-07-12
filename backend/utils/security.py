@@ -240,7 +240,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     # ficam identicos e a insercao do refresh token colide na UNIQUE de token_hash).
     to_encode.update({"iat": now, "exp": expire, "type": "access", "jti": token_urlsafe(16)})
     token = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-    logger.info(
+    logger.debug(
         "auth.access_token_created sub=%s type=%s alg=%s exp=%s token_hash=%s",
         to_encode.get("sub"),
         to_encode.get("type"),
@@ -260,7 +260,7 @@ def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) 
     # e duas emissoes no mesmo segundo para o mesmo usuario geravam o mesmo JWT.
     to_encode.update({"iat": now, "exp": expire, "type": "refresh", "jti": token_urlsafe(16)})
     token = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-    logger.warning(
+    logger.debug(
         "JWT refresh criado: alg=%s type=refresh sub=%s token=%s",
         settings.ALGORITHM,
         to_encode.get("sub"),
@@ -270,7 +270,7 @@ def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) 
 
 
 def decode_token(token: str) -> dict:
-    logger.warning(
+    logger.debug(
         "JWT decode iniciado: alg_config=%s token=%s debug=%s",
         settings.ALGORITHM,
         _token_debug_id(token),
@@ -312,7 +312,7 @@ def get_current_user(
     selected_token = cookie_token or auth_token
     selected_source = "cookie" if cookie_token else ("authorization" if auth_token else "none")
     info = inspect_token_unverified(selected_token or "")
-    logger.info(
+    logger.debug(
         "auth.token_validate_start cookie_present=%s authorization_present=%s source=%s "
         "header_alg=%s claim_type=%s claim_sub=%s token_hash=%s",
         bool(cookie_token),
