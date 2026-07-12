@@ -3,26 +3,11 @@ import { api } from './api.js';
 
 const STORAGE_KEY = 'atlas_cantina_v1';
 
-const MENU_ITEMS = [
-  { categoria: 'Cardapio semanal', nome: 'Esfiha de carne', dia: 'Segunda', valor: 8.00, destaque: true },
-  { categoria: 'Cardapio semanal', nome: 'Esfiha de frango', dia: 'Terca', valor: 8.00, destaque: true },
-  { categoria: 'Cardapio semanal', nome: 'Hamburgao com cheddar', dia: 'Quarta', valor: 8.00, destaque: true },
-  { categoria: 'Cardapio semanal', nome: 'Salgado de presunto, queijo e catupiry', dia: 'Quinta', valor: 8.00, destaque: true },
-  { categoria: 'Cardapio semanal', nome: 'Mini pizza', dia: 'Sexta', valor: 6.00, destaque: true },
-  { categoria: 'Salgados e lanches', nome: 'Salgados', valor: 6.00 },
-  { categoria: 'Salgados e lanches', nome: 'Pao de queijo', valor: 5.00 },
-  { categoria: 'Salgados e lanches', nome: 'Batata chips', valor: 3.00 },
-  { categoria: 'Doces', nome: 'Pacoca grande', valor: 3.00 },
-  { categoria: 'Doces', nome: 'Pacoca pequena', valor: 2.00 },
-  { categoria: 'Doces', nome: 'Gomet', valor: 3.00 },
-  { categoria: 'Doces', nome: 'Moranguete', valor: 2.00 },
-  { categoria: 'Bebidas', nome: 'Suco em garrafa', valor: 3.00 },
-  { categoria: 'Bebidas', nome: 'Suco no copo', valor: 1.00 },
-  { categoria: 'Salgados e lanches', nome: 'Chips', valor: 3.00 },
-  { categoria: 'Doces', nome: 'Pipoca doce Tabonzinho', valor: 4.00 },
-  { categoria: 'Doces', nome: 'Biscoito', valor: 2.50 },
-  { categoria: 'Bebidas', nome: 'Toddynho', valor: 3.00 },
-];
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
 
 const moeda = (valor) => Number(valor || 0).toLocaleString('pt-BR', {
   style: 'currency',
@@ -30,6 +15,7 @@ const moeda = (valor) => Number(valor || 0).toLocaleString('pt-BR', {
 });
 
 let cantinaContext = null;
+let produtosCache = [];
 
 const usuarioKey = () => {
   const linkedAlunoId = cantinaContext?.responsavel_aluno_id || cantinaContext?.aluno_id;
@@ -76,26 +62,30 @@ function registrarMovimento({ tipo, descricao, valor, aluno, metodo }) {
   saveState(state);
 }
 
-function renderCardapio() {
-  const grupos = MENU_ITEMS.reduce((acc, item) => {
-    acc[item.categoria] = acc[item.categoria] || [];
-    acc[item.categoria].push(item);
+function renderCardapio(produtos) {
+  if (!produtos.length) {
+    return '<p class="cantina-muted">Nenhum produto cadastrado na cantina ainda.</p>';
+  }
+  const grupos = produtos.reduce((acc, item) => {
+    const categoria = item.categoria || 'Outros';
+    acc[categoria] = acc[categoria] || [];
+    acc[categoria].push(item);
     return acc;
   }, {});
 
   return Object.entries(grupos).map(([categoria, itens]) => `
     <section class="cantina-menu-section">
       <div class="cantina-section-head">
-        <h3>${categoria}</h3>
+        <h3>${esc(categoria)}</h3>
         <span>${itens.length} itens</span>
       </div>
       <div class="cantina-menu-grid">
         ${itens.map(item => `
-          <article class="cantina-item ${item.destaque ? 'is-highlight' : ''}">
+          <article class="cantina-item">
             <div>
-              ${item.dia ? `<span class="cantina-day">${item.dia}</span>` : ''}
-              <strong>${item.nome}</strong>
-              <small>${item.destaque ? 'Salgado do dia conforme cartaz' : 'Item da tabela da cantina'}</small>
+              <strong>${esc(item.nome)}</strong>
+              ${item.descricao ? `<small>${esc(item.descricao)}</small>` : ''}
+              ${item.quantidade_disponivel <= 0 ? '<small style="color:var(--danger,#c0392b)">Esgotado</small>' : ''}
             </div>
             <b>${moeda(item.valor)}</b>
           </article>
@@ -115,9 +105,9 @@ function renderHistorico(conta) {
       ${conta.movimentos.map(m => `
         <div class="cantina-history-row">
           <div>
-            <strong>${m.tipo}</strong>
-            <span>${m.descricao}</span>
-            ${m.metodo ? `<span>${m.metodo}</span>` : ''}
+            <strong>${esc(m.tipo)}</strong>
+            <span>${esc(m.descricao)}</span>
+            ${m.metodo ? `<span>${esc(m.metodo)}</span>` : ''}
           </div>
           <b class="${m.valor >= 0 ? 'is-positive' : 'is-negative'}">${m.valor >= 0 ? '+' : ''}${moeda(m.valor)}</b>
         </div>
@@ -132,12 +122,12 @@ function renderResponsavel(conta) {
       <div class="cantina-balance">
         <span>Saldo de tickets</span>
         <strong>${moeda(conta.saldo)}</strong>
-        <small>${conta.aluno || 'Aluno vinculado'}</small>
+        <small>${esc(conta.aluno || 'Aluno vinculado')}</small>
       </div>
       <div class="cantina-form">
         <div class="field">
           <label for="cantina-aluno">Aluno</label>
-          <input id="cantina-aluno" value="${conta.aluno || 'Aluno vinculado'}" readonly aria-readonly="true">
+          <input id="cantina-aluno" value="${esc(conta.aluno || 'Aluno vinculado')}" readonly aria-readonly="true">
         </div>
         <div class="field">
           <label for="cantina-valor">Pagamento do ticket</label>
@@ -165,23 +155,23 @@ function renderResponsavel(conta) {
   `;
 }
 
-function renderAluno(conta) {
-  const opcoes = MENU_ITEMS.filter(i => i.valor <= Number(conta.saldo || 0));
+function renderAluno(conta, produtos) {
+  const opcoes = produtos.filter(i => i.valor <= Number(conta.saldo || 0) && Number(i.quantidade_disponivel) > 0);
 
   return `
     <div class="cantina-panel">
       <div class="cantina-balance">
           <span>Saldo de tickets</span>
         <strong>${moeda(conta.saldo)}</strong>
-        <small>${conta.aluno || auth.getNome()}</small>
+        <small>${esc(conta.aluno || auth.getNome())}</small>
       </div>
       <div class="cantina-form">
         <div class="field">
           <label for="cantina-ticket-item">Gerar ticket para retirada</label>
           <select id="cantina-ticket-item" ${opcoes.length ? '' : 'disabled'}>
             ${opcoes.length
-              ? opcoes.map(i => `<option value="${i.nome}" data-valor="${i.valor}">${i.nome} - ${moeda(i.valor)}</option>`).join('')
-              : '<option>Saldo insuficiente</option>'}
+              ? opcoes.map(i => `<option value="${esc(i.nome)}" data-valor="${i.valor}">${esc(i.nome)} - ${moeda(i.valor)}</option>`).join('')
+              : '<option>Saldo insuficiente ou nenhum produto disponivel</option>'}
           </select>
         </div>
         <button class="btn btn-success" id="cantina-use-ticket" type="button" ${opcoes.length ? '' : 'disabled'}>
@@ -194,20 +184,122 @@ function renderAluno(conta) {
   `;
 }
 
+function renderGerenciarProdutos(produtos) {
+  return `
+    <div class="cantina-panel">
+      <div class="cantina-section-head" style="margin-bottom:12px">
+        <h3>Gerenciar cardapio</h3>
+        <button class="btn btn-primary btn-sm" id="cantina-novo-produto" type="button">
+          <i class="ph ph-plus"></i> Novo produto
+        </button>
+      </div>
+      ${produtos.length ? `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Nome</th><th>Categoria</th><th>Valor</th><th>Qtd.</th><th>Acoes</th></tr></thead>
+            <tbody>
+              ${produtos.map(p => `
+                <tr>
+                  <td><strong>${esc(p.nome)}</strong>${p.descricao ? `<br><small>${esc(p.descricao)}</small>` : ''}</td>
+                  <td>${esc(p.categoria || 'Outros')}</td>
+                  <td>${moeda(p.valor)}</td>
+                  <td>${p.quantidade_disponivel}</td>
+                  <td>
+                    <button class="btn btn-sm btn-secondary" data-cantina-editar="${p.id}">Editar</button>
+                    <button class="btn btn-sm btn-danger" data-cantina-remover="${p.id}">Remover</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : '<p class="cantina-muted">Nenhum produto cadastrado ainda. Clique em "Novo produto" para comecar.</p>'}
+    </div>
+
+    <div class="modal-overlay" id="modal-cantina-produto">
+      <div class="modal">
+        <div class="modal-header">
+          <h3 id="modal-cantina-titulo">Novo produto</h3>
+          <button class="modal-close" id="modal-cantina-close">x</button>
+        </div>
+        <div class="form-row">
+          <input type="hidden" id="cantina-produto-id">
+          <div class="field" style="grid-column:1/-1">
+            <label>Nome *</label>
+            <input type="text" id="cantina-produto-nome" placeholder="Ex.: Suco de laranja">
+          </div>
+          <div class="field" style="grid-column:1/-1">
+            <label>Descricao</label>
+            <textarea id="cantina-produto-descricao" rows="2" placeholder="Ex.: Suco natural 300ml"></textarea>
+          </div>
+          <div class="field">
+            <label>Categoria</label>
+            <input type="text" id="cantina-produto-categoria" placeholder="Ex.: Bebidas, Doces, Salgados...">
+          </div>
+          <div class="field">
+            <label>Valor (R$) *</label>
+            <input type="number" id="cantina-produto-valor" min="0.01" max="1000" step="0.05" placeholder="Ex.: 4.50">
+          </div>
+          <div class="field" style="grid-column:1/-1">
+            <label>Quantidade disponivel *</label>
+            <input type="number" id="cantina-produto-qtd" min="0" max="100000" step="1" value="0">
+          </div>
+        </div>
+        <button class="btn btn-primary" id="btn-salvar-cantina-produto" style="margin-top:12px;width:100%">Salvar</button>
+      </div>
+    </div>
+  `;
+}
+
 export async function renderCantina() {
   try { cantinaContext = await api.auth.me(); } catch { cantinaContext = null; }
+  try { produtosCache = await api.cantina.produtos(); } catch { produtosCache = []; }
+
   const state = loadState();
   const conta = getConta(state);
   saveState(state);
   const perfil = auth.getPerfil();
+  const podeGerenciar = ['coordenador', 'diretor'].includes(perfil);
+
+  setTimeout(() => {
+    document.getElementById('cantina-novo-produto')?.addEventListener('click', () => {
+      abrirModalProduto();
+    });
+    document.getElementById('modal-cantina-close')?.addEventListener('click', () => {
+      document.getElementById('modal-cantina-produto')?.classList.remove('open');
+    });
+    document.getElementById('btn-salvar-cantina-produto')?.addEventListener('click', salvarProduto);
+    document.querySelectorAll('[data-cantina-editar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const produto = produtosCache.find(p => String(p.id) === btn.dataset.cantinaEditar);
+        if (produto) abrirModalProduto(produto);
+      });
+    });
+    document.querySelectorAll('[data-cantina-remover]').forEach(btn => {
+      btn.addEventListener('click', () => removerProduto(btn.dataset.cantinaRemover));
+    });
+  }, 100);
+
+  let painelLateral;
+  if (perfil === 'responsavel') {
+    painelLateral = renderResponsavel(conta);
+  } else if (perfil === 'aluno') {
+    painelLateral = renderAluno(conta, produtosCache);
+  } else if (podeGerenciar) {
+    painelLateral = renderGerenciarProdutos(produtosCache);
+  } else {
+    painelLateral = '<div class="cantina-panel"><p class="cantina-muted">Cardapio da cantina.</p></div>';
+  }
 
   return `
     <div class="cantina-page">
       <div class="cantina-hero">
         <div>
-          <span class="cantina-kicker">Cantina do Colegio Adaile</span>
-          <h2>Sistema de tickets e cardapio</h2>
-          <p>Responsaveis confirmam o pagamento de tickets para uso do aluno. A cantina no ATLAS funciona como cardapio e controle de tickets, sem venda direta de alimentos pelo sistema.</p>
+          <span class="cantina-kicker">Cantina</span>
+          <h2>${podeGerenciar ? 'Cardapio e gestao da cantina' : 'Sistema de tickets e cardapio'}</h2>
+          <p>${podeGerenciar
+            ? 'Cadastre e atualize os produtos disponiveis na cantina. As alteracoes ficam visiveis para todos os alunos e responsaveis da escola.'
+            : 'Responsaveis confirmam o pagamento de tickets para uso do aluno. A cantina no ATLAS funciona como cardapio e controle de tickets, sem venda direta de alimentos pelo sistema.'}</p>
         </div>
         <div class="cantina-legal">
           <i class="ph ph-shield-check"></i>
@@ -216,15 +308,62 @@ export async function renderCantina() {
       </div>
 
       <div class="cantina-layout">
-        <aside>
-          ${perfil === 'responsavel' ? renderResponsavel(conta) : renderAluno(conta)}
-        </aside>
-        <main>
-          ${renderCardapio()}
-        </main>
+        <aside>${painelLateral}</aside>
+        <main>${podeGerenciar ? `
+          <div class="section-title" style="margin-bottom:12px">CARDAPIO ATUAL (visao do aluno)</div>
+          ${renderCardapio(produtosCache)}
+        ` : renderCardapio(produtosCache)}</main>
       </div>
     </div>
   `;
+}
+
+function abrirModalProduto(produto = null) {
+  document.getElementById('modal-cantina-titulo').textContent = produto ? 'Editar produto' : 'Novo produto';
+  document.getElementById('cantina-produto-id').value = produto?.id || '';
+  document.getElementById('cantina-produto-nome').value = produto?.nome || '';
+  document.getElementById('cantina-produto-descricao').value = produto?.descricao || '';
+  document.getElementById('cantina-produto-categoria').value = produto?.categoria || '';
+  document.getElementById('cantina-produto-valor').value = produto?.valor ?? '';
+  document.getElementById('cantina-produto-qtd').value = produto?.quantidade_disponivel ?? 0;
+  document.getElementById('modal-cantina-produto')?.classList.add('open');
+}
+
+async function salvarProduto() {
+  const id = document.getElementById('cantina-produto-id')?.value;
+  const nome = document.getElementById('cantina-produto-nome')?.value?.trim();
+  const descricao = document.getElementById('cantina-produto-descricao')?.value?.trim();
+  const categoria = document.getElementById('cantina-produto-categoria')?.value?.trim();
+  const valor = parseFloat(document.getElementById('cantina-produto-valor')?.value);
+  const quantidade_disponivel = parseInt(document.getElementById('cantina-produto-qtd')?.value, 10);
+
+  if (!nome) { alert('Informe o nome do produto.'); return; }
+  if (!(valor > 0)) { alert('Informe um valor valido para o produto.'); return; }
+  if (!(quantidade_disponivel >= 0)) { alert('Informe a quantidade disponivel.'); return; }
+
+  const body = { nome, descricao: descricao || null, categoria: categoria || null, valor, quantidade_disponivel };
+
+  try {
+    if (id) {
+      await api.cantina.atualizarProduto(id, body);
+    } else {
+      await api.cantina.criarProduto(body);
+    }
+    document.getElementById('modal-cantina-produto')?.classList.remove('open');
+    window.atlasNav?.('cantina', { forceRefresh: true });
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function removerProduto(id) {
+  if (!confirm('Remover este produto do cardapio da cantina?')) return;
+  try {
+    await api.cantina.removerProduto(id);
+    window.atlasNav?.('cantina', { forceRefresh: true });
+  } catch (e) {
+    alert(e.message);
+  }
 }
 
 window.addEventListener('atlas:page-loaded', (event) => {

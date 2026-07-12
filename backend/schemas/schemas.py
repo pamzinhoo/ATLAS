@@ -241,6 +241,10 @@ class TicketSuporteCreate(BaseModel):
     categoria: str = Field(min_length=2, max_length=100)
     descricao: str = Field(min_length=10, max_length=3000)
     prioridade: str = Field(default="media", max_length=20)
+    # Se True, o ticket nao aparece para o diretor da escola (so para o
+    # proprio criador e o admin global) - uso para assuntos pessoais do
+    # funcionario/aluno que nao sao administrativos/escolares.
+    pessoal: bool = False
 
 
 class TicketSuporteUpdate(BaseModel):
@@ -261,6 +265,25 @@ class ChamadoSaudeUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: str = Field(max_length=20)
+
+
+# ── Cantina ───────────────────────────────────────────────────────────────────
+class CantinaProdutoCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str = Field(min_length=2, max_length=200)
+    descricao: Optional[str] = Field(default=None, max_length=1000)
+    categoria: Optional[str] = Field(default=None, max_length=100)
+    valor: float = Field(gt=0, le=1000)
+    quantidade_disponivel: int = Field(default=0, ge=0, le=100000)
+
+
+class CantinaProdutoOut(CantinaProdutoCreate):
+    id: int
+    ativo: bool
+
+    class Config:
+        from_attributes = True
 
 
 # ── Turma ─────────────────────────────────────────────────────────────────────
@@ -511,12 +534,15 @@ class MensagemOut(BaseModel):
 # ── Livro ─────────────────────────────────────────────────────────────────────
 class LivroCreate(BaseModel):
     titulo: str
-    autor: str
+    autor: Optional[str] = ""
+    descricao: Optional[str] = Field(default=None, max_length=3000)
     isbn: Optional[str] = None
     categoria: Optional[str] = None
     editora: Optional[str] = None
     ano_publicacao: Optional[int] = None
     quantidade_total: int = 1
+    # None = disponivel para todas as turmas da escola; preenchido = restrito aquela turma.
+    turma_id: Optional[int] = None
 
 
 class LivroOut(LivroCreate):

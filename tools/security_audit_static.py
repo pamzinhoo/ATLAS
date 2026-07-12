@@ -20,7 +20,7 @@ def fail(name, detail=''):
     checks.append(('FAIL', name, detail))
 
 main = read('backend/main.py')
-if 'openapi_url="/openapi.json" if settings.DEV_MODE else None' in main:
+if 'openapi_url="/openapi.json" if _debug_docs_enabled else None' in main:
     ok('OpenAPI condicionado por DEV_MODE')
 else:
     fail('OpenAPI condicionado por DEV_MODE', 'backend/main.py')
@@ -42,7 +42,7 @@ else:
     warn('Guards de produção no config')
 
 sw = read('frontend/sw.js')
-if "const CACHE = 'atlas-v24'" in sw and "'/assets/js/icons.js'" in sw:
+if re.search(r"const CACHE = 'atlas-v\d+'", sw) and "'/assets/js/icons.js'" in sw:
     ok('Service Worker atualizado para deploy dos ícones')
 else:
     fail('Service Worker atualizado para deploy dos ícones')

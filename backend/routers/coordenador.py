@@ -27,14 +27,16 @@ from schemas.schemas import (
     TurmaEstruturaOut,
     TurmaOut,
 )
-from utils.security import normalizar_escola_id_usuario, require_coord_features, require_director_features
+from utils.security import block_support_mode, normalizar_escola_id_usuario, require_coord_features, require_director_features
 
 router = APIRouter(tags=["Coordenador"])
 
 
 def _ensure_school_access(current_user: Usuario, escola_id: Optional[int]) -> None:
-    if current_user.perfil.value == "admin":
-        return
+    # Nao ha ramo para perfil "admin" aqui de proposito: toda rota deste
+    # router exige require_coord_features/require_director_features, que
+    # nunca permitem admin global (admin global nao e diretor/coordenador
+    # de escola). Ver docs/security-audit.md.
     user_escola_id = normalizar_escola_id_usuario(current_user)
     if not user_escola_id or escola_id != user_escola_id:
         raise HTTPException(403, "Acesso negado para outra escola")
@@ -130,8 +132,9 @@ def create_turma(
     body: TurmaCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_director_features),
+    _: Usuario = Depends(block_support_mode),
 ):
-    escola_id = current_user.escola_id if current_user.perfil.value == "admin" else _require_user_school(current_user)
+    escola_id = _require_user_school(current_user)
     turma = Turma(**body.model_dump(), escola_id=escola_id)
     db.add(turma)
     db.commit()
@@ -144,6 +147,7 @@ def delete_turma(
     turma_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_director_features),
+    _: Usuario = Depends(block_support_mode),
 ):
     turma = db.query(Turma).filter(Turma.id == turma_id, Turma.ativo == True).first()
     if not turma:
@@ -223,6 +227,7 @@ def designar_aluno_turma(
     body: dict,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_director_features),
+    _: Usuario = Depends(block_support_mode),
 ):
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
@@ -296,6 +301,7 @@ def create_disciplina(
     body: DisciplinaCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_director_features),
+    _: Usuario = Depends(block_support_mode),
 ):
     turma = db.query(Turma).filter(Turma.id == body.turma_id, Turma.ativo == True).first()
     if not turma:
@@ -323,6 +329,7 @@ def atribuir_professor(
     body: dict,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_director_features),
+    _: Usuario = Depends(block_support_mode),
 ):
     disc = db.query(Disciplina).filter(Disciplina.id == disc_id).first()
     if not disc:
@@ -345,6 +352,7 @@ def delete_disciplina(
     disc_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_director_features),
+    _: Usuario = Depends(block_support_mode),
 ):
     disc = db.query(Disciplina).filter(Disciplina.id == disc_id).first()
     if not disc:

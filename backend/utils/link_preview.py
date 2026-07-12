@@ -4,6 +4,14 @@ Protecao contra SSRF: qualquer host (inclusive apos redirect) tem seu DNS
 resolvido e cada IP resolvido e' validado contra faixas privadas/loopback/
 link-local/multicast/reservadas antes de qualquer requisicao HTTP ser feita.
 
+A requisicao HTTP em si e' feita diretamente contra o IP ja validado (via
+extensao `sni_hostname` do httpx/httpcore, que mantem o SNI e a verificacao
+de certificado corretos para o hostname original) em vez de deixar o httpx
+resolver o host de novo. Sem isso have'ria uma janela de TOCTOU classica de
+"DNS rebinding": um DNS malicioso poderia responder um IP publico na nossa
+validacao e um IP interno (ex.: 169.254.169.254) na resolucao seguinte feita
+pelo proprio httpx, milissegundos depois.
+
 Qualquer falha (timeout, DNS que nao resolve, IP bloqueado, erro HTTP, parse
 que falha) faz a funcao retornar None - nunca deixamos uma excecao subir e
 quebrar a criacao da atividade por causa de um link ruim/malicioso.
@@ -126,20 +134,23 @@ async def _read_limited(response: httpx.Response) -> bytes:
     return body
 
 
-async def fetch_link_preview(url: str) -> dict | None:
-    """Retorna {"titulo": str|None, "icone_url": str|None} ou None em qualquer falha."""
+async def fetch_link_preview(url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> dict | None:
+    """Retorna {"titulo": str|None, "icone_url": str|None} ou None em qualquer falha.
+
+    `transport` so existe para os testes injetarem um `httpx.MockTransport`
+    sem rede real; em producao nunca e' passado (usa o transporte padrao)."""
     try:
-        return await _fetch_link_preview_unsafe(url)
+        return await _fetch_link_preview_unsafe(url, transport=transport)
     except Exception:
         return None
 
 
-async def _fetch_link_preview_unsafe(url: str) -> dict | None:
+async def _fetch_link_preview_unsafe(url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> dict | None:
     current_url = (url or "").strip()
     if not current_url:
         return None
 
-    async with httpx.AsyncClient(follow_redirects=False, timeout=TIMEOUT_SECONDS) as client:
+    async with httpx.AsyncClient(follow_redirects=False, timeout=TIMEOUT_SECONDS, transport=transport) as client:
         for _ in range(MAX_REDIRECTS + 1):
             pinned = _pin_url_to_ip(current_url)
             if not pinned:

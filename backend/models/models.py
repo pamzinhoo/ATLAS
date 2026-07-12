@@ -352,8 +352,12 @@ class Livro(Base):
     __tablename__ = "biblioteca_livros"
     id = Column(Integer, primary_key=True, index=True)
     escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    # turma_id nulo = livro disponivel para todas as turmas da escola (mesma
+    # convencao usada em MuralPost.turma_id); preenchido = restrito aquela turma.
+    turma_id = Column(Integer, ForeignKey("turmas.id"), nullable=True, index=True)
     titulo = Column(String(300), nullable=False)
-    autor = Column(String(200), nullable=False)
+    autor = Column(String(200), nullable=False, default="")
+    descricao = Column(Text, nullable=True)
     isbn = Column(String(20), nullable=True)
     categoria = Column(String(100), nullable=True)
     editora = Column(String(200), nullable=True)
@@ -364,6 +368,7 @@ class Livro(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
+    turma = relationship("Turma")
     emprestimos = relationship("Emprestimo", back_populates="livro")
 
 
@@ -554,11 +559,33 @@ class TicketSuporte(Base):
     prioridade = Column(String(20), default="media")
     status = Column(String(20), default="aberto", index=True)
     resposta_admin = Column(Text, nullable=True)
+    # Ticket marcado como pessoal pelo proprio criador nao aparece na listagem
+    # do diretor da escola (que ve tickets escolares/administrativos por
+    # padrao) - so o admin global e o proprio criador enxergam o conteudo.
+    pessoal = Column(Boolean, default=False)
     encerrado_em = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     criador = relationship("Usuario")
+
+
+class CantinaProduto(Base):
+    __tablename__ = "cantina_produtos"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=True, index=True)
+    nome = Column(String(200), nullable=False)
+    descricao = Column(Text, nullable=True)
+    categoria = Column(String(100), nullable=True)
+    valor = Column(Float, nullable=False)
+    quantidade_disponivel = Column(Integer, default=0)
+    # Soft delete: produto removido pelo coordenador/diretor fica ativo=False
+    # em vez de apagado, para nao perder o historico se algo ja referenciar
+    # o produto no futuro (ex.: relatorio de vendas).
+    ativo = Column(Boolean, default=True, index=True)
+    criado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
 
 class ChamadoSaude(Base):

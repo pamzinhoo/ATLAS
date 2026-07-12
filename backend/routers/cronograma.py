@@ -5,7 +5,7 @@ from typing import List, Optional
 from database import get_db
 from models.models import CronogramaAula, Professor, Turma, Usuario
 from schemas.schemas import CronogramaAulaOut, CronogramaSave
-from utils.security import get_current_user, normalizar_escola_id_usuario, require_perfil
+from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 router = APIRouter(tags=["Cronograma"])
 
@@ -69,6 +69,7 @@ def save_cronograma(
     body: CronogramaSave,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     escola_id = _school_id(current_user)
     turma = None

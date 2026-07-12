@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, resolveApiAssetUrl } from './api.js';
 import { auth } from './auth.js';
 
 function esc(value) {
@@ -9,6 +9,18 @@ function esc(value) {
 
 let livrosCache = [];
 let filtroLivrosSeq = 0;
+let turmasCache = [];
+
+function safeAssetUrl(value) {
+  const raw = resolveApiAssetUrl(value);
+  if (!raw) return '';
+  try {
+    const url = new URL(raw, window.location.origin);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+  } catch {
+    return '';
+  }
+}
 
 const hojeISO = () => new Date().toISOString().slice(0, 10);
 const prazoPadraoISO = () => {
@@ -36,14 +48,19 @@ async function carregarLivrosFiltrados(params = {}) {
 }
 
 export async function renderBiblioteca() {
-  const [livros, emprestimos] = await Promise.all([
+  const perfil = auth.getPerfil();
+  // Cadastro/edicao de livro e' restrito a coordenador e diretor (o backend
+  // exige exatamente esses dois perfis em POST/PUT /biblioteca/livros).
+  const podeGerenciar = ['coordenador', 'diretor'].includes(perfil);
+
+  const [livros, emprestimos, turmas] = await Promise.all([
     api.biblioteca.livros().catch(() => []),
     api.biblioteca.emprestimos().catch(() => []),
+    podeGerenciar ? api.coordenador.turmas().catch(() => []) : Promise.resolve([]),
   ]);
 
   livrosCache = livros;
-  const perfil = auth.getPerfil();
-  const podeGerenciar = ['admin', 'coordenador'].includes(perfil);
+  turmasCache = turmas;
   const podeEmprestar = podeGerenciar || perfil === 'aluno';
 
   setTimeout(() => {
@@ -75,6 +92,11 @@ export async function renderBiblioteca() {
 
     document.getElementById('modal-emprestimo-close')?.addEventListener('click', () => {
       document.getElementById('modal-emprestimo')?.classList.remove('open');
+    });
+
+    document.getElementById('livro-disponibilidade')?.addEventListener('change', (e) => {
+      const turmaField = document.getElementById('livro-turma-field');
+      if (turmaField) turmaField.style.display = e.target.value === 'especifica' ? '' : 'none';
     });
 
     document.getElementById('btn-salvar-livro')?.addEventListener('click', salvarLivro);
@@ -137,8 +159,12 @@ export async function renderBiblioteca() {
             <input type="text" id="livro-titulo" placeholder="Titulo do livro">
           </div>
           <div class="field" style="grid-column:1/-1">
-            <label>Autor *</label>
-            <input type="text" id="livro-autor" placeholder="Nome do autor">
+            <label>Descricao</label>
+            <textarea id="livro-descricao" rows="3" placeholder="Resumo/sinopse do livro"></textarea>
+          </div>
+          <div class="field">
+            <label>Autor</label>
+            <input type="text" id="livro-autor" placeholder="Nome do autor (opcional)">
           </div>
           <div class="field">
             <label>Categoria</label>
@@ -156,6 +182,24 @@ export async function renderBiblioteca() {
           <div class="field">
             <label>Quantidade</label>
             <input type="number" id="livro-qtd" value="1" min="1" max="99">
+          </div>
+          <div class="field" style="grid-column:1/-1">
+            <label>Capa</label>
+            <input type="file" id="livro-capa" accept="image/png,image/jpeg,image/webp">
+            <small style="color:var(--text-light)">PNG, JPEG ou WEBP, ate 5 MB.</small>
+          </div>
+          <div class="field" style="grid-column:1/-1">
+            <label>Disponivel para</label>
+            <select id="livro-disponibilidade">
+              <option value="todas" selected>Todas as turmas da escola</option>
+              <option value="especifica">Uma turma especifica</option>
+            </select>
+          </div>
+          <div class="field" id="livro-turma-field" style="grid-column:1/-1;display:none">
+            <label>Turma *</label>
+            <select id="livro-turma">
+              ${turmasCache.map(t => `<option value="${t.id}">${esc(t.nome)}${t.serie ? ' - ' + esc(t.serie) : ''}</option>`).join('') || '<option value="">Nenhuma turma cadastrada</option>'}
+            </select>
           </div>
         </div>
         <button class="btn btn-primary" id="btn-salvar-livro" style="margin-top:12px;width:100%">Salvar</button>
@@ -193,13 +237,27 @@ export async function renderBiblioteca() {
 
 async function salvarLivro() {
   const titulo = document.getElementById('livro-titulo')?.value?.trim();
+  const descricao = document.getElementById('livro-descricao')?.value?.trim();
   const autor = document.getElementById('livro-autor')?.value?.trim();
   const categoria = document.getElementById('livro-categoria')?.value;
   const qtd = parseInt(document.getElementById('livro-qtd')?.value) || 1;
-  if (!titulo || !autor) { alert('Preencha titulo e autor.'); return; }
+  const disponibilidade = document.getElementById('livro-disponibilidade')?.value;
+  const turmaId = document.getElementById('livro-turma')?.value;
+  const capa = document.getElementById('livro-capa')?.files?.[0];
+  if (!titulo) { alert('Preencha o titulo.'); return; }
+  if (disponibilidade === 'especifica' && !turmaId) { alert('Selecione a turma.'); return; }
+
+  const fd = new FormData();
+  fd.append('titulo', titulo);
+  if (descricao) fd.append('descricao', descricao);
+  if (autor) fd.append('autor', autor);
+  if (categoria) fd.append('categoria', categoria);
+  fd.append('quantidade_total', String(qtd));
+  if (disponibilidade === 'especifica' && turmaId) fd.append('turma_id', turmaId);
+  if (capa) fd.append('capa', capa);
 
   try {
-    await api.biblioteca.criarLivro({ titulo, autor, categoria, quantidade_total: qtd });
+    await api.biblioteca.criarLivro(fd);
     document.getElementById('modal-livro')?.classList.remove('open');
     window.atlasNav?.('biblioteca', { forceRefresh: true });
   } catch (e) {
@@ -212,7 +270,7 @@ async function salvarEmprestimo() {
   const alunoId = parseInt(document.getElementById('emp-aluno')?.value);
   const dataEmprestimo = document.getElementById('emp-data')?.value;
   const dataPrevista = document.getElementById('emp-prevista')?.value;
-  const podeGerenciar = ['admin', 'coordenador'].includes(auth.getPerfil());
+  const podeGerenciar = ['coordenador', 'diretor'].includes(auth.getPerfil());
   if (!livroId || (podeGerenciar && !alunoId) || !dataEmprestimo || !dataPrevista) {
     alert(podeGerenciar ? 'Preencha livro, aluno e datas.' : 'Preencha livro e prazo de devolucao.');
     return;
@@ -250,19 +308,29 @@ function renderLivros(livros) {
     grid.innerHTML = '<p style="color:var(--text-light);grid-column:1/-1">Nenhum livro encontrado.</p>';
     return;
   }
-  grid.innerHTML = livros.map(l => `
+  grid.innerHTML = livros.map(l => {
+    const capaUrl = safeAssetUrl(l.capa_url);
+    const turma = turmasCache.find(t => t.id === l.turma_id);
+    return `
     <article class="biblio-book">
-      <div class="biblio-book-icon"><i class="ph ph-book-open"></i></div>
+      ${capaUrl
+        ? `<div class="biblio-book-icon" style="padding:0;overflow:hidden"><img src="${capaUrl}" alt="Capa de ${esc(l.titulo)}" style="width:100%;height:100%;object-fit:cover" loading="lazy"></div>`
+        : `<div class="biblio-book-icon"><i class="ph ph-book-open"></i></div>`}
       <div class="biblio-book-title">${esc(l.titulo)}</div>
-      <div class="biblio-book-author">${esc(l.autor)}</div>
-      ${l.categoria ? `<span class="badge badge-blue" style="font-size:11px;align-self:flex-start">${esc(l.categoria)}</span>` : ''}
+      ${l.autor ? `<div class="biblio-book-author">${esc(l.autor)}</div>` : ''}
+      ${l.descricao ? `<div class="biblio-book-desc" style="font-size:12px;color:var(--text-light)">${esc(l.descricao)}</div>` : ''}
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${l.categoria ? `<span class="badge badge-blue" style="font-size:11px">${esc(l.categoria)}</span>` : ''}
+        <span class="badge badge-gray" style="font-size:11px">${l.turma_id ? `Turma: ${esc(turma?.nome || l.turma_id)}` : 'Todas as turmas'}</span>
+      </div>
       <div class="biblio-book-stock">
         <span class="badge ${l.quantidade_disponivel > 0 ? 'badge-green' : 'badge-red'}">
           ${l.quantidade_disponivel > 0 ? `${esc(l.quantidade_disponivel)} disp.` : 'Indisponivel'}
         </span>
         <span>${esc(l.quantidade_total)} total</span>
       </div>
-    </article>`).join('');
+    </article>`;
+  }).join('');
 }
 
 function renderEmprestimos(emprestimos, podeGerenciar) {

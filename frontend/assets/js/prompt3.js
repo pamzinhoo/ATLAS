@@ -66,6 +66,7 @@ export async function renderPrompt3Suporte() {
       const categoria = document.getElementById('p3-ticket-categoria')?.value?.trim();
       const descricao = document.getElementById('p3-ticket-desc')?.value?.trim();
       const prioridade = (document.getElementById('p3-ticket-prioridade')?.value || 'media').toLowerCase();
+      const pessoal = !!document.getElementById('p3-ticket-pessoal')?.checked;
       if (!titulo || !categoria || !descricao) {
         alert('Preencha titulo, categoria e descricao.');
         return;
@@ -73,7 +74,7 @@ export async function renderPrompt3Suporte() {
       btn.dataset.busy = '1';
       btn.disabled = true;
       try {
-        await api.suporte.create({ titulo, categoria, descricao, prioridade });
+        await api.suporte.create({ titulo, categoria, descricao, prioridade, pessoal });
         notify.success('Ticket enviado com sucesso.');
         refresh('suporte');
       } catch (e) {
@@ -118,6 +119,7 @@ export async function renderPrompt3Suporte() {
           <div class="field"><label>Categoria</label><input id="p3-ticket-categoria" placeholder="Login, Cantina, Comunicacao..."></div>
           <div class="field" style="grid-column:1/-1"><label>Titulo</label><input id="p3-ticket-titulo" placeholder="Resumo do problema"></div>
           <div class="field" style="grid-column:1/-1"><label>Descricao</label><textarea id="p3-ticket-desc" rows="5" placeholder="Explique o problema com detalhes"></textarea></div>
+          <div class="field" style="grid-column:1/-1"><label style="display:flex;align-items:center;gap:8px;font-weight:normal"><input type="checkbox" id="p3-ticket-pessoal" style="width:auto"> Assunto pessoal (o diretor da escola nao vera este ticket, so o suporte ATLAS)</label></div>
         </div>
         <button class="btn btn-primary" id="btn-p3-ticket-save" style="width:100%;margin-top:12px">Enviar ticket</button>
       </div>
@@ -153,7 +155,7 @@ export async function renderPrompt3AdminSuporte() {
             ${tickets.map(t => `
               <tr>
                 <td><strong>${esc(t.protocolo || `#${t.id}`)}</strong><br><small>${fmtDate(t.created_at)}</small></td>
-                <td><strong>${esc(t.titulo || '-')}</strong><br><small>${esc(t.descricao || '-')}</small></td>
+                <td><strong>${esc(t.titulo || '-')}</strong>${t.pessoal ? ' <span class="badge badge-yellow">Pessoal</span>' : ''}<br><small>${esc(t.descricao || '-')}</small></td>
                 <td>${esc(t.categoria)}</td>
                 <td>${esc(t.prioridade || '-')}</td>
                 <td>${statusBadge(t.status)}</td>

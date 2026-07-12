@@ -329,6 +329,7 @@ function getProfileNav(perfil) {
       { icon: ic('house'), label: 'Dashboard', route: 'dashboard' },
       { icon: ic('student'), label: 'Alunos', route: 'alunos' },
       { icon: ic('warning-circle'), label: 'Central Pedagógica', route: 'central-pedagogica' },
+      { icon: ic('books'), label: 'Biblioteca', route: 'biblioteca' },
       { icon: ic('wallet'), label: 'Cantina / Comprovantes', route: 'cantina' },
       ...items
         .filter(item => item.route !== 'risco')
@@ -349,6 +350,7 @@ function getProfileNav(perfil) {
       { icon: ic('house'), label: 'Dashboard', route: 'dashboard' },
       { icon: ic('student'), label: 'Alunos', route: 'alunos' },
       { icon: ic('warning-circle'), label: 'Central Pedagógica', route: 'central-pedagogica' },
+      { icon: ic('books'), label: 'Biblioteca', route: 'biblioteca' },
       { icon: ic('wallet'), label: 'Cantina / Comprovantes', route: 'cantina' },
       { icon: ic('users-three'), label: 'Gestão de Pessoas', route: 'diretor-profissionais' },
       { icon: ic('gear-six'), label: 'Configurações da Escola', route: 'escola-config' },

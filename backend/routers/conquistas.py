@@ -5,7 +5,7 @@ from datetime import date
 from database import get_db
 from models.models import Conquista, Aluno, Ranking, Frequencia, Nota, Notificacao, Usuario, Disciplina
 from services.notificacoes import criar_notificacao
-from utils.security import get_current_user, require_perfil
+from utils.security import block_support_mode, get_current_user, require_perfil
 
 router = APIRouter(tags=["Conquistas"])
 
@@ -85,6 +85,7 @@ def verificar_e_conceder(
     aluno_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:

@@ -189,6 +189,7 @@ def delete_notificacao(
     notif_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     # Oculta em vez de apagar de verdade: notificacoes de comunicado sao
     # recriadas pelo backfill (_backfill_comunicado_notificacoes) se o
@@ -207,6 +208,7 @@ def delete_notificacao(
 def delete_all_notificacoes(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     db.query(Notificacao).filter(
         Notificacao.usuario_id == current_user.id,
@@ -318,6 +320,7 @@ def mark_read(
     notif_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     notif = db.query(Notificacao).filter(
         Notificacao.id == notif_id,
@@ -334,6 +337,7 @@ def mark_all_read(
     tipo: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(block_support_mode),
 ):
     q = db.query(Notificacao).filter(Notificacao.usuario_id == current_user.id, Notificacao.lida == False)
     if tipo:

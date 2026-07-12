@@ -1,4 +1,7 @@
 import asyncio
+import socket
+
+import httpx
 
 from models.models import PerfilEnum
 from conftest import (
@@ -98,6 +101,63 @@ def test_fetch_link_preview_retorna_none_para_ip_privado_e_metadata_cloud():
         assert await fetch_link_preview("ftp://example.com/") is None
 
     asyncio.run(_run())
+
+
+def test_fetch_link_preview_conecta_no_ip_pinado_e_extrai_metadados(monkeypatch):
+    """Caminho feliz da correcao de DNS rebinding: a conexao real deve ser
+    feita no IP ja validado (nao no hostname), mas o Host/SNI enviados devem
+    continuar sendo o hostname original, e o parser deve extrair titulo/icone
+    normalmente."""
+    monkeypatch.setattr(
+        socket, "getaddrinfo",
+        lambda host, *a, **k: [(socket.AF_INET, None, None, "", ("93.184.216.34", 0))],
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        # A conexao precisa ter sido pinada no IP resolvido, nao no hostname.
+        assert request.url.host == "93.184.216.34"
+        assert request.headers["host"] == "site-exemplo.test"
+        assert request.extensions.get("sni_hostname") == "site-exemplo.test"
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html"},
+            content=b"<html><head>"
+                    b'<meta property="og:title" content="Pagina de Exemplo">'
+                    b'<link rel="icon" href="/favicon-custom.ico">'
+                    b"</head></html>",
+        )
+
+    transport = httpx.MockTransport(handler)
+
+    async def _run():
+        return await fetch_link_preview("https://site-exemplo.test/pagina", transport=transport)
+
+    result = asyncio.run(_run())
+    assert result == {
+        "titulo": "Pagina de Exemplo",
+        "icone_url": "https://site-exemplo.test/favicon-custom.ico",
+    }
+
+
+def test_fetch_link_preview_revalida_ip_pinado_a_cada_redirect(monkeypatch):
+    """Um redirect para um IP privado deve ser bloqueado mesmo que o host
+    original seja publico, sem seguir automaticamente o redirect do httpx."""
+    def fake_getaddrinfo(host, *a, **k):
+        if host == "publico.test":
+            return [(socket.AF_INET, None, None, "", ("93.184.216.34", 0))]
+        raise AssertionError(f"host inesperado: {host}")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "http://127.0.0.1/interno"})
+
+    transport = httpx.MockTransport(handler)
+
+    async def _run():
+        return await fetch_link_preview("https://publico.test/", transport=transport)
+
+    assert asyncio.run(_run()) is None
 
 
 def _criar_atividade_para_turma(db, client, escola, professor, turma):

@@ -125,3 +125,92 @@ body.dark-mode .modal { background: #1e293b; color: #e2e8f0; }
   body { overflow-x: hidden; }
   #content-area { padding-left: 12px; padding-right: 12px; }
 }
+
+/* ── 9. Tema claro: legibilidade dos badges do dashboard ───────────────────────
+   No main.css, a regra genérica `body:not(.dark-mode) .atlas-dash-item span`
+   pinta TODO span dos cards com a cor "muted" (cinza-azulado) — inclusive o
+   texto dos badges coloridos (sem nota / atenção / ok / vinculado), que ficava
+   ilegível sobre laranja, vermelho e verde. As regras abaixo têm especificidade
+   maior e restauram o texto branco previsto para os badges no tema claro.
+   O tema escuro não é afetado (regras próprias body.dark-mode continuam valendo). */
+/* Escopo restrito aos badges de STATUS/CARD (nunca ao pill decorativo da
+   seção "Ações rápidas", que é cinza sobre fundo claro e já é legível). */
+body:not(.dark-mode) .atlas-dash-status span.atlas-dash-pill,
+body:not(.dark-mode) .atlas-dash-item span.atlas-dash-pill,
+body:not(.dark-mode) .atlas-dash-card span.atlas-dash-pill {
+  color: #ffffff !important;
+}
+body:not(.dark-mode) span.atlas-dash-pill.good {
+  /* verde levemente mais escuro p/ texto branco atingir AA (4.5:1) */
+  background: linear-gradient(135deg, #0b8f61, #06694f) !important;
+  border-color: rgba(11, 143, 97, .62) !important;
+  color: #ffffff !important;
+}
+body:not(.dark-mode) span.atlas-dash-pill.warn {
+  /* laranja mais escuro que o original (#f59e0b): texto branco legível (WCAG ≥3:1) */
+  background: linear-gradient(135deg, #c2620a, #92400e) !important;
+  border-color: rgba(194, 98, 10, .62) !important;
+  color: #ffffff !important;
+}
+body:not(.dark-mode) span.atlas-dash-pill.danger {
+  background: linear-gradient(135deg, #dc2626, #b4233a) !important;
+  border-color: rgba(220, 38, 38, .62) !important;
+  color: #ffffff !important;
+}
+
+/* Tema escuro: mesmo problema — a regra genérica `body.dark-mode
+   .atlas-dash-item span` pintava o texto dos badges com cinza (#8b949e),
+   contraste 1.0–1.7 sobre os fundos coloridos. Texto branco restaurado. */
+body.dark-mode .atlas-dash-status span.atlas-dash-pill,
+body.dark-mode .atlas-dash-item span.atlas-dash-pill,
+body.dark-mode .atlas-dash-card span.atlas-dash-pill {
+  color: #ffffff !important;
+}
+body.dark-mode span.atlas-dash-pill.warn {
+  /* laranja do dark (#c78213) também era claro demais p/ texto branco */
+  background: linear-gradient(135deg, #b45309, #92400e) !important;
+  color: #ffffff !important;
+}
+
+/* ── 10. Legibilidade geral (auditoria de contraste WCAG, ambos os temas) ──────
+   Correções pontuais de textos que ficavam fracos em claro e/ou escuro,
+   identificados por auditoria automática de contraste. device-fixes.css
+   carrega por último, então estas regras vencem sem tocar o main.css. */
+
+/* 10.1 — Chips da barra rápida (E-MAIL, CALENDÁRIO, WI-FI): texto branco
+   legível sobre o azul, nos dois temas (antes: texto escuro sobre azul). */
+#quick-bar .quick-btn,
+body:not(.dark-mode) #quick-bar .quick-btn,
+body.dark-mode #quick-bar .quick-btn {
+  color: #ffffff !important;
+}
+
+/* 10.2 — Placeholder "Área de links do plano" no header: contraste suficiente. */
+body:not(.dark-mode) .header-social-placeholder {
+  color: #5b6678 !important;
+}
+body.dark-mode .header-social-placeholder {
+  color: #aab6c8 !important;
+}
+
+/* 10.3 — Badge de versão (2.0.0) no tema escuro: texto claro sobre fundo claro
+   ficava ilegível (contraste 1.3). Fundo azul sólido + texto branco. */
+body.dark-mode .cfg-badge,
+body.dark-mode #modal-config .cfg-value.cfg-badge {
+  /* #modal-config (ID) é necessário p/ vencer a regra .cfg-value do main.css */
+  background: #1f5f9f !important;
+  border-color: rgba(121, 192, 255, .5) !important;
+  color: #ffffff !important;
+}
+
+/* 10.4 — Estado vazio do dashboard no escuro: texto um pouco mais claro. */
+body.dark-mode .atlas-dash-empty {
+  color: #9aa6b8 !important;
+}
+
+/* 10.5 — Texto auxiliar (labels, hints, muted, small) no tema claro:
+   o cinza --atlas-light-muted (#617089) ficava logo abaixo do mínimo AA
+   sobre os cards brancos. Tom levemente mais escuro fecha o contraste. */
+body:not(.dark-mode) {
+  --atlas-light-muted: #505b6e;
+}

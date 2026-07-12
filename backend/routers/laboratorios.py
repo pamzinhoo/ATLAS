@@ -5,7 +5,7 @@ from typing import List, Optional
 from database import get_db
 from models.models import Auditoria, Disciplina, Laboratorio, Reserva, Turma, Usuario, Professor
 from schemas.schemas import LaboratorioCreate, LaboratorioOut, ReservaCreate, ReservaOut
-from utils.security import get_current_user, normalizar_escola_id_usuario, require_perfil
+from utils.security import block_support_mode, get_current_user, normalizar_escola_id_usuario, require_perfil
 
 DEFAULT_LABS = [
     {
@@ -93,6 +93,7 @@ def create_lab(
     body: LaboratorioCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("diretor", "coordenador")),
+    _: Usuario = Depends(block_support_mode),
 ):
     escola_id = normalizar_escola_id_usuario(current_user)
     if escola_id is None:
@@ -136,6 +137,7 @@ def create_reserva(
     body: ReservaCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     # V-10: with_for_update() serializa reservas concorrentes para o mesmo laboratorio,
     # evitando que duas requisicoes simultaneas passem pelo check de conflito antes que
@@ -201,6 +203,7 @@ def cancel_reserva(
     reserva_id: int,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("professor", "coordenador", "diretor")),
+    _: Usuario = Depends(block_support_mode),
 ):
     reserva = db.query(Reserva).filter(Reserva.id == reserva_id).first()
     if not reserva:
