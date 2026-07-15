@@ -5,7 +5,14 @@ Hoje usado apenas por `routers/atividades.py`, mas mantido em modulo separado
 futura revisao de `mural.py`/`tarefas.py`) possam reaproveitar as mesmas
 checagens de assinatura de arquivo (magic bytes) sem duplicar codigo.
 """
+import io
+import logging
+
 from fastapi import HTTPException, UploadFile
+
+from config import settings
+
+logger = logging.getLogger("atlas.uploads")
 
 # Extensoes e mimetypes aceitos para anexos de atividades. Cobre os formatos
 # mais comuns de entrega de aluno: imagem (foto de caderno), PDF, audio e video.
@@ -52,6 +59,35 @@ def validar_assinatura_arquivo(ext: str, content: bytes) -> bool:
     return False
 
 
+def escanear_antivirus(content: bytes) -> None:
+    """Manda o conteudo para um daemon ClamAV (clamd) via rede antes de aceitar
+    o upload. Levanta HTTPException se uma ameaca for encontrada.
+
+    Se CLAMAV_ENABLED=False, e um no-op (comportamento historico). Se estiver
+    habilitado mas o clamd nao responder: em producao falha fechado (rejeita o
+    upload, para nao aceitar arquivo nao escaneado); em dev local so avisa no
+    log e deixa passar, para nao travar quem nao tem clamd instalado na maquina.
+    """
+    if not settings.CLAMAV_ENABLED:
+        return
+    try:
+        import clamd
+        cd = clamd.ClamdNetworkSocket(host=settings.CLAMAV_HOST, port=settings.CLAMAV_PORT, timeout=10)
+        resultado = cd.instream(io.BytesIO(content))
+    except HTTPException:
+        raise
+    except Exception:
+        if settings.deployed_runtime():
+            logger.error("clamav.indisponivel host=%s port=%s", settings.CLAMAV_HOST, settings.CLAMAV_PORT)
+            raise HTTPException(status_code=503, detail="Verificacao antivirus indisponivel. Tente novamente em instantes.")
+        logger.warning("clamav.indisponivel (dev, upload liberado sem scan)")
+        return
+    status, assinatura = resultado.get("stream", (None, None))
+    if status == "FOUND":
+        logger.warning("clamav.ameaca_detectada assinatura=%s", assinatura)
+        raise HTTPException(status_code=400, detail=f"Arquivo rejeitado: ameaca detectada ({assinatura}).")
+
+
 async def validar_upload_atividade(arquivo: UploadFile) -> bytes:
     """Valida extensao, MIME declarado, tamanho e assinatura real do arquivo.
 
@@ -69,4 +105,5 @@ async def validar_upload_atividade(arquivo: UploadFile) -> bytes:
         raise HTTPException(400, "Arquivo muito grande. Limite: 20 MB")
     if not validar_assinatura_arquivo(ext, content):
         raise HTTPException(400, f"Conteudo do arquivo nao corresponde a extensao .{ext}")
+    escanear_antivirus(content)
     return content

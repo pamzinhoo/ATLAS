@@ -8,6 +8,7 @@ from xml.sax.saxutils import escape as _xesc
 from database import get_db
 from models.models import DiarioClasse, Usuario, Disciplina, Turma
 from utils.security import block_support_mode, require_perfil
+from utils.export import XLSX_MEDIA_TYPE, build_xlsx
 
 router = APIRouter(tags=["Diario de Classe"])
 
@@ -267,12 +268,12 @@ def diario_pdf(
     )
 
 
-@router.get("/relatorio/{turma_id}")
-def relatorio_cumprimento(
-    turma_id: int,
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
-):
+def _build_relatorio_cumprimento(db: Session, current_user: Usuario, turma_id: int) -> dict:
+    """Busca e agrega os dados do relatorio de cumprimento de diario.
+
+    Compartilhado pelos endpoints JSON, PDF e XLSX para evitar duplicar a
+    query/autorizacao ja aplicada em `_query_diario`.
+    """
     entradas = _query_diario(db, current_user, turma_id=turma_id).all()
     por_disciplina = {}
     for e in entradas:
@@ -286,3 +287,43 @@ def relatorio_cumprimento(
             "aula_numero": e.aula_numero,
         })
     return {"turma_id": turma_id, "disciplinas": por_disciplina}
+
+
+@router.get("/relatorio/{turma_id}")
+def relatorio_cumprimento(
+    turma_id: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+):
+    return _build_relatorio_cumprimento(db, current_user, turma_id)
+
+
+@router.get("/relatorio/{turma_id}/xlsx")
+def relatorio_cumprimento_xlsx(
+    turma_id: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(require_perfil("coordenador", "diretor")),
+):
+    dados = _build_relatorio_cumprimento(db, current_user, turma_id)
+    por_disciplina = dados["disciplinas"]
+    if not por_disciplina:
+        raise HTTPException(404, "Nenhum registro encontrado para gerar o relatorio")
+
+    headers = ["Disciplina", "Total de Aulas", "Data", "Aula Numero", "Conteudo Ministrado"]
+    rows = []
+    for disc, info in por_disciplina.items():
+        for entrada in info["entradas"]:
+            rows.append([
+                disc,
+                info["total_aulas"],
+                entrada["data"],
+                entrada["aula_numero"],
+                entrada["conteudo"],
+            ])
+
+    content = build_xlsx(headers, rows, sheet_name="Cumprimento Diario")
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f"attachment; filename=relatorio_diario_turma_{turma_id}.xlsx"},
+    )

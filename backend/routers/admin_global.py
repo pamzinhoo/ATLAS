@@ -26,6 +26,7 @@ from config import settings
 from database import DATABASE_URL, get_db
 from models.models import (
     Auditoria,
+    CantinaConfig,
     ChatMensagem,
     Coordenador,
     Emprestimo,
@@ -47,13 +48,14 @@ from models.models import (
     Responsavel,
     Comunicado,
     SuporteSessao,
+    MFABackupCode,
 )
 from schemas.schemas import FinalizarSuporteRequest, SuporteEntrarRequest, AdminUsuarioCreate, ResetSenhaRequest, AtribuirEscolaRequest
 from services.notificacoes import criar_notificacao
 from utils.security import (
     block_support_mode, create_access_token, decode_token, hash_password, require_perfil,
     validate_email_domain, validate_nome_seguro, validate_email_formato, validate_senha_caracteres, validate_senha_forte,
-    invalidate_user_sessions, get_current_user,
+    invalidate_user_sessions, get_current_user, verify_password,
 )
 from utils.planos import check_limite_plano, planos_da_escola
 
@@ -714,6 +716,77 @@ def desvincular_plano_adicional(escola_id: int, vinculo_id: int, db: Session = D
     return {"message": "Plano adicional removido da escola."}
 
 
+CANTINA_PIX_KEY_TYPES = {"cpf", "cnpj", "email", "telefone", "aleatoria"}
+
+
+@router.get("/cantinas/{escola_id}/pix-key")
+def get_cantina_pix_key(escola_id: int, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    escola = db.query(Escola).filter(Escola.id == escola_id).first()
+    if not escola:
+        raise HTTPException(404, "Escola nao encontrada")
+    config = db.query(CantinaConfig).filter(CantinaConfig.escola_id == escola_id).first()
+    if not config:
+        return {"escola_id": escola_id, "pix_key": None, "pix_key_type": None, "updated_by": None, "updated_at": None}
+    return {
+        "escola_id": escola_id,
+        "pix_key": config.pix_key,
+        "pix_key_type": config.pix_key_type,
+        "updated_by": config.updated_by,
+        "updated_at": config.updated_at,
+    }
+
+
+@router.put("/cantinas/{escola_id}/pix-key")
+def update_cantina_pix_key(
+    escola_id: int,
+    body: dict,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(admin_only),
+    _: Usuario = Depends(block_support_mode),
+):
+    # Reautenticacao (step-up): alterar a chave Pix de uma escola e uma acao
+    # financeira sensivel - estar logado como admin nao basta, a senha atual
+    # do proprio admin precisa ser reconfirmada no momento da troca. A senha e
+    # validada ANTES de qualquer consulta a escola, para que uma senha errada
+    # sempre responda com o mesmo erro, sem vazar se o escola_id e valido.
+    senha = body.get("senha")
+    if not senha or not verify_password(senha, current_user.senha_hash):
+        raise HTTPException(status_code=403, detail="Senha incorreta")
+
+    pix_key = (body.get("pix_key") or "").strip()
+    pix_key_type = (body.get("pix_key_type") or "").strip().lower()
+    if not pix_key:
+        raise HTTPException(400, "Chave Pix e obrigatoria")
+    if pix_key_type not in CANTINA_PIX_KEY_TYPES:
+        raise HTTPException(400, "Tipo de chave Pix invalido")
+    if len(pix_key) > 200:
+        raise HTTPException(400, "Chave Pix invalida")
+
+    escola = db.query(Escola).filter(Escola.id == escola_id).first()
+    if not escola:
+        raise HTTPException(404, "Escola nao encontrada")
+
+    config = db.query(CantinaConfig).filter(CantinaConfig.escola_id == escola_id).first()
+    if not config:
+        config = CantinaConfig(escola_id=escola_id)
+        db.add(config)
+    config.pix_key = pix_key
+    config.pix_key_type = pix_key_type
+    config.updated_by = current_user.id
+    config.updated_at = datetime.utcnow()
+
+    db.add(Auditoria(
+        escola_id=escola_id,
+        usuario_id=current_user.id,
+        acao="admin_altera_pix_cantina",
+        dados_novos={"escola_id": escola_id, "pix_key_type": pix_key_type, "pix_key": pix_key},
+        ip=getattr(getattr(request, "client", None), "host", None),
+    ))
+    db.commit()
+    return {"message": "Chave Pix da cantina atualizada"}
+
+
 @router.get("/escolas/{escola_id}")
 def get_escola_detail(escola_id: int, db: Session = Depends(get_db), _=Depends(admin_only)):
     escola = db.query(Escola).filter(Escola.id == escola_id).first()
@@ -999,6 +1072,61 @@ def list_usuarios(
         }
         for u in usuarios
     ]
+
+
+@router.get("/diretores")
+def list_diretores(db: Session = Depends(get_db), _=Depends(admin_only)):
+    """Visao de conformidade MFA dos diretores. Nunca expoe o segredo TOTP -
+    o cadastro (QR/segredo) e feito pelo proprio diretor em /mfa/setup;
+    o admin so enxerga status, pois conhecer o segredo de outra pessoa
+    anularia o proposito do segundo fator."""
+    diretores = (
+        db.query(Usuario)
+        .filter(Usuario.perfil == PerfilEnum.diretor)
+        .order_by(Usuario.nome)
+        .all()
+    )
+    escola_ids = {d.escola_id for d in diretores if d.escola_id}
+    escolas = {
+        e.id: e.nome for e in db.query(Escola).filter(Escola.id.in_(escola_ids or [0])).all()
+    }
+    return [
+        {
+            "id": d.id,
+            "nome": d.nome,
+            "email": d.email,
+            "escola_id": d.escola_id,
+            "escola_nome": escolas.get(d.escola_id),
+            "ativo": d.ativo,
+            "mfa_enabled": bool(d.mfa_enabled),
+        }
+        for d in diretores
+    ]
+
+
+@router.post("/diretores/{user_id}/mfa/reset")
+def reset_diretor_mfa(user_id: int, request: Request, db: Session = Depends(get_db), current_user: Usuario = Depends(admin_only)):
+    """Revoga o MFA de um diretor travado fora da conta (ex: perdeu o celular).
+    O diretor tera que recadastrar o TOTP no proximo login. Nao restaura nem
+    exibe o segredo antigo."""
+    diretor = db.query(Usuario).filter(Usuario.id == user_id, Usuario.perfil == PerfilEnum.diretor).first()
+    if not diretor:
+        raise HTTPException(status_code=404, detail="Diretor nao encontrado")
+    diretor.mfa_enabled = False
+    diretor.mfa_secret_enc = None
+    diretor.mfa_pending_secret_enc = None
+    diretor.mfa_pending_created_at = None
+    db.query(MFABackupCode).filter(MFABackupCode.usuario_id == diretor.id).delete(synchronize_session=False)
+    invalidate_user_sessions(db, diretor)
+    db.add(Auditoria(
+        escola_id=diretor.escola_id,
+        usuario_id=current_user.id,
+        acao="admin_reset_mfa_diretor",
+        dados_novos={"diretor_id": diretor.id},
+        ip=getattr(getattr(request, "client", None), "host", None),
+    ))
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/usuarios")
@@ -1523,11 +1651,24 @@ def _gerar_backup_com_drive():
         "drive_erro": None,
     }
     if gdrive_backup.is_configured():
+        upload_path, upload_nome, tmp_encrypted = destino, nome, None
         try:
-            resposta["drive"] = gdrive_backup.upload_backup(destino, nome)
+            if settings.BACKUP_ENCRYPTION_KEY:
+                from cryptography.fernet import Fernet
+                import base64
+                from hashlib import sha256
+                key = base64.urlsafe_b64encode(sha256(settings.BACKUP_ENCRYPTION_KEY.encode()).digest())
+                tmp_encrypted = destino.with_name(destino.name + ".enc")
+                tmp_encrypted.write_bytes(Fernet(key).encrypt(destino.read_bytes()))
+                upload_path, upload_nome = tmp_encrypted, nome + ".enc"
+            resposta["drive"] = gdrive_backup.upload_backup(upload_path, upload_nome)
+            resposta["drive_encrypted"] = bool(settings.BACKUP_ENCRYPTION_KEY)
         except Exception as exc:
             logger.exception("Falha ao enviar backup para o Google Drive")
             resposta["drive_erro"] = str(exc)
+        finally:
+            if tmp_encrypted is not None:
+                tmp_encrypted.unlink(missing_ok=True)
     return resposta
 
 

@@ -1,9 +1,13 @@
+import logging
 from typing import Optional
 
 from sqlalchemy.orm import Session
 
 from models.models import Notificacao
 from services import realtime
+from services.webpush import enviar_push_navegador
+
+logger = logging.getLogger("atlas.notificacoes")
 
 
 def criar_notificacao(
@@ -35,4 +39,14 @@ def criar_notificacao(
         "tipo": tipo,
         "link": link,
     })
+    try:
+        enviar_push_navegador(
+            db,
+            usuario_id=usuario_id,
+            title=titulo,
+            body=mensagem,
+            url=link,
+        )
+    except Exception:
+        logger.warning("notificacoes.falha_push_navegador usuario_id=%s", usuario_id, exc_info=True)
     return notificacao

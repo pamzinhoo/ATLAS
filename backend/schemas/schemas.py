@@ -58,6 +58,12 @@ class MfaBackupBody(BaseModel):
     backup_code: str = Field(min_length=5, max_length=20)
 
 
+class EmailOtpBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=6, max_length=6)
+
+
 class MfaDisableBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

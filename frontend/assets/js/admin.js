@@ -110,6 +110,8 @@ export async function renderAdmin(section = 'sa-dashboard') {
     case 'sa-modulos': return renderSaModulos();
     case 'sa-flags': return renderSaFlags();
     case 'sa-backups': return renderSaBackups();
+    case 'sa-mfa-diretores': return renderSaMfaDiretores();
+    case 'sa-cantina-pix': return renderSaCantinaPix();
     case 'sa-atualizacoes': return renderPrompt3AdminAtualizacoes();
     case 'sa-modo-suporte': return renderSaModoSuporte();
     default: return renderSaDashboard();
@@ -467,6 +469,121 @@ async function renderSaBackups() {
       </div>
     </div>
     <div class="card"><div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Tamanho</th><th>Criado em</th><th>Download</th></tr></thead><tbody>${(data.items||[]).map(b=>`<tr><td>${esc(b.filename)}</td><td>${storageLabel((b.size_bytes || 0) / 1024 / 1024)}</td><td>${fmtDate(b.created_at)}</td><td><a class="btn btn-secondary btn-sm" href="${getApiBase()}/admin-global/backups/download/${encodeURIComponent(b.filename)}" target="_blank" rel="noopener noreferrer">Baixar</a></td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:24px">Nenhum backup gerado.</td></tr>'}</tbody></table></div></div>`;
+}
+
+async function renderSaMfaDiretores() {
+  let diretores = [];
+  try { diretores = await api.adminPlatform.listarDiretoresMfa(); } catch {}
+  setTimeout(() => {
+    document.querySelectorAll('[data-mfa-reset]').forEach(btn => btn.addEventListener('click', async () => {
+      const id = btn.dataset.mfaReset;
+      if (!(await notify.confirm('Isso revoga o MFA atual do diretor. Ele vai precisar recadastrar o autenticador no próximo login. Continuar?', { title: 'Resetar MFA', danger: true, confirmText: 'Resetar' }))) return;
+      btn.disabled = true;
+      try {
+        await api.adminPlatform.resetMfaDiretor(id);
+        reRender(await renderSaMfaDiretores());
+      } catch (e) { alert(e.message); btn.disabled = false; }
+    }));
+  }, 100);
+  return `<div class="page-header"><h2>MFA dos Diretores</h2></div>
+    <div class="card" style="margin-bottom:16px">
+      <p style="color:var(--text-light);line-height:1.6">
+        MFA é obrigatório para diretores. O cadastro do autenticador (QR/código) é feito pelo próprio diretor
+        na tela dele — o admin não tem acesso ao segredo, só ao status. Use "Resetar" apenas se o diretor
+        perdeu o dispositivo autenticador; isso força um novo cadastro no próximo login.
+      </p>
+    </div>
+    <div class="card"><div class="table-wrap"><table><thead><tr><th>Diretor</th><th>E-mail</th><th>Escola</th><th>Status MFA</th><th>Ações</th></tr></thead><tbody>${
+      diretores.map(d => `<tr>
+        <td><strong>${esc(d.nome)}</strong></td>
+        <td>${esc(d.email)}</td>
+        <td>${esc(d.escola_nome || '-')}</td>
+        <td><span class="badge ${d.mfa_enabled ? 'badge-green' : 'badge-yellow'}">${d.mfa_enabled ? 'Ativo' : 'Pendente'}</span></td>
+        <td>${d.mfa_enabled ? `<button class="btn btn-danger btn-sm" data-mfa-reset="${d.id}">Resetar MFA</button>` : '-'}</td>
+      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:24px">Nenhum diretor cadastrado.</td></tr>'
+    }</tbody></table></div></div>`;
+}
+
+const PIX_TYPE_LABELS_ADMIN = { cpf: 'CPF', cnpj: 'CNPJ', email: 'E-mail', telefone: 'Telefone', aleatoria: 'Chave aleatória' };
+
+async function renderSaCantinaPix() {
+  let escolas = [];
+  try { escolas = await loadAdminEscolas(); } catch {}
+
+  setTimeout(() => {
+    const selecionar = async (escolaId) => {
+      const painel = document.getElementById('cp-painel');
+      if (!painel || !escolaId) return;
+      painel.innerHTML = '<div class="loading"><div class="spinner"></div> Carregando...</div>';
+      let atual = null;
+      try { atual = await api.adminPlatform.cantinaPixKey(escolaId); } catch (e) { painel.innerHTML = `<p style="color:var(--danger,#c0392b)">${esc(e.message)}</p>`; return; }
+      painel.innerHTML = `
+        <div class="card">
+          <div class="section-title" style="margin-bottom:10px">CHAVE ATUAL</div>
+          <p>${atual?.pix_key ? `${esc(PIX_TYPE_LABELS_ADMIN[atual.pix_key_type] || atual.pix_key_type)}: <strong>${esc(atual.pix_key)}</strong>` : 'Nenhuma chave cadastrada para esta escola.'}</p>
+          <div class="section-title" style="margin:16px 0 10px">ALTERAR CHAVE PIX</div>
+          <p style="color:var(--text-light);margin-bottom:12px">
+            Alterar a chave Pix de uma cantina é uma ação financeira sensível. Confirme sua senha atual para prosseguir.
+          </p>
+          <div class="form-row">
+            <div class="field">
+              <label>Tipo de chave</label>
+              <select id="cp-tipo">
+                <option value="cpf">CPF</option>
+                <option value="cnpj">CNPJ</option>
+                <option value="email">E-mail</option>
+                <option value="telefone">Telefone</option>
+                <option value="aleatoria">Chave aleatória</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Chave Pix</label>
+              <input id="cp-chave" placeholder="Nova chave Pix">
+            </div>
+            <div class="field" style="grid-column:1/-1">
+              <label>Confirme sua senha de admin</label>
+              <input id="cp-senha" type="password" placeholder="Senha atual">
+            </div>
+          </div>
+          <div id="cp-erro" class="login-error"></div>
+          <button class="btn btn-primary" id="cp-salvar">Salvar nova chave Pix</button>
+        </div>`;
+
+      document.getElementById('cp-salvar')?.addEventListener('click', async () => {
+        const btn = document.getElementById('cp-salvar');
+        const erro = document.getElementById('cp-erro');
+        const pix_key = document.getElementById('cp-chave')?.value?.trim();
+        const pix_key_type = document.getElementById('cp-tipo')?.value;
+        const senha = document.getElementById('cp-senha')?.value;
+        erro.classList.remove('visible');
+        if (!pix_key || !senha) { erro.textContent = 'Preencha a chave Pix e a senha.'; erro.classList.add('visible'); return; }
+        btn.disabled = true;
+        btn.textContent = 'Salvando...';
+        try {
+          await api.adminPlatform.atualizarCantinaPixKey(escolaId, pix_key, pix_key_type, senha);
+          await selecionar(escolaId);
+        } catch (e) {
+          erro.textContent = e.message || 'Não foi possível salvar.';
+          erro.classList.add('visible');
+          btn.disabled = false;
+          btn.textContent = 'Salvar nova chave Pix';
+        }
+      });
+    };
+    document.getElementById('cp-escola')?.addEventListener('change', (e) => selecionar(e.target.value));
+  }, 100);
+
+  return `<div class="page-header"><h2>Pix das Cantinas</h2></div>
+    <div class="card" style="margin-bottom:16px;max-width:520px">
+      <div class="field">
+        <label>Escola</label>
+        <select id="cp-escola">
+          <option value="">Selecione...</option>
+          ${escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div id="cp-painel"></div>`;
 }
 
 async function renderSaAtualizacoes() {

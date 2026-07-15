@@ -220,6 +220,8 @@ export const api = {
       disable: (senha, totp_code) => request('POST', '/auth/mfa/disable', { senha, totp_code }),
       regenerateBackupCodes: (totp_code) => request('POST', '/auth/mfa/backup-codes/regenerate', { totp_code }),
       status: () => request('GET', '/auth/mfa/status'),
+      emailVerify: (code) => request('POST', '/auth/mfa/email/verify', { code }),
+      emailResend: () => request('POST', '/auth/mfa/email/resend', {}),
     },
   },
   notas: {
@@ -265,6 +267,10 @@ export const api = {
     criarProduto: (body) => request('POST', '/cantina/produtos', body),
     atualizarProduto: (id, body) => request('PUT', `/cantina/produtos/${id}`, body),
     removerProduto: (id) => request('DELETE', `/cantina/produtos/${id}`),
+    pixKey: () => request('GET', '/cantina/pix-key'),
+    criarPedido: (itens) => request('POST', '/cantina/pedidos', { itens }),
+    pedidos: () => request('GET', '/cantina/pedidos'),
+    confirmarPedido: (id) => request('PUT', `/cantina/pedidos/${id}/confirmar`),
   },
   calendario: {
     list: (params = {}) => request('GET', '/calendario/?' + new URLSearchParams(params)),
@@ -343,6 +349,11 @@ export const api = {
     listarBackups:   ()          => request('GET', '/admin-global/backups'),
     gerarBackup:     ()          => request('POST', '/admin-global/backups/manual'),
     salvarBackup:     ()          => request('POST', '/admin-global/backups/manual'),
+    listarDiretoresMfa: ()        => request('GET', '/admin-global/diretores'),
+    resetMfaDiretor: (id)         => request('POST', `/admin-global/diretores/${id}/mfa/reset`),
+    cantinaPixKey:      (escolaId) => request('GET', `/admin-global/cantinas/${escolaId}/pix-key`),
+    atualizarCantinaPixKey: (escolaId, pix_key, pix_key_type, senha) =>
+      request('PUT', `/admin-global/cantinas/${escolaId}/pix-key`, { pix_key, pix_key_type, senha }),
     suporteUsuarios: (p = {})    => request('GET', '/admin-global/suporte/usuarios?' + new URLSearchParams(p)),
     entrarModoSuporte: (id, body) => request('POST', `/admin-global/suporte/entrar-como/${id}`, body),
     finalizarModoSuporte: (body = {}) => request('POST', '/admin-global/suporte/finalizar', body),
@@ -387,6 +398,7 @@ export const api = {
   analytics: {
     risco: (turmaId) => request('GET', `/analytics/risco-reprovacao${turmaId ? '?turma_id=' + turmaId : ''}`),
     desempenho: (turmaId) => request('GET', `/analytics/desempenho-turma/${turmaId}`),
+    dashboardGeral: () => request('GET', '/analytics/dashboard-geral'),
   },
   saude: {
     list: (params = {}) => request('GET', '/saude/chamados?' + new URLSearchParams(params)),

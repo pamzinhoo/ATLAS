@@ -10,6 +10,7 @@ from schemas.schemas import NotaCreate, NotaOut, NotaUpdate
 from services import notas_service
 from services.notificacoes import criar_notificacao
 from utils.security import block_support_mode, get_current_user, require_perfil
+from utils.export import XLSX_MEDIA_TYPE, build_xlsx
 
 router = APIRouter(tags=["Notas"])
 
@@ -274,21 +275,12 @@ def get_boletim(
     }
 
 
-@router.get("/boletim/{aluno_id}/pdf")
-def get_boletim_pdf(
-    aluno_id: int,
-    ano_letivo: int,
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
-):
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib import colors
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable
-    from reportlab.lib.units import cm
-    from reportlab.lib.enums import TA_CENTER
-    from datetime import datetime
+def _build_boletim_dados(db: Session, current_user: Usuario, aluno_id: int, ano_letivo: int):
+    """Busca/autoriza e agrega os dados do boletim de um aluno.
 
+    Compartilhado pelos endpoints de PDF e XLSX para evitar duplicar a
+    query e as checagens de acesso (`_ensure_boletim_access`).
+    """
     aluno = db.query(Aluno).filter(Aluno.id == aluno_id).first()
     if not aluno:
         raise HTTPException(404, "Aluno não encontrado")
@@ -310,6 +302,26 @@ def get_boletim_pdf(
         if disc_nome not in disciplinas:
             disciplinas[disc_nome] = {}
         disciplinas[disc_nome][nota.bimestre] = nota
+
+    return aluno, disciplinas, freq_pct, escola
+
+
+@router.get("/boletim/{aluno_id}/pdf")
+def get_boletim_pdf(
+    aluno_id: int,
+    ano_letivo: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable
+    from reportlab.lib.units import cm
+    from reportlab.lib.enums import TA_CENTER
+    from datetime import datetime
+
+    aluno, disciplinas, freq_pct, escola = _build_boletim_dados(db, current_user, aluno_id, ano_letivo)
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4,
@@ -454,5 +466,51 @@ def get_boletim_pdf(
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={nome_arquivo}"},
+    )
+
+
+@router.get("/boletim/{aluno_id}/xlsx")
+def get_boletim_xlsx(
+    aluno_id: int,
+    ano_letivo: int,
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    aluno, disciplinas, freq_pct, escola = _build_boletim_dados(db, current_user, aluno_id, ano_letivo)
+
+    headers = [
+        "Disciplina", "1° Bim", "2° Bim", "3° Bim", "4° Bim",
+        "Média Final", "Situação",
+    ]
+    rows = []
+    for disc_nome, bimestres in sorted(disciplinas.items()):
+        medias = [bimestres[b].media for b in [1, 2, 3, 4]
+                  if b in bimestres and bimestres[b].media is not None]
+        media_final = round(sum(medias) / len(medias), 1) if medias else None
+        aprovado = media_final is not None and media_final >= 6.0
+
+        def _valor(b, _bim=bimestres):
+            if b not in _bim or _bim[b].media is None:
+                return None
+            return _bim[b].media
+
+        rows.append([
+            disc_nome,
+            _valor(1), _valor(2), _valor(3), _valor(4),
+            media_final,
+            ("APROVADO" if aprovado else "RECUPERAÇÃO") if media_final is not None else "—",
+        ])
+
+    if freq_pct is not None:
+        rows.append([])
+        rows.append(["Frequência Geral", f"{freq_pct}%"])
+
+    content = build_xlsx(headers, rows, sheet_name="Boletim")
+
+    nome_arquivo = f"boletim_{aluno.matricula}_{ano_letivo}.xlsx"
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type=XLSX_MEDIA_TYPE,
         headers={"Content-Disposition": f"attachment; filename={nome_arquivo}"},
     )

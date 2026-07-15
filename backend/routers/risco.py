@@ -2,10 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session, joinedload
 from typing import Optional
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from database import get_db
-from models.models import Aluno, Nota, Frequencia, Turma, Usuario, Disciplina
+from models.models import Aluno, Nota, Frequencia, Turma, Usuario, Disciplina, Professor, Comunicado
 from utils.security import get_current_user
 
 router = APIRouter(tags=["Risco e Desempenho"])
@@ -220,4 +220,152 @@ def relatorio_desempenho(
         "total_alunos": total_alunos,
         "media_geral_turma": round(sum(all_notas) / len(all_notas), 2) if all_notas else None,
         "disciplinas": resultado_disc,
+    }
+
+
+@router.get("/dashboard-geral")
+def dashboard_geral(
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Dashboard analitico cross-domain (frequencia + notas + comunicados)
+    agregado no nivel da escola. Restrito a coordenador/diretor, sempre
+    escopado pela escola do usuario logado (nunca cruza escolas)."""
+    if current_user.perfil.value not in ("coordenador", "diretor"):
+        raise HTTPException(403, "Acesso negado para este perfil")
+    escola_id = _school_scope(current_user)
+    ano = date.today().year
+
+    turmas = (
+        db.query(Turma)
+        .filter(Turma.escola_id == escola_id, Turma.ativo == True)
+        .order_by(Turma.nome)
+        .all()
+    )
+    turma_ids = [t.id for t in turmas]
+
+    # Totais gerais (uma query agregada por metrica, sem carregar linhas em Python).
+    total_turmas_ativas = len(turmas)
+
+    total_alunos_ativos = (
+        db.query(func.count(Aluno.id))
+        .join(Aluno.usuario)
+        .filter(Usuario.escola_id == escola_id, Usuario.ativo == True)
+        .scalar()
+    ) or 0
+
+    total_professores_ativos = (
+        db.query(func.count(Professor.id))
+        .join(Professor.usuario)
+        .filter(Usuario.escola_id == escola_id, Usuario.ativo == True)
+        .scalar()
+    ) or 0
+
+    comunicados_ultimos_30_dias = (
+        db.query(func.count(Comunicado.id))
+        .filter(
+            Comunicado.escola_id == escola_id,
+            Comunicado.created_at >= datetime.utcnow() - timedelta(days=30),
+        )
+        .scalar()
+    ) or 0
+
+    # Frequencia e notas agregadas na escola inteira (uma query cada).
+    freq_total, freq_presentes = (
+        db.query(
+            func.count(Frequencia.id),
+            func.sum(case((Frequencia.presente == True, 1), else_=0)),
+        )
+        .join(Aluno, Frequencia.aluno_id == Aluno.id)
+        .join(Aluno.usuario)
+        .filter(Usuario.escola_id == escola_id)
+        .first()
+    ) or (0, 0)
+    freq_total = freq_total or 0
+    freq_presentes = freq_presentes or 0
+    frequencia_media_percentual = (
+        round(freq_presentes / freq_total * 100, 1) if freq_total > 0 else None
+    )
+
+    media_geral_notas = (
+        db.query(func.avg(Nota.media))
+        .join(Aluno, Nota.aluno_id == Aluno.id)
+        .join(Aluno.usuario)
+        .filter(
+            Usuario.escola_id == escola_id,
+            Nota.ano_letivo == ano,
+            Nota.media.isnot(None),
+        )
+        .scalar()
+    )
+    media_geral_notas = round(media_geral_notas, 2) if media_geral_notas is not None else None
+
+    # Agregacoes por turma (uma query agregada por metrica, agrupada por turma_id).
+    alunos_por_turma = dict(
+        db.query(Aluno.turma_id, func.count(Aluno.id))
+        .join(Aluno.usuario)
+        .filter(Usuario.escola_id == escola_id, Usuario.ativo == True, Aluno.turma_id.in_(turma_ids))
+        .group_by(Aluno.turma_id)
+        .all()
+    ) if turma_ids else {}
+
+    freq_por_turma = {}
+    if turma_ids:
+        for tid, total, presentes in (
+            db.query(
+                Aluno.turma_id,
+                func.count(Frequencia.id),
+                func.sum(case((Frequencia.presente == True, 1), else_=0)),
+            )
+            .join(Frequencia, Frequencia.aluno_id == Aluno.id)
+            .join(Aluno.usuario)
+            .filter(Usuario.escola_id == escola_id, Aluno.turma_id.in_(turma_ids))
+            .group_by(Aluno.turma_id)
+            .all()
+        ):
+            total = total or 0
+            presentes = presentes or 0
+            freq_por_turma[tid] = round(presentes / total * 100, 1) if total > 0 else None
+
+    notas_por_turma = {}
+    if turma_ids:
+        for tid, media in (
+            db.query(Aluno.turma_id, func.avg(Nota.media))
+            .join(Nota, Nota.aluno_id == Aluno.id)
+            .join(Aluno.usuario)
+            .filter(
+                Usuario.escola_id == escola_id,
+                Nota.ano_letivo == ano,
+                Nota.media.isnot(None),
+                Aluno.turma_id.in_(turma_ids),
+            )
+            .group_by(Aluno.turma_id)
+            .all()
+        ):
+            notas_por_turma[tid] = round(media, 2) if media is not None else None
+
+    por_turma = [
+        {
+            "turma_id": t.id,
+            "turma_nome": t.nome,
+            "serie": t.serie,
+            "total_alunos": alunos_por_turma.get(t.id, 0),
+            "frequencia_percentual": freq_por_turma.get(t.id),
+            "media_geral": notas_por_turma.get(t.id),
+        }
+        for t in turmas
+    ]
+
+    return {
+        "escola_id": escola_id,
+        "ano_letivo": ano,
+        "totais": {
+            "turmas_ativas": total_turmas_ativas,
+            "alunos_ativos": total_alunos_ativos,
+            "professores_ativos": total_professores_ativos,
+            "comunicados_ultimos_30_dias": comunicados_ultimos_30_dias,
+        },
+        "frequencia_media_percentual": frequencia_media_percentual,
+        "media_geral_notas": media_geral_notas,
+        "por_turma": por_turma,
     }

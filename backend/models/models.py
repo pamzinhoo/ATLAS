@@ -55,6 +55,7 @@ class Usuario(Base):
     mfa_backup_codes = relationship("MFABackupCode", back_populates="usuario", cascade="all, delete-orphan")
     password_reset_tokens = relationship("PasswordResetToken", back_populates="usuario", cascade="all, delete-orphan")
     magic_link_tokens = relationship("MagicLinkToken", back_populates="usuario", cascade="all, delete-orphan")
+    email_otp_tokens = relationship("EmailOtpToken", back_populates="usuario", cascade="all, delete-orphan")
 
 
 class EmailVerificationToken(Base):
@@ -87,6 +88,22 @@ class RefreshToken(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     usuario = relationship("Usuario", back_populates="refresh_tokens")
+
+
+class EmailOtpToken(Base):
+    """Segundo fator extra (email) exigido apenas para admin, depois do TOTP.
+    Codigo de 6 digitos, hash SHA-256, curta duracao, uso unico."""
+    __tablename__ = "email_otp_tokens"
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    code_hash = Column(String(64), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    attempts = Column(Integer, default=0)
+    ip_address = Column(String(50), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario", back_populates="email_otp_tokens")
 
 
 class MFABackupCode(Base):
@@ -586,6 +603,32 @@ class CantinaProduto(Base):
     criado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class CantinaConfig(Base):
+    __tablename__ = "cantina_config"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), unique=True, nullable=False, index=True)
+    pix_key = Column(String(200), nullable=True)
+    pix_key_type = Column(String(20), nullable=True)
+    updated_by = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
+
+
+class CantinaPedido(Base):
+    __tablename__ = "cantina_pedidos"
+    id = Column(Integer, primary_key=True, index=True)
+    escola_id = Column(Integer, ForeignKey("escolas.id"), nullable=False, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False, index=True)
+    # Snapshot dos itens no momento do pedido: [{produto_id, nome, valor, quantidade}, ...].
+    # Nao referencia CantinaProduto ao vivo pois o preco/nome do produto pode
+    # mudar depois que o pedido ja foi feito.
+    itens = Column(JSON, nullable=False)
+    valor_total = Column(Float, nullable=False)
+    status = Column(String(20), default="pendente", index=True)
+    criado_em = Column(DateTime(timezone=True), server_default=func.now())
+    confirmado_em = Column(DateTime(timezone=True), nullable=True)
+    confirmado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=True)
 
 
 class ChamadoSaude(Base):

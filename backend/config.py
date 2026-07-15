@@ -31,6 +31,14 @@ class Settings(BaseSettings):
     DB_POOL_RECYCLE: int = 1800
     DB_POOL_PRE_PING: bool = True
     SECRET_KEY: str = ""
+    # Preenchido apenas durante uma rotacao de SECRET_KEY: mantem a chave antiga valida
+    # por um periodo de transicao para decodificar tokens/JWTs emitidos antes da troca,
+    # sem derrubar sessoes em andamento. Ver docs/security/secret-key-rotation.md.
+    SECRET_KEY_PREVIOUS: str = ""
+    # Chave dedicada para cifrar o segredo TOTP no banco (Fernet). Se vazia, deriva de
+    # SECRET_KEY (comportamento historico) - mas isso acopla a rotacao do JWT a
+    # descriptografia do TOTP. Definir esta variavel separa as duas responsabilidades.
+    TOTP_ENCRYPTION_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -84,6 +92,25 @@ class Settings(BaseSettings):
     GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN: str = ""
     GOOGLE_DRIVE_BACKUP_FOLDER_ID: str = ""
     BACKUP_CRON_SECRET: str = ""
+    # Se definida, o backup enviado ao Google Drive e cifrado (Fernet) antes do upload.
+    # Sem isso, um dump completo do banco fica em texto puro numa conta pessoal do Drive.
+    # A copia local (usada para download imediato pelo admin autenticado) permanece
+    # em texto puro; so a copia que sai do processo/servidor e cifrada.
+    BACKUP_ENCRYPTION_KEY: str = ""
+
+    # Verificacao antivirus (ClamAV) de uploads via daemon clamd. Requer um clamd
+    # acessivel pela rede (nao roda embutido no processo Python). Ver
+    # docs/security/clamav-uploads.md para como provisionar.
+    CLAMAV_ENABLED: bool = False
+    CLAMAV_HOST: str = "localhost"
+    CLAMAV_PORT: int = 3310
+
+    # Web Push (VAPID) para notificacoes de navegador. Gere o par de chaves uma
+    # unica vez com `vapid --gen` (pacote py-vapid) ou `pywebpush` e configure
+    # aqui. VAPID_SUBJECT deve ser um mailto: ou URL de contato.
+    VAPID_PUBLIC_KEY: str = ""
+    VAPID_PRIVATE_KEY: str = ""
+    VAPID_SUBJECT: str = "mailto:suporte@atlas.local"
 
     def cors_origins(self) -> list[str]:
         origins = []

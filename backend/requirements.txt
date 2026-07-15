@@ -21,6 +21,8 @@ pdfplumber==0.11.10
 reportlab==5.0.0
 pypdf==6.14.2
 pyotp==2.10.0
+clamd==1.0.2
+pywebpush==2.0.3
 
 # Libs usadas apenas em producao (S3/Supabase Storage e backup no Google Drive).
 # Nao estao no venv local; congele as versoes exatas a partir do ambiente de

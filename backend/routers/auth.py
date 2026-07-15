@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta
 import hashlib
 import logging
-from secrets import token_urlsafe, choice
+import re
+from secrets import token_urlsafe, choice, randbelow
 from typing import Optional
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 import uuid
@@ -15,8 +16,8 @@ from sqlalchemy.orm import Session
 
 from config import PRODUCTION_FRONTEND_ORIGINS, settings
 from database import get_db
-from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema, EmailVerificationToken, RefreshToken, MFABackupCode, PasswordResetToken, MagicLinkToken
-from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate, MfaCodeBody, MfaBackupBody, MfaDisableBody, MfaSetupBody, PasswordResetRequestBody, PasswordResetConfirmBody, MagicLinkRequestBody, MagicLinkConfirmBody, CodigoEscolarRequest, CodigoResponsavelRequest
+from models.models import Usuario, Auditoria, PerfilEnum, Aluno, Responsavel, Escola, PlanoSistema, EmailVerificationToken, RefreshToken, MFABackupCode, PasswordResetToken, MagicLinkToken, EmailOtpToken
+from schemas.schemas import LoginRequest, CadastroRequest, TokenResponse, RefreshRequest, ConsentimentoUpdate, MfaCodeBody, MfaBackupBody, MfaDisableBody, MfaSetupBody, PasswordResetRequestBody, PasswordResetConfirmBody, MagicLinkRequestBody, MagicLinkConfirmBody, CodigoEscolarRequest, CodigoResponsavelRequest, EmailOtpBody
 from utils.security import (
     verify_password, hash_password, DUMMY_PASSWORD_HASH, create_access_token, create_refresh_token,
     decode_token, validate_email_domain, get_current_user, require_perfil,
@@ -56,6 +57,10 @@ MFA_PENDING_COOKIE = "atlas_mfa_pending"
 EMAIL_VERIFICATION_EXPIRE_HOURS = 24
 MFA_PENDING_EXPIRE_MINUTES = 5
 MFA_PENDING_SETUP_EXPIRE_MINUTES = 15
+# Segundo fator extra (email) exigido apenas para admin, depois do TOTP.
+EMAIL_OTP_SECOND_FACTOR_PROFILES = frozenset({"admin"})
+EMAIL_OTP_PENDING_COOKIE = "atlas_mfa_email_pending"
+EMAIL_OTP_EXPIRE_MINUTES = 5
 MFA_BACKUP_CODE_COUNT = 8
 PASSWORD_RESET_EXPIRE_MINUTES = 20
 RESET_REQUEST_LOCKS = ((3, 15),)
@@ -84,7 +89,7 @@ def _mfa_mandatory_for_user(user: Usuario) -> bool:
 
 
 def _requires_mfa_login_challenge(user: Usuario) -> bool:
-    return _is_admin_user(user) and (getattr(user, "mfa_enabled", False) or _mfa_mandatory_for_user(user))
+    return bool(user) and (getattr(user, "mfa_enabled", False) or _mfa_mandatory_for_user(user))
 
 
 def _access_max_age_seconds(user: Optional[Usuario] = None) -> int:
@@ -343,6 +348,79 @@ def _get_mfa_setup_user(request: Request, db: Session) -> tuple[Usuario, bool, b
     if user.perfil.value not in MFA_MANDATORY_PROFILES:
         raise HTTPException(status_code=403, detail="Bootstrap MFA permitido apenas para perfis obrigatorios.")
     return user, True, bool(payload.get("lembrar", False))
+
+
+def _create_email_otp_pending_token(user_id: int, lembrar: bool) -> str:
+    now = datetime.utcnow()
+    payload = {
+        "sub": str(user_id),
+        "type": "mfa_email_pending",
+        "lembrar": lembrar,
+        "iat": now,
+        "exp": now + timedelta(minutes=EMAIL_OTP_EXPIRE_MINUTES),
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def _set_email_otp_pending_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        EMAIL_OTP_PENDING_COOKIE,
+        token,
+        max_age=EMAIL_OTP_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=_cookie_secure(),
+        samesite=_cookie_samesite(),
+        path="/",
+    )
+
+
+def _clear_email_otp_pending_cookie(response: Response) -> None:
+    response.delete_cookie(
+        EMAIL_OTP_PENDING_COOKIE,
+        httponly=True,
+        secure=_cookie_secure(),
+        samesite=_cookie_samesite(),
+        path="/",
+    )
+
+
+def _validate_email_otp_pending(request: Request) -> dict:
+    token = request.cookies.get(EMAIL_OTP_PENDING_COOKIE) or request.headers.get("x-atlas-mfa-email-pending")
+    if not token:
+        raise HTTPException(status_code=401, detail="Sessao de verificacao por e-mail expirada. Faca login novamente.")
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Sessao de verificacao por e-mail invalida. Faca login novamente.")
+    if payload.get("type") != "mfa_email_pending":
+        raise HTTPException(status_code=401, detail="Token invalido.")
+    return payload
+
+
+def _issue_email_otp(db: Session, user: Usuario, ip: Optional[str]) -> None:
+    # CSPRNG (secrets.randbelow), nunca random.random - o codigo e um fator de autenticacao.
+    code = f"{randbelow(1_000_000):06d}"
+    db.query(EmailOtpToken).filter(
+        EmailOtpToken.usuario_id == user.id, EmailOtpToken.used_at.is_(None)
+    ).update({"used_at": datetime.utcnow()}, synchronize_session=False)
+    db.add(EmailOtpToken(
+        usuario_id=user.id,
+        code_hash=hash_token(code),
+        expires_at=datetime.utcnow() + timedelta(minutes=EMAIL_OTP_EXPIRE_MINUTES),
+        ip_address=ip,
+    ))
+    db.commit()
+    _send_email_via_brevo(
+        user.email,
+        "Codigo de verificacao ATLAS",
+        f"Seu codigo de verificacao adicional e: {code}\n"
+        f"Ele expira em {EMAIL_OTP_EXPIRE_MINUTES} minutos e so pode ser usado uma vez.\n"
+        f"Se voce nao tentou entrar na sua conta, ignore este e-mail e considere trocar sua senha.",
+    )
+
+
+def _requires_email_otp_second_factor(user: Usuario) -> bool:
+    return user.perfil.value in EMAIL_OTP_SECOND_FACTOR_PROFILES
 
 
 def _mfa_pending_is_expired(user: Usuario) -> bool:
@@ -1834,12 +1912,19 @@ def mfa_verify(body: MfaCodeBody, request: Request, response: Response, db: Sess
 
     _clear_mfa_failures(mfa_key)
     _clear_mfa_pending_cookie(response)
+    _audit(db, user_id, "mfa_sucesso", ip)
+    db.commit()
+
+    if _requires_email_otp_second_factor(user):
+        _issue_email_otp(db, user, ip)
+        email_token = _create_email_otp_pending_token(user.id, lembrar)
+        _set_email_otp_pending_cookie(response, email_token)
+        return {"mfa_required": False, "mfa_email_required": True}
 
     tokens = _build_token_response(user)
     family_id = str(uuid.uuid4())
     _store_refresh_token(db, user, tokens.refresh_token, family_id, ip_address=ip, user_agent=request.headers.get("user-agent"))
     db.flush()
-    _audit(db, user_id, "mfa_sucesso", ip)
     db.commit()
     _set_auth_cookies(response, tokens, user, lembrar=lembrar)
 
@@ -1876,16 +1961,84 @@ def mfa_backup_verify(body: MfaBackupBody, request: Request, response: Response,
     backup.used_at = datetime.utcnow()
     _clear_mfa_failures(mfa_key)
     _clear_mfa_pending_cookie(response)
+    _audit(db, user_id, "mfa_backup_usado", ip)
+    db.commit()
+
+    if _requires_email_otp_second_factor(user):
+        _issue_email_otp(db, user, ip)
+        email_token = _create_email_otp_pending_token(user.id, lembrar)
+        _set_email_otp_pending_cookie(response, email_token)
+        return {"mfa_required": False, "mfa_email_required": True}
 
     tokens = _build_token_response(user)
     family_id = str(uuid.uuid4())
     _store_refresh_token(db, user, tokens.refresh_token, family_id, ip_address=ip, user_agent=request.headers.get("user-agent"))
     db.flush()
-    _audit(db, user_id, "mfa_backup_usado", ip)
     db.commit()
     _set_auth_cookies(response, tokens, user, lembrar=lembrar)
 
     return _build_full_login_dict(db, user)
+
+
+@router.post("/mfa/email/verify", response_model=dict)
+def mfa_email_verify(body: EmailOtpBody, request: Request, response: Response, db: Session = Depends(get_db)):
+    payload = _validate_email_otp_pending(request)
+    user_id = int(payload["sub"])
+    lembrar = bool(payload.get("lembrar", False))
+    ip = request.client.host if request.client else None
+
+    otp_key = f"mfa_email|{user_id}"
+    _raise_if_mfa_locked(otp_key)
+
+    user = db.query(Usuario).filter(Usuario.id == user_id, Usuario.ativo == True).first()
+    if not user or not _requires_email_otp_second_factor(user):
+        raise HTTPException(status_code=400, detail="Verificacao por e-mail nao aplicavel para este usuario.")
+
+    code = re.sub(r"\s+", "", body.code or "")
+    code_hash = hash_token(code)
+    otp = db.query(EmailOtpToken).filter(
+        EmailOtpToken.usuario_id == user_id,
+        EmailOtpToken.code_hash == code_hash,
+        EmailOtpToken.used_at.is_(None),
+        EmailOtpToken.expires_at > datetime.utcnow(),
+    ).first()
+    if not otp:
+        _register_mfa_failure(otp_key)
+        _audit(db, user_id, "mfa_email_codigo_incorreto", ip)
+        db.commit()
+        raise HTTPException(status_code=400, detail="Codigo invalido ou expirado.")
+
+    otp.used_at = datetime.utcnow()
+    _clear_mfa_failures(otp_key)
+    _clear_email_otp_pending_cookie(response)
+
+    tokens = _build_token_response(user)
+    family_id = str(uuid.uuid4())
+    _store_refresh_token(db, user, tokens.refresh_token, family_id, ip_address=ip, user_agent=request.headers.get("user-agent"))
+    db.flush()
+    _audit(db, user_id, "mfa_email_sucesso", ip)
+    db.commit()
+    _set_auth_cookies(response, tokens, user, lembrar=lembrar)
+
+    return _build_full_login_dict(db, user)
+
+
+@router.post("/mfa/email/resend", response_model=dict)
+def mfa_email_resend(request: Request, db: Session = Depends(get_db)):
+    payload = _validate_email_otp_pending(request)
+    user_id = int(payload["sub"])
+    ip = request.client.host if request.client else None
+
+    resend_key = f"mfa_email_resend|{user_id}"
+    _raise_if_mfa_locked(resend_key)
+
+    user = db.query(Usuario).filter(Usuario.id == user_id, Usuario.ativo == True).first()
+    if not user or not _requires_email_otp_second_factor(user):
+        raise HTTPException(status_code=400, detail="Verificacao por e-mail nao aplicavel para este usuario.")
+
+    _issue_email_otp(db, user, ip)
+    _register_mfa_failure(resend_key)
+    return {"ok": True}
 
 
 @router.post("/mfa/setup", response_model=dict)
@@ -1965,6 +2118,18 @@ def mfa_confirm(body: MfaCodeBody, request: Request, response: Response, db: Ses
 
     if pending_bootstrap:
         _clear_mfa_pending_cookie(response)
+
+        if _requires_email_otp_second_factor(current_user):
+            # O segundo fator por e-mail tambem vale no primeiro cadastro do TOTP -
+            # sem isso, o momento mais sensivel (setup inicial de uma conta admin)
+            # ficava protegido por um fator a menos que qualquer login seguinte.
+            _issue_email_otp(db, current_user, ip)
+            email_token = _create_email_otp_pending_token(current_user.id, lembrar)
+            _set_email_otp_pending_cookie(response, email_token)
+            _audit(db, current_user.id, "mfa_bootstrap_email_pendente", ip)
+            db.commit()
+            return {"mfa_required": False, "mfa_email_required": True, "backup_codes": codes}
+
         tokens = _build_token_response(current_user)
         family_id = str(uuid.uuid4())
         _store_refresh_token(

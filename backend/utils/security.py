@@ -18,7 +18,7 @@ from database import get_db
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 logger = logging.getLogger("atlas.auth")
 
-MFA_MANDATORY_PROFILES = frozenset({"admin"})
+MFA_MANDATORY_PROFILES = frozenset({"admin", "diretor"})
 
 # Nome: apenas letras (com acentos), espaco, apostrofo e hifen (nomes compostos).
 # Bloqueia numeros, simbolos e emojis.
@@ -99,7 +99,10 @@ def clamp_pagination(limit: int = 50, offset: int = 0, max_limit: int = 100) -> 
 
 
 def _fernet() -> Fernet:
-    key = sha256(settings.SECRET_KEY.encode()).digest()
+    # TOTP_ENCRYPTION_KEY e independente de SECRET_KEY para que rotacionar a chave de
+    # assinatura JWT nao invalide os segredos TOTP ja cadastrados dos usuarios.
+    source = settings.TOTP_ENCRYPTION_KEY or settings.SECRET_KEY
+    key = sha256(source.encode()).digest()
     return Fernet(base64.urlsafe_b64encode(key))
 
 
@@ -286,6 +289,16 @@ def decode_token(token: str) -> dict:
         )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expirado")
     except JWTError as exc:
+        # Durante uma rotacao de SECRET_KEY, tokens emitidos com a chave anterior ainda
+        # devem ser aceitos ate expirarem - senao toda sessao ativa e derrubada na hora
+        # do deploy. So tenta a chave anterior se ela estiver configurada.
+        if settings.SECRET_KEY_PREVIOUS:
+            try:
+                return jwt.decode(token, settings.SECRET_KEY_PREVIOUS, algorithms=[settings.ALGORITHM])
+            except ExpiredSignatureError:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expirado")
+            except JWTError:
+                pass
         logger.info(
             "auth.token_decode_failed error=%s detail=%s token_hash=%s",
             exc.__class__.__name__,

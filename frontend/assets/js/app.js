@@ -23,6 +23,8 @@ import { renderReunioes } from './reunioes.js';
 import { renderDiario } from './diario.js';
 import { renderDocumentos } from './documentos.js';
 import { renderRisco } from './risco.js';
+import { renderAnalyticsDashboard } from './analytics-dashboard.js';
+import { renderCantinaCheckout } from './cantina-checkout.js';
 import { renderTurmas, renderAlunos, renderCentralPedagogica } from './academic.js';
 import { renderPrompt3AdminAtualizacoes, renderPrompt3AdminSuporte, renderPrompt3Atualizacoes, renderPrompt3CaixaEntrada, renderPrompt3Saude, renderPrompt3Suporte } from './prompt3.js';
 
@@ -151,6 +153,7 @@ const NAV_CONFIG = {
       sub: [
         { label: 'Biblioteca',  route: 'biblioteca' },
         { label: 'Cantina',     route: 'cantina' },
+        { label: 'Cantina - Fazer pedido', route: 'cantina-checkout' },
         { label: 'Documentos',  route: 'documentos' },
       ]
     },
@@ -215,6 +218,7 @@ const NAV_CONFIG = {
       icon: ic('chart-bar'), label: 'Analytics', route: 'risco',
       sub: [
         { label: 'Risco de Reprovação', route: 'risco' },
+        { label: 'Painel Geral', route: 'analytics-geral' },
       ]
     },
     section('Comunicação'),
@@ -255,6 +259,7 @@ const NAV_CONFIG = {
       icon: ic('chart-bar'), label: 'Analytics', route: 'risco',
       sub: [
         { label: 'Risco de Reprovação', route: 'risco' },
+        { label: 'Painel Geral', route: 'analytics-geral' },
       ]
     },
     section('Comunicação'),
@@ -292,6 +297,7 @@ const NAV_CONFIG = {
       sub: [
         { label: 'Biblioteca', route: 'biblioteca' },
         { label: 'Cantina',    route: 'cantina' },
+        { label: 'Cantina - Fazer pedido', route: 'cantina-checkout' },
       ]
     },
   ],
@@ -313,8 +319,10 @@ const NAV_CONFIG = {
     { icon: ic('puzzle-piece'),   label: 'Gestão de Módulos', route: 'sa-modulos' },
     { icon: ic('flag'),           label: 'Feature Flags', route: 'sa-flags' },
     { icon: ic('list-bullets'),   label: 'Segurança e Auditoria', route: 'sa-auditoria' },
+    { icon: ic('shield-check'),   label: 'MFA Diretores', route: 'sa-mfa-diretores' },
     { icon: ic('cpu'),            label: 'Monitoramento Técnico', route: 'sa-sistema' },
     { icon: ic('database'),       label: 'Backups', route: 'sa-backups' },
+    { icon: ic('qr-code'),        label: 'Pix das Cantinas', route: 'sa-cantina-pix' },
     { icon: ic('rocket-launch'),  label: 'Central de Atualizações', route: 'sa-atualizacoes' },
     { icon: ic('headset'),        label: 'Modo Suporte', route: 'sa-modo-suporte' },
   ],
@@ -331,6 +339,8 @@ function getProfileNav(perfil) {
       { icon: ic('warning-circle'), label: 'Central Pedagógica', route: 'central-pedagogica' },
       { icon: ic('books'), label: 'Biblioteca', route: 'biblioteca' },
       { icon: ic('wallet'), label: 'Cantina / Comprovantes', route: 'cantina' },
+      { icon: ic('shopping-cart'), label: 'Cantina - Pedidos', route: 'cantina-checkout' },
+      { icon: ic('chart-line-up'), label: 'Painel Geral', route: 'analytics-geral' },
       ...items
         .filter(item => item.route !== 'risco')
         .map(item => item.sub
@@ -352,9 +362,11 @@ function getProfileNav(perfil) {
       { icon: ic('warning-circle'), label: 'Central Pedagógica', route: 'central-pedagogica' },
       { icon: ic('books'), label: 'Biblioteca', route: 'biblioteca' },
       { icon: ic('wallet'), label: 'Cantina / Comprovantes', route: 'cantina' },
+      { icon: ic('shopping-cart'), label: 'Cantina - Pedidos', route: 'cantina-checkout' },
       { icon: ic('users-three'), label: 'Gestão de Pessoas', route: 'diretor-profissionais' },
       { icon: ic('gear-six'), label: 'Configurações da Escola', route: 'escola-config' },
       { icon: ic('chart-bar'), label: 'Relatórios Executivos', route: 'risco' },
+      { icon: ic('chart-line-up'), label: 'Painel Geral', route: 'analytics-geral' },
       ...items
         .filter(item => item.route !== 'risco')
         .filter(item => item.route !== 'laboratorios')
@@ -406,7 +418,7 @@ function getAllowedRoutes(perfil = auth.getPerfil()) {
       'admin-entrada', 'sa-dashboard', 'sa-escolas', 'sa-usuarios', 'sa-auditoria',
       'sa-sistema', 'sa-financeiro', 'sa-contratos', 'sa-planos', 'sa-suporte',
       'sa-comunicacao', 'sa-analytics', 'sa-modulos', 'sa-flags', 'sa-backups',
-      'sa-atualizacoes', 'sa-configuracoes', 'sa-modo-suporte',
+      'sa-mfa-diretores', 'sa-cantina-pix', 'sa-atualizacoes', 'sa-configuracoes', 'sa-modo-suporte',
     ].forEach(route => allowed.add(route));
   }
 
@@ -475,7 +487,7 @@ function registerRoutes() {
   router.register('sa-usuarios',  () => renderAdmin('sa-usuarios'));
   router.register('sa-auditoria', () => renderAdmin('sa-auditoria'));
   router.register('sa-sistema',   () => renderAdmin('sa-sistema'));
-  ['financeiro', 'contratos', 'planos', 'suporte', 'comunicacao', 'analytics', 'modulos', 'flags', 'backups', 'atualizacoes', 'configuracoes', 'modo-suporte']
+  ['financeiro', 'contratos', 'planos', 'suporte', 'comunicacao', 'analytics', 'modulos', 'flags', 'backups', 'mfa-diretores', 'cantina-pix', 'atualizacoes', 'configuracoes', 'modo-suporte']
     .forEach(name => router.register(`sa-${name}`, () => renderAdmin(`sa-${name}`)));
   router.register('turmas', renderTurmas);
   router.register('turmas-lista', renderTurmas);
@@ -488,6 +500,8 @@ function registerRoutes() {
   router.register('diario-relatorio', renderDiario);
   router.register('documentos', renderDocumentos);
   router.register('risco', renderRisco);
+  router.register('analytics-geral', renderAnalyticsDashboard);
+  router.register('cantina-checkout', renderCantinaCheckout);
   router.register('escola-config', renderEscolaConfig);
 }
 
@@ -858,6 +872,7 @@ async function init() {
         continueBtn.textContent = 'Entrando...';
         backupErr.classList.remove('visible');
         try {
+          if (result?.mfa_email_required) { _showEmailOtpStep(); return; }
           await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
         } catch (e) {
           backupErr.textContent = e.message || 'Nao foi possivel iniciar a sessao. Faca login novamente.';
@@ -968,6 +983,7 @@ async function init() {
       err.classList.remove('visible');
       try {
         const result = await api.auth.mfa.verify(input.value.trim());
+        if (result?.mfa_email_required) { _showEmailOtpStep(); return; }
         await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
         if (_handleExpiredMfaSession(e, err)) return;
@@ -982,6 +998,63 @@ async function init() {
     btn?.addEventListener('click', _submitMfa);
     input?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _submitMfa(); });
     document.getElementById('mfa-use-backup-link')?.addEventListener('click', (e) => { e.preventDefault(); _showBackupCodeStep(); });
+  }
+
+  function _showEmailOtpStep() {
+    const panel = document.querySelector('#auth-carousel .auth-carousel-track .login-form-box.auth-panel');
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="login-form-header">
+        <h2>Verificacao adicional por e-mail</h2>
+        <p>Enviamos um codigo de 6 digitos para o seu e-mail cadastrado</p>
+      </div>
+      <div class="form-group">
+        <label for="mfa-email-input">Codigo recebido por e-mail</label>
+        <input type="text" id="mfa-email-input" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" style="font-size:22px;letter-spacing:6px;text-align:center">
+      </div>
+      <div id="mfa-email-error" class="login-error"></div>
+      <button class="btn-login" id="mfa-email-submit">Verificar</button>
+      <p class="login-lgpd" style="text-align:center;margin-top:14px">
+        <a href="#" id="mfa-email-resend-link">Reenviar codigo</a>
+      </p>
+    `;
+    const input = document.getElementById('mfa-email-input');
+    const btn = document.getElementById('mfa-email-submit');
+    const err = document.getElementById('mfa-email-error');
+    input?.focus();
+    async function _submitEmailOtp() {
+      if (btn?.disabled) return;
+      btn.disabled = true;
+      btn.textContent = 'Verificando...';
+      err.classList.remove('visible');
+      try {
+        const result = await api.auth.mfa.emailVerify(input.value.trim());
+        await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
+      } catch (e) {
+        if (_handleExpiredMfaSession(e, err)) return;
+        err.textContent = e.message || 'Codigo incorreto ou expirado.';
+        err.classList.add('visible');
+        btn.disabled = false;
+        btn.textContent = 'Verificar';
+        input.value = '';
+        input.focus();
+      }
+    }
+    btn?.addEventListener('click', _submitEmailOtp);
+    input?.addEventListener('keydown', (e) => { if (e.key === 'Enter') _submitEmailOtp(); });
+    document.getElementById('mfa-email-resend-link')?.addEventListener('click', async (e) => {
+      e.preventDefault();
+      err.classList.remove('visible');
+      try {
+        await api.auth.mfa.emailResend();
+        err.textContent = 'Codigo reenviado.';
+        err.classList.add('visible');
+      } catch (e2) {
+        if (_handleExpiredMfaSession(e2, err)) return;
+        err.textContent = e2.message || 'Nao foi possivel reenviar o codigo agora.';
+        err.classList.add('visible');
+      }
+    });
   }
 
   function _showBackupCodeStep() {
@@ -1010,6 +1083,7 @@ async function init() {
       err.classList.remove('visible');
       try {
         const result = await api.auth.mfa.backupVerify(input.value.trim());
+        if (result?.mfa_email_required) { _showEmailOtpStep(); return; }
         await _finishMfaLogin(result, { lembrar: !!lembrarIn?.checked || !!googleResult?.mfa_required });
       } catch (e) {
         if (_handleExpiredMfaSession(e, err)) return;

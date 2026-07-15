@@ -3,6 +3,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, ConfigDict, Field
+from config import settings
 from database import get_db
 from models.models import Auditoria, PushSubscription, Usuario
 from utils.security import block_support_mode, get_current_user
@@ -94,6 +95,4 @@ def unsubscribe(
 
 @router.get("/vapid-public-key")
 def get_vapid_key():
-    import os
-    key = os.getenv("VAPID_PUBLIC_KEY", "")
-    return {"publicKey": key}
+    return {"publicKey": settings.VAPID_PUBLIC_KEY}
