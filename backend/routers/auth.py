@@ -57,8 +57,8 @@ MFA_PENDING_COOKIE = "atlas_mfa_pending"
 EMAIL_VERIFICATION_EXPIRE_HOURS = 24
 MFA_PENDING_EXPIRE_MINUTES = 5
 MFA_PENDING_SETUP_EXPIRE_MINUTES = 15
-# Segundo fator extra (email) exigido apenas para admin, depois do TOTP.
-EMAIL_OTP_SECOND_FACTOR_PROFILES = frozenset({"admin"})
+# Segundo fator por e-mail desativado no fluxo de login.
+EMAIL_OTP_SECOND_FACTOR_PROFILES = frozenset()
 EMAIL_OTP_PENDING_COOKIE = "atlas_mfa_email_pending"
 EMAIL_OTP_EXPIRE_MINUTES = 5
 MFA_BACKUP_CODE_COUNT = 8
@@ -89,7 +89,9 @@ def _mfa_mandatory_for_user(user: Usuario) -> bool:
 
 
 def _requires_mfa_login_challenge(user: Usuario) -> bool:
-    return bool(user) and (getattr(user, "mfa_enabled", False) or _mfa_mandatory_for_user(user))
+    # Login sem TOTP/MFA: a autenticação é concluída após validar e-mail e senha.
+    # Os endpoints de configuração de MFA permanecem disponíveis para reativação futura.
+    return False
 
 
 def _access_max_age_seconds(user: Optional[Usuario] = None) -> int:
