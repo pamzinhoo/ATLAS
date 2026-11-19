@@ -697,6 +697,10 @@ async function init() {
         : 'Use seu e-mail @escola.pr.gov.br';
     }
     if (cadastroEmailIn) cadastroEmailIn.placeholder = isResponsavel ? 'seu@email.com' : 'nome@escola.pr.gov.br';
+    const cadLabel = document.getElementById('cadastro-email-label');
+    if (cadLabel) cadLabel.textContent = isResponsavel ? 'E-mail' : 'E-mail institucional';
+    const cadSub = document.getElementById('cadastro-subtitle');
+    if (cadSub) cadSub.textContent = isResponsavel ? 'Cadastre-se com seu e-mail pessoal' : 'Cadastre-se com seu e-mail da escola';
     if (cadastroTokenWrap) cadastroTokenWrap.style.display = isResponsavel ? 'flex' : 'none';
     if (!isResponsavel && cadastroTokenIn) cadastroTokenIn.value = '';
   });
