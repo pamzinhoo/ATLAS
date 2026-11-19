@@ -1,4 +1,4 @@
-const CACHE = 'atlas-v35';
+const CACHE = 'atlas-v36';
 const ASSETS = [
   '/',
   '/index.html',
@@ -183,13 +183,13 @@ async function syncOfflineFrequência() {
 
 // ── Push Notifications ────────────────────────────────────────────────────────
 self.addEventListener('push', e => {
-  let data = { title: 'ATLAS', body: 'Nova notificação', icon: '/assets/img/icons/logo-atlas.png' };
+  let data = { title: 'ATLAS', body: 'Nova notificação', icon: '/assets/img/icons/logo-atlas-192.png' };
   try { data = { ...data, ...e.data.json() }; } catch {}
   e.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: data.icon || '/assets/img/icons/logo-atlas.png',
-      badge: '/assets/img/icons/logo-atlas.png',
+      icon: data.icon || '/assets/img/icons/logo-atlas-192.png',
+      badge: '/assets/img/icons/logo-atlas-192.png',
       data: { url: data.url || '/' },
     })
   );

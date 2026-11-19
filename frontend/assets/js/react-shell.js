@@ -1,4 +1,4 @@
-window.atlasReactShellReady = new Promise(async (resolve) => {
+window.atlasReactShellReady = new Promise((resolve) => {
   const rootEl = document.getElementById('atlas-react-root');
   const template = document.getElementById('atlas-shell-template');
 
@@ -9,26 +9,10 @@ window.atlasReactShellReady = new Promise(async (resolve) => {
 
   const html = template.innerHTML;
 
-  try {
-    const [{ default: React }, { createRoot }, { flushSync }] = await Promise.all([
-      import('https://esm.sh/react@18.3.1'),
-      import('https://esm.sh/react-dom@18.3.1/client'),
-      import('https://esm.sh/react-dom@18.3.1'),
-    ]);
-
-    function AtlasShell() {
-      return React.createElement('div', {
-        id: 'atlas-react-shell',
-        dangerouslySetInnerHTML: { __html: html },
-      });
-    }
-
-    flushSync(() => {
-      createRoot(rootEl).render(React.createElement(AtlasShell));
-    });
-  } catch {
-    rootEl.innerHTML = `<div id="atlas-react-shell">${html}</div>`;
-  }
+  // Antes o React era baixado do esm.sh (8 requisicoes, ~64 KB, CDN externo)
+  // so para injetar este HTML estatico via dangerouslySetInnerHTML; o login
+  // inteiro esperava esse download. O resultado no DOM e o mesmo.
+  rootEl.innerHTML = `<div id="atlas-react-shell">${html}</div>`;
 
   template.remove();
   bindLoginThemeToggle();

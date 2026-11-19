@@ -621,6 +621,9 @@ def root():
 
 
 @app.get("/health")
+# Alias sob /api: o frontend no Netlify so proxia /api/* ate o Render, e usa
+# esta rota para "acordar" o backend (plano free) enquanto o login carrega.
+@app.get("/api/health", include_in_schema=False)
 def health():
     return {"status": "ok"}
 

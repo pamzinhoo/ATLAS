@@ -4,29 +4,77 @@ import { api, getApiBase } from './api.js';
 import './notify.js';
 import { connectRealtime, disconnectRealtime } from './realtime.js';
 import { renderDashboard } from './dashboard.js';
-import { renderNotas } from './notas.js';
-import { renderFrequência } from './frequencia.js';
-import { renderAvisos, renderComunicados } from './comunicados.js';
-import { renderChat } from './chat.js';
-import { renderBiblioteca } from './biblioteca.js';
-import { renderCalendário } from './calendario.js';
-import { renderCronograma } from './cronograma.js';
-import { renderRanking } from './ranking.js';
-import { renderAdmin, renderAdminEntrada } from './admin.js';
-import { renderCoordenador, renderCriarTurma, renderDesignarAluno, renderDiretorProfissionais, renderResponsaveisVinculados } from './coordenador.js';
-import { renderCantina } from './cantina.js';
-import { renderWifi, renderEmail, renderContatos, renderRedesSociais, renderManual, renderSobre, renderNoticias, renderFuncoes, renderPlataformas } from './static-pages.js';
-import { renderLaboratorios } from './laboratorios.js';
-import { renderTarefas } from './tarefas.js';
-import { renderMural } from './mural.js';
-import { renderReunioes } from './reunioes.js';
-import { renderDiario } from './diario.js';
-import { renderDocumentos } from './documentos.js';
-import { renderRisco } from './risco.js';
-import { renderAnalyticsDashboard } from './analytics-dashboard.js';
-import { renderCantinaCheckout } from './cantina-checkout.js';
-import { renderTurmas, renderAlunos, renderCentralPedagogica } from './academic.js';
-import { renderPrompt3AdminAtualizacoes, renderPrompt3AdminSuporte, renderPrompt3Atualizacoes, renderPrompt3CaixaEntrada, renderPrompt3Saude, renderPrompt3Suporte } from './prompt3.js';
+// Telas carregadas sob demanda: cada modulo so e baixado quando a rota abre
+// (o router ja aguarda o handler). Antes, o login baixava o codigo de todos
+// os perfis (ex.: admin.js para um professor).
+const lazyRender = (load, name) => (...args) => load().then(m => m[name](...args));
+const load_notas = () => import('./notas.js');
+const renderNotas = lazyRender(load_notas, 'renderNotas');
+const load_frequencia = () => import('./frequencia.js');
+const renderFrequência = lazyRender(load_frequencia, 'renderFrequência');
+const load_comunicados = () => import('./comunicados.js');
+const renderAvisos = lazyRender(load_comunicados, 'renderAvisos');
+const renderComunicados = lazyRender(load_comunicados, 'renderComunicados');
+const load_chat = () => import('./chat.js');
+const renderChat = lazyRender(load_chat, 'renderChat');
+const load_biblioteca = () => import('./biblioteca.js');
+const renderBiblioteca = lazyRender(load_biblioteca, 'renderBiblioteca');
+const load_calendario = () => import('./calendario.js');
+const renderCalendário = lazyRender(load_calendario, 'renderCalendário');
+const load_cronograma = () => import('./cronograma.js');
+const renderCronograma = lazyRender(load_cronograma, 'renderCronograma');
+const load_ranking = () => import('./ranking.js');
+const renderRanking = lazyRender(load_ranking, 'renderRanking');
+const load_admin = () => import('./admin.js');
+const renderAdmin = lazyRender(load_admin, 'renderAdmin');
+const renderAdminEntrada = lazyRender(load_admin, 'renderAdminEntrada');
+const load_coordenador = () => import('./coordenador.js');
+const renderCoordenador = lazyRender(load_coordenador, 'renderCoordenador');
+const renderCriarTurma = lazyRender(load_coordenador, 'renderCriarTurma');
+const renderDesignarAluno = lazyRender(load_coordenador, 'renderDesignarAluno');
+const renderDiretorProfissionais = lazyRender(load_coordenador, 'renderDiretorProfissionais');
+const renderResponsaveisVinculados = lazyRender(load_coordenador, 'renderResponsaveisVinculados');
+const load_cantina = () => import('./cantina.js');
+const renderCantina = lazyRender(load_cantina, 'renderCantina');
+const load_static_pages = () => import('./static-pages.js');
+const renderWifi = lazyRender(load_static_pages, 'renderWifi');
+const renderEmail = lazyRender(load_static_pages, 'renderEmail');
+const renderContatos = lazyRender(load_static_pages, 'renderContatos');
+const renderRedesSociais = lazyRender(load_static_pages, 'renderRedesSociais');
+const renderManual = lazyRender(load_static_pages, 'renderManual');
+const renderSobre = lazyRender(load_static_pages, 'renderSobre');
+const renderNoticias = lazyRender(load_static_pages, 'renderNoticias');
+const renderFuncoes = lazyRender(load_static_pages, 'renderFuncoes');
+const renderPlataformas = lazyRender(load_static_pages, 'renderPlataformas');
+const load_laboratorios = () => import('./laboratorios.js');
+const renderLaboratorios = lazyRender(load_laboratorios, 'renderLaboratorios');
+const load_tarefas = () => import('./tarefas.js');
+const renderTarefas = lazyRender(load_tarefas, 'renderTarefas');
+const load_mural = () => import('./mural.js');
+const renderMural = lazyRender(load_mural, 'renderMural');
+const load_reunioes = () => import('./reunioes.js');
+const renderReunioes = lazyRender(load_reunioes, 'renderReunioes');
+const load_diario = () => import('./diario.js');
+const renderDiario = lazyRender(load_diario, 'renderDiario');
+const load_documentos = () => import('./documentos.js');
+const renderDocumentos = lazyRender(load_documentos, 'renderDocumentos');
+const load_risco = () => import('./risco.js');
+const renderRisco = lazyRender(load_risco, 'renderRisco');
+const load_analytics_dashboard = () => import('./analytics-dashboard.js');
+const renderAnalyticsDashboard = lazyRender(load_analytics_dashboard, 'renderAnalyticsDashboard');
+const load_cantina_checkout = () => import('./cantina-checkout.js');
+const renderCantinaCheckout = lazyRender(load_cantina_checkout, 'renderCantinaCheckout');
+const load_academic = () => import('./academic.js');
+const renderTurmas = lazyRender(load_academic, 'renderTurmas');
+const renderAlunos = lazyRender(load_academic, 'renderAlunos');
+const renderCentralPedagogica = lazyRender(load_academic, 'renderCentralPedagogica');
+const load_prompt3 = () => import('./prompt3.js');
+const renderPrompt3AdminAtualizacoes = lazyRender(load_prompt3, 'renderPrompt3AdminAtualizacoes');
+const renderPrompt3AdminSuporte = lazyRender(load_prompt3, 'renderPrompt3AdminSuporte');
+const renderPrompt3Atualizacoes = lazyRender(load_prompt3, 'renderPrompt3Atualizacoes');
+const renderPrompt3CaixaEntrada = lazyRender(load_prompt3, 'renderPrompt3CaixaEntrada');
+const renderPrompt3Saude = lazyRender(load_prompt3, 'renderPrompt3Saude');
+const renderPrompt3Suporte = lazyRender(load_prompt3, 'renderPrompt3Suporte');
 
 if (window.atlasReactShellReady) {
   await window.atlasReactShellReady;
@@ -623,6 +671,10 @@ async function init() {
   window.__ATLAS_APP_INITIALIZED__ = true;
   registerRoutes();
   setupAtlasIntroOnce();
+  // Backend no plano free do Render dorme apos ~15 min sem uso e leva dezenas
+  // de segundos para acordar. Dispara um ping leve ja na abertura, para ele ir
+  // acordando enquanto a pessoa digita e-mail e senha.
+  try { fetch(`${getApiBase()}/health`, { cache: 'no-store', credentials: 'omit' }).catch(() => {}); } catch {}
 
   // Login form
   const authCarousel = document.getElementById('auth-carousel');
