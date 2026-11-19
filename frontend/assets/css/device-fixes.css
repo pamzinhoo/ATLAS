@@ -214,3 +214,28 @@ body.dark-mode .atlas-dash-empty {
 body:not(.dark-mode) {
   --atlas-light-muted: #505b6e;
 }
+
+/* 11.1 — Intro de abertura mais curta: saída acompanha o tempo do JS. */
+.atlas-intro.is-exiting { animation-duration: .45s !important; }
+
+/* 11.2 — Faixa de links do plano sem conteúdo: não ocupa espaço visual.
+   Desktop: some o quadro, mas o espaço segura o alinhamento do header.
+   Tablet/celular: a faixa quebrava para uma linha inteira (150-168px), então sai do fluxo. */
+#header .header-banner.header-banner-hidden {
+  visibility: hidden !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+@media (max-width: 1100px) {
+  #header .header-banner.header-banner-hidden { display: none !important; }
+}
+
+/* 11.3 — Mensagem de erro do login/cadastro: o rosa claro (#ff9aad) sobre fundo
+   rosado ficava com contraste ~1.9 no tema claro. Vermelho escuro passa AA. */
+body:not(.dark-mode) .login-error {
+  background: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+  color: #b91c1c !important;
+  font-weight: 600;
+}

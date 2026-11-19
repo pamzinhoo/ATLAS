@@ -644,6 +644,22 @@ async function init() {
   const cadastroLembrarIn = document.getElementById('cadastro-lembrar');
   const cadastroErrorDiv = document.getElementById('cadastro-error');
 
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const showAuthError = (el, msg, field) => {
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('visible');
+    field?.focus();
+  };
+  // Traduz mensagens cruas do backend para algo que o usuario entenda.
+  const friendlyAuthError = (msg, fallback) => {
+    const m = String(msg || '').trim();
+    if (!m) return fallback;
+    if (/^e-?mail inv[aá]lido\.?$/i.test(m)) return 'E-mail inválido. Confira o endereço digitado.';
+    if (/^usuario_inativo$/i.test(m)) return 'Sua conta está desativada. Procure a secretaria da escola.';
+    return m;
+  };
+
   const setAuthMode = (mode) => {
     const isCadastro = mode === 'cadastro';
     authCarousel?.classList.toggle('show-register', isCadastro);
@@ -672,8 +688,15 @@ async function init() {
       ? '<i class="ph ph-eye" aria-hidden="true"></i>'
       : '<i class="ph ph-eye-slash" aria-hidden="true"></i>';
   });
+  const cadastroDomains = document.getElementById('cadastro-domains');
   cadastroPerfilIn?.addEventListener('change', () => {
     const isResponsavel = cadastroPerfilIn.value === 'responsavel';
+    if (cadastroDomains) {
+      cadastroDomains.textContent = isResponsavel
+        ? 'Responsáveis podem usar qualquer e-mail pessoal.'
+        : 'Use seu e-mail @escola.pr.gov.br';
+    }
+    if (cadastroEmailIn) cadastroEmailIn.placeholder = isResponsavel ? 'seu@email.com' : 'nome@escola.pr.gov.br';
     if (cadastroTokenWrap) cadastroTokenWrap.style.display = isResponsavel ? 'flex' : 'none';
     if (!isResponsavel && cadastroTokenIn) cadastroTokenIn.value = '';
   });
@@ -740,6 +763,11 @@ async function init() {
   window.addEventListener('focus', resetGoogleButtons);
 
   loginBtn?.addEventListener('click', async () => {
+    errorDiv.classList.remove('visible');
+    const emailVal = emailIn.value.trim();
+    if (!emailVal) return showAuthError(errorDiv, 'Informe seu e-mail.', emailIn);
+    if (!EMAIL_RE.test(emailVal)) return showAuthError(errorDiv, 'E-mail inválido. Confira o endereço digitado.', emailIn);
+    if (!senhaIn.value) return showAuthError(errorDiv, 'Informe sua senha.', senhaIn);
     loginBtn.disabled = true;
     const loginSteps = ['Validando acesso...', 'Carregando perfil...', 'Preparando painel...'];
     let loginStepIndex = 0;
@@ -770,7 +798,7 @@ async function init() {
 
       await showApp(meFromLogin);
     } catch (e) {
-      errorDiv.textContent = e.message || 'Não foi possível entrar.';
+      errorDiv.textContent = friendlyAuthError(e.message, 'Não foi possível entrar. Tente novamente.');
       errorDiv.classList.add('visible');
     } finally {
       clearInterval(loginFeedbackTimer);
@@ -1339,6 +1367,12 @@ async function init() {
 
 
   cadastroBtn?.addEventListener('click', async () => {
+    cadastroErrorDiv.classList.remove('visible');
+    const cadEmail = cadastroEmailIn.value.trim();
+    if (!cadastroNomeIn.value.trim()) return showAuthError(cadastroErrorDiv, 'Informe seu nome completo.', cadastroNomeIn);
+    if (!cadEmail) return showAuthError(cadastroErrorDiv, 'Informe seu e-mail.', cadastroEmailIn);
+    if (!EMAIL_RE.test(cadEmail)) return showAuthError(cadastroErrorDiv, 'E-mail inválido. Confira o endereço digitado.', cadastroEmailIn);
+    if (!cadastroSenhaIn.value) return showAuthError(cadastroErrorDiv, 'Crie uma senha para o ATLAS.', cadastroSenhaIn);
     cadastroBtn.disabled = true;
     cadastroBtn.textContent = 'Cadastrando...';
     cadastroErrorDiv.classList.remove('visible');
@@ -1353,7 +1387,7 @@ async function init() {
       );
       await showApp();
     } catch (e) {
-      cadastroErrorDiv.textContent = e.message;
+      cadastroErrorDiv.textContent = friendlyAuthError(e.message, 'Não foi possível concluir o cadastro. Tente novamente.');
       cadastroErrorDiv.classList.add('visible');
     } finally {
       cadastroBtn.disabled = false;
@@ -1776,8 +1810,11 @@ function renderHeaderSocialZone(perfil) {
   const zone = document.getElementById('header-social-zone');
   if (!zone) return;
   const items = socialPayloadForPosition(perfil, 'banner');
+  // Sem links configurados no plano: a faixa some (sem placeholder vazio).
+  zone.classList.toggle('header-banner-empty', !items.length);
+  zone.classList.toggle('header-banner-hidden', !items.length);
   if (!items.length) {
-    zone.innerHTML = '<span class="header-social-placeholder">Área de links do plano</span>';
+    zone.innerHTML = '';
     return;
   }
   zone.innerHTML = `<div class="header-social-links">${items.map(item => { const url = safeExternalUrl(item.url); if (!url) return ''; const img = safeExternalUrl(item.img); return `<a class="header-social-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${img ? `<img src="${esc(img)}" alt="">` : `<i class="ph ph-${safeIconName(item.icon)}"></i>`}<span>${esc(item.label)}</span></a>`; }).join('')}</div>`;
@@ -1813,8 +1850,12 @@ function syncQuickBar() {
     socialBtn.remove();
   }
 
+  // Evita atalho duplicado: se a rota ja esta no menu lateral, o chip some.
+  const sidebarRoutes = new Set(
+    [...document.querySelectorAll('#nav-items [data-route]')].map(el => el.dataset.route)
+  );
   quickBar.querySelectorAll('[data-route]').forEach(btn => {
-    btn.hidden = !canAccessRoute(btn.dataset.route);
+    btn.hidden = !canAccessRoute(btn.dataset.route) || sidebarRoutes.has(btn.dataset.route);
   });
   bindRouteElements(quickBar);
 }
@@ -2153,21 +2194,25 @@ function setupAtlasIntroOnce() {
   const intro = document.getElementById('atlas-intro');
   if (!intro) return;
   intro.style.pointerEvents = 'none';
-  setTimeout(() => intro.classList.add('is-hidden'), 6500);
+  // Rede de seguranca: a intro nunca segura o login por mais de ~2,5s.
+  setTimeout(() => intro.classList.add('is-hidden'), 2500);
+  // Qualquer clique ou tecla pula a intro.
+  const skip = () => intro.classList.add('is-hidden');
+  document.addEventListener('pointerdown', skip, { once: true });
+  document.addEventListener('keydown', skip, { once: true });
   const key = 'atlas_intro_seen';
-  if (localStorage.getItem(key) === '1') {
+  let seen = false;
+  try { seen = localStorage.getItem(key) === '1'; } catch (_) {}
+  if (seen) {
     intro.classList.add('is-hidden');
     return;
   }
 
   const steps = [
-    { msg: 'Verificando credenciais', pct: 12, dur: 500 },
-    { msg: 'Carregando dados escolares', pct: 28, dur: 600 },
-    { msg: 'Sincronizando turmas', pct: 44, dur: 500 },
-    { msg: 'Preparando modulos', pct: 61, dur: 550 },
-    { msg: 'Criando ambiente seguro', pct: 75, dur: 500 },
-    { msg: 'Aplicando permissões', pct: 88, dur: 450 },
-    { msg: 'Iniciando sistema', pct: 100, dur: 400 },
+    { msg: 'Verificando credenciais', pct: 25, dur: 180 },
+    { msg: 'Carregando dados escolares', pct: 55, dur: 200 },
+    { msg: 'Aplicando permissões', pct: 80, dur: 180 },
+    { msg: 'Iniciando sistema', pct: 100, dur: 160 },
   ];
   const bar = document.getElementById('atlas-intro-bar');
   const msg = document.getElementById('atlas-intro-msg');
@@ -2180,11 +2225,11 @@ function setupAtlasIntroOnce() {
       dot.style.animation = 'none';
       dot.style.background = '#22c55e';
     }
-    localStorage.setItem(key, '1');
+    try { localStorage.setItem(key, '1'); } catch (_) {}
     setTimeout(() => {
       intro.classList.add('is-exiting');
-      setTimeout(() => intro.classList.add('is-hidden'), 850);
-    }, 600);
+      setTimeout(() => intro.classList.add('is-hidden'), 450);
+    }, 200);
   };
 
   const runStep = () => {
@@ -2216,7 +2261,7 @@ function setupAtlasIntroOnce() {
     setTimeout(runStep, step.dur);
   };
 
-  setTimeout(runStep, 2100);
+  setTimeout(runStep, 500);
 }
 
 async function initPushNotifications() {

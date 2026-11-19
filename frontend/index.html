@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/main.css?v=toastfix20260705">
-  <link rel="stylesheet" href="assets/css/device-fixes.css?v=contrast20260708">
+  <link rel="stylesheet" href="assets/css/device-fixes.css?v=ux20261119">
   <script src="https://unpkg.com/@phosphor-icons/web@2.1.1" defer></script>
 </head>
 <body>
@@ -95,11 +95,11 @@
           <div class="login-form-box auth-panel">
             <div class="login-form-header">
               <h2>Bem-vindo de volta</h2>
-              <p>Entre com seu e-mail institucional</p>
+              <p>Entre com seu e-mail da escola</p>
             </div>
 
             <div class="form-group">
-              <label for="login-email">E-mail institucional</label>
+              <label for="login-email">E-mail</label>
               <input type="email" id="login-email" placeholder="nome@escola.pr.gov.br" autocomplete="email">
             </div>
 
@@ -133,7 +133,7 @@
               <a href="#" id="btn-magic-link" style="color:var(--accent,#1f6fb2);text-decoration:none">Entrar sem senha</a>
             </p>
 
-            <p class="login-domains">Acesso exclusivo: @escola.pr.gov.br</p>
+            <p class="login-domains">Alunos e equipe escolar: e-mail @escola.pr.gov.br<br>Responsáveis: o e-mail usado no cadastro</p>
             <p class="login-lgpd">Ao entrar você concorda com nossa <a href="politica-privacidade.html">Política de Privacidade</a></p>
           </div>
 
@@ -190,7 +190,7 @@
 
             <button class="btn-login" id="btn-cadastro-submit">Cadastrar</button>
 
-            <p class="login-domains">Permitido apenas: @escola.pr.gov.br</p>
+            <p class="login-domains" id="cadastro-domains">Use seu e-mail @escola.pr.gov.br</p>
             <p class="login-lgpd">A senha criada aqui é a senha do ATLAS, não a senha do seu e-mail.</p>
           </div>
         </div>
@@ -212,17 +212,15 @@
       <div class="logo-text">ATLAS</div>
       <div class="logo-sub">Ambiente<br>Tecnológico de<br>Logística<br>Acadêmica e<br>Serviços</div>
     </div>
-    <div class="header-banner header-banner-empty" id="header-social-zone">
-      <span class="header-social-placeholder">Área de links do plano</span>
-    </div>
+    <div class="header-banner header-banner-empty header-banner-hidden" id="header-social-zone"></div>
     <div class="header-actions">
       <button class="header-action-btn" id="btn-perfil" title="Perfil">
         <span class="icon"><i class="ph ph-identification-badge"></i></span>
         <span id="header-perfil-label">LOGIN</span>
       </button>
-      <button class="header-action-btn" id="btn-notif" title="Notificações" style="position:relative">
+      <button class="header-action-btn" id="btn-notif" title="Caixa de entrada" aria-label="Caixa de entrada" style="position:relative">
         <span class="icon"><i class="ph ph-envelope-simple"></i></span>
-        <span>CAIXA D.E.</span>
+        <span>MENSAGENS</span>
         <span class="notif-badge" id="notif-badge" style="display:none">0</span>
       </button>
       <button class="header-action-btn" id="btn-config" title="Configurações">
@@ -452,6 +450,6 @@
 <script src="config.js?v=loginfix20260608"></script>
 <script src="assets/js/icons.js?v=localicons20260615" type="module"></script>
 <script src="assets/js/react-shell.js?v=devicefix20260707" type="module"></script>
-<script src="assets/js/app.js?v=devicefix20260707" type="module"></script>
+<script src="assets/js/app.js?v=ux20261119" type="module"></script>
 </body>
 </html>

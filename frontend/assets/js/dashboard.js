@@ -205,6 +205,15 @@ function currentMonthAbsences(frequencias) {
   return weeks.map(v => v * 12);
 }
 
+// Acao principal do perfil no card inicial. Caixa de entrada e calendario ja
+// ficam no cabecalho/menu, entao aqui entra so o que o perfil mais faz no dia.
+function heroActions(actions) {
+  if (!Array.isArray(actions) || !actions.length) return '';
+  return `<div class="atlas-dash-actions">${actions.map(([route, label], i) =>
+    `<button class="btn ${i === 0 ? 'btn-primary' : 'btn-secondary'}" type="button" onclick="window.atlasNav('${esc(route)}')">${esc(label)}</button>`
+  ).join('')}</div>`;
+}
+
 function shell(cfg) {
   setTimeout(bindDashboardSearch, 0);
   return `
@@ -227,10 +236,7 @@ function shell(cfg) {
           <div class="atlas-dash-eyebrow">Painel inicial</div>
           <h3>${esc(cfg.heroTitle)}</h3>
           <p>${esc(cfg.heroText)}</p>
-          <div class="atlas-dash-actions">
-            <button class="btn btn-primary" type="button" onclick="window.atlasNav('caixa-entrada')">Caixa de entrada</button>
-            <button class="btn btn-secondary" type="button" onclick="window.atlasNav('calendario')">Calendário</button>
-          </div>
+          ${heroActions(cfg.heroActions)}
         </div>
         <div class="atlas-dash-status">${cfg.status.join('')}</div>
       </div>
@@ -280,6 +286,7 @@ async function renderAlunoDash(nome) {
     title: 'Seu resumo escolar de hoje',
     description: 'Notas, frequência, tarefas, ranking e documentos em um único painel.',
     heroTitle: `Olá, ${nome || 'aluno'}`,
+    heroActions: [['tarefas', 'Ver tarefas'], ['notas', 'Ver notas']],
     heroText: 'Acompanhe sua situação acadêmica e acesse rapidamente as rotas principais do ATLAS.',
     status: [
       item('Média geral', mediaGeral, mediaGeral === '-' ? 'sem nota' : 'atual', mediaGeral === '-' ? 'warn' : 'good', 'notas'),
@@ -334,6 +341,7 @@ async function renderProfDash(nome) {
     title: 'Painel de aula e pendências',
     description: 'Lançamento de notas, frequência, tarefas, diário e comunicados sem troca de contexto.',
     heroTitle: `Bom trabalho, ${nome || 'professor'}`,
+    heroActions: [['frequencia', 'Registrar chamada'], ['notas', 'Lançar notas']],
     heroText: 'Priorize chamadas, correções e registros pedagógicos usando as rotas reais do ATLAS.',
     status: [
       item('Entregas para corrigir', tarefasPendentes, tarefasPendentes ? 'corrigir' : 'ok', tarefasPendentes ? 'warn' : 'good', 'tarefas'),
@@ -388,6 +396,7 @@ async function renderCoordDash(nome) {
     title: perfilAtual === 'Diretor' ? 'Visão executiva da escola' : 'Painel de acompanhamento pedagógico',
     description: 'Risco acadêmico, turmas, alunos, diário, documentos e comunicação em uma tela operacional.',
     heroTitle: `Dashboard ${perfilAtual}`,
+    heroActions: [['central-pedagogica', 'Ver alunos em risco'], ['alunos', 'Alunos']],
     heroText: `Olá, ${nome || perfilAtual}. Use os indicadores para agir em risco de reprovação, registros pendentes e acompanhamento da escola.`,
     status: [
       item('Risco alto', alto.length, alto.length ? 'crítico' : 'ok', alto.length ? 'danger' : 'good', 'risco'),
@@ -452,6 +461,7 @@ async function renderRespDash(nome) {
     title: 'Acompanhamento do aluno',
     description: 'Veja frequência, notas, tarefas, documentos e comunicados do aluno vinculado.',
     heroTitle: `Acompanhamento de ${alunoNome}`,
+    heroActions: [['notas', 'Ver notas'], ['justificativas', 'Justificar falta']],
     heroText: `Olá, ${nome || 'responsável'}. Informações essenciais para agir rápido quando houver queda de desempenho, faltas ou pendências.`,
     status: [
       item('Aluno selecionado', alunoNome, 'vinculado', 'good'),
