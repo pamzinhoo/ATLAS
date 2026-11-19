@@ -15,13 +15,18 @@ function loadConfig(locationOrigin, apiUrl) {
       },
       ATLAS_API_URL: apiUrl,
     },
+    // config.js le overrides do localStorage e de <meta>; no vm nao existe DOM.
+    localStorage: { getItem: () => null },
+    document: { querySelector: () => null },
   };
   vm.runInNewContext(script, context);
   return context.window.ATLAS_CONFIG.apiUrl;
 }
 
 test('usa a mesma origem fora de localhost', () => {
-  assert.equal(loadConfig('https://atlas.escola.pr.gov.br'), 'https://atlas.escola.pr.gov.br/api');
+  // Producao usa caminho relativo (/api), proxiado pelo _redirects do Netlify
+  // ate o backend: mantem o cookie de sessao como primeira parte.
+  assert.equal(loadConfig('https://atlas.escola.pr.gov.br'), '/api');
 });
 
 test('usa backend local no ambiente local', () => {

@@ -501,11 +501,13 @@ async function renderAdminDash() {
   let contratos = [];
 
   try {
-    [met, global, contratos] = await Promise.all([
-      api.admin.metricas().catch(() => met),
+    // /admin/metricas e escopo de escola (diretor) e sempre negava o admin
+    // global com 403; o total de contas vem do dashboard da plataforma.
+    [global, contratos] = await Promise.all([
       api.adminPlatform.dashboard().catch(() => global),
       api.adminPlatform.contratos().catch(() => []),
     ]);
+    met.total_usuarios = Number(global.total_contas || 0);
   } catch {}
 
   const contratosNovos = contratos.filter(c => c.status === 'novo').length;

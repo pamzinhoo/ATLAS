@@ -414,6 +414,9 @@ function getAllowedRoutes(perfil = auth.getPerfil()) {
   }
 
   if (perfil === 'admin') {
+    // Admin global nao pertence a uma escola: a API nega calendario e
+    // cronograma escolares (403), entao esses atalhos nao sao oferecidos.
+    ['calendario', 'cronograma'].forEach(route => allowed.delete(route));
     [
       'admin-entrada', 'sa-dashboard', 'sa-escolas', 'sa-usuarios', 'sa-auditoria',
       'sa-sistema', 'sa-financeiro', 'sa-contratos', 'sa-planos', 'sa-suporte',

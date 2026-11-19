@@ -239,3 +239,32 @@ body:not(.dark-mode) .login-error {
   color: #b91c1c !important;
   font-weight: 600;
 }
+
+/* 12.1 — Celular: submenus (Turmas, Administração, Acompanhamento, Recursos)
+   abriam sem itens porque .nav-subitem ficava display:none em <=768px. Com a
+   sidebar aberta no celular, os subitens do grupo aberto voltam a aparecer. */
+@media (max-width: 768px) {
+  body.app-mobile-sidebar-open #sidebar .nav-submenu.open .nav-subitem {
+    display: flex !important;
+    align-items: center;
+    min-height: 40px;
+    padding-left: 54px !important;
+  }
+}
+
+/* 12.2 — Celular: caixa do logo no cabeçalho ficava branca e vazia (o texto
+   era escondido em <=768px). Mostra "ATLAS" e mantém o subtítulo oculto. */
+@media (max-width: 768px) {
+  #header .header-logo .logo-text { display: block !important; }
+  #header .header-logo .logo-sub { display: none !important; }
+  #header .header-logo { justify-content: center; align-items: center; }
+}
+
+/* 12.3 — Celular: a seta "Ir para cadastro"/"Voltar para login" ficava no meio
+   da borda direita, exatamente embaixo do botão fixo do VLibras (que fica num
+   shadow DOM do plugin, fora do alcance do CSS). As setas sobem para o topo do
+   cartão, longe do VLibras. */
+@media (max-width: 768px) {
+  .auth-arrow { top: 28px !important; transform: none !important; }
+  .auth-arrow:hover { transform: scale(1.04) !important; }
+}

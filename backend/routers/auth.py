@@ -1056,7 +1056,10 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
     _raise_if_login_locked(key)
 
     user = db.query(Usuario).filter(Usuario.email == email).first()
-    if user and user.perfil != PerfilEnum.responsavel and not validate_email_domain(email):
+    # Responsavel e admin global podem entrar com e-mail fora do dominio escolar.
+    # Admin nao tem autocadastro (so aluno/responsavel): a conta so existe se
+    # foi criada direto no banco, entao liberar o dominio nao abre cadastro.
+    if user and user.perfil not in (PerfilEnum.responsavel, PerfilEnum.admin) and not validate_email_domain(email):
         raise HTTPException(status_code=403, detail="Use um e-mail institucional @escola.pr.gov.br")
     # Sempre executa o bcrypt (com hash descartavel quando o usuario nao existe)
     # para evitar oracle de enumeracao por tempo de resposta.

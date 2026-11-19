@@ -259,7 +259,18 @@ async function renderAdministracaoJustificativas() {
 
 async function renderEnviarJustificativaEscola() {
   let alunos = [];
-  try { alunos = await api.admin.alunos(); } catch {}
+  if (auth.getPerfil() === 'professor') {
+    // Professor nao tem acesso a lista geral da escola (/admin/alunos -> 403):
+    // usa os alunos das turmas em que leciona.
+    try {
+      const turmas = await api.admin.minhasTurmas();
+      const listas = await Promise.all(turmas.map(t => api.admin.alunosDaTurma(t.id).catch(() => [])));
+      const vistos = new Set();
+      alunos = listas.flat().filter(a => !vistos.has(a.id) && vistos.add(a.id));
+    } catch {}
+  } else {
+    try { alunos = await api.admin.alunos(); } catch {}
+  }
 
   setTimeout(() => {
     document.getElementById('btn-criar-justificativa')?.addEventListener('click', async () => {
@@ -285,7 +296,7 @@ async function renderEnviarJustificativaEscola() {
           <label>Aluno</label>
           <select id="just-aluno">
             <option value="">Selecione...</option>
-            ${alunos.map(a => `<option value="${a.id}">${a.usuario?.nome || 'Aluno ' + a.id}</option>`).join('')}
+            ${alunos.map(a => `<option value="${esc(a.id)}">${esc(a.usuario?.nome || 'Aluno ' + a.id)}</option>`).join('')}
           </select>
         </div>
         <div class="field" style="grid-column:1/-1">

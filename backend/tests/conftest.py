@@ -35,59 +35,16 @@ from database import Base, SessionLocal, engine  # noqa: E402
 from main import app  # noqa: E402  (importa depois do DATABASE_URL configurado)
 from models.models import (  # noqa: E402
     Aluno,
-    Atividade,
-    AtividadeEntrega,
-    AtividadeEntregaArquivo,
-    AtividadeTurma,
-    CantinaProduto,
-    ChamadoSaude,
-    Comunicado,
     Coordenador,
     Disciplina,
-    Emprestimo,
-    EntregaTarefa,
     Escola,
-    Frequencia,
-    Livro,
-    Nota,
-    NotaComponente,
-    Notificacao,
     PerfilEnum,
     Professor,
     Responsavel,
-    Tarefa,
-    TicketSuporte,
     Turma,
     Usuario,
 )
 from utils.security import create_access_token  # noqa: E402
-
-_TABLES_EM_ORDEM_DE_LIMPEZA = [
-    Notificacao,
-    Comunicado,
-    NotaComponente,
-    Nota,
-    Frequencia,
-    EntregaTarefa,
-    Tarefa,
-    AtividadeEntregaArquivo,
-    AtividadeEntrega,
-    AtividadeTurma,
-    Atividade,
-    Emprestimo,
-    Livro,
-    TicketSuporte,
-    ChamadoSaude,
-    CantinaProduto,
-    Disciplina,
-    Responsavel,
-    Aluno,
-    Professor,
-    Coordenador,
-    Usuario,
-    Turma,
-    Escola,
-]
 
 
 @pytest.fixture()
@@ -95,8 +52,11 @@ def db():
     Base.metadata.create_all(bind=engine)
     session = SessionLocal()
     try:
-        for model in _TABLES_EM_ORDEM_DE_LIMPEZA:
-            session.query(model).delete()
+        # Limpa TODAS as tabelas na ordem inversa das dependencias (filhas antes
+        # das pais). A lista manual anterior deixava de fora tabelas como
+        # auditoria/emprestimos e quebrava com FOREIGN KEY constraint failed.
+        for table in reversed(Base.metadata.sorted_tables):
+            session.execute(table.delete())
         session.commit()
         yield session
     finally:
