@@ -1850,9 +1850,11 @@ function syncQuickBar() {
     socialBtn.remove();
   }
 
-  // Evita atalho duplicado: se a rota ja esta no menu lateral, o chip some.
+  // Evita atalho duplicado: se a rota ja esta no primeiro nivel do menu lateral,
+  // o chip some. Rotas que so existem em submenu mantem o chip (submenu fica
+  // escondido com a sidebar recolhida).
   const sidebarRoutes = new Set(
-    [...document.querySelectorAll('#nav-items [data-route]')].map(el => el.dataset.route)
+    [...document.querySelectorAll('#nav-items > .nav-item:not(.nav-group)[data-route]')].map(el => el.dataset.route)
   );
   quickBar.querySelectorAll('[data-route]').forEach(btn => {
     btn.hidden = !canAccessRoute(btn.dataset.route) || sidebarRoutes.has(btn.dataset.route);

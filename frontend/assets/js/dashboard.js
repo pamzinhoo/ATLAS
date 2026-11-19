@@ -516,6 +516,7 @@ async function renderAdminDash() {
 
   return shell({
     perfil: 'Admin Global',
+    heroActions: [['sa-escolas', 'Gestão de escolas'], ['sa-suporte', 'Suporte']],
     title: 'Visão geral da operação do ATLAS',
     description: 'Controle multi-escola, usuários, contratos, suporte, auditoria e saúde da plataforma em um único painel.',
     heroTitle: 'Dashboard Admin Global',
