@@ -1,6 +1,12 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
 export async function renderRanking() {
   const now = new Date();
   const mesAtual = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -20,7 +26,7 @@ export async function renderRanking() {
   setTimeout(async () => {
     if (!turmas.length) {
       const area = document.getElementById('ranking-area');
-      if (area) area.innerHTML = '<p style="color:var(--text-light);padding:20px">Nenhuma turma disponivel para carregar o ranking.</p>';
+      if (area) area.innerHTML = '<p style="color:var(--text-light);padding:20px">Nenhuma turma disponível para carregar o ranking.</p>';
     }
     if (turmas[0]) {
       document.getElementById('rank-turma').value = turmas[0].id;
@@ -75,12 +81,14 @@ async function loadRanking(turmaId, mes) {
       setTimeout(() => reject(new Error('Tempo limite excedido ao carregar ranking.')), 12000);
     });
     const data = await Promise.race([api.ranking.get(turmaId, mes), timeout]);
+    const podeRecalcular = !!document.getElementById('btn-recalcular');
     if (!data.length) {
-      area.innerHTML = `
+      area.innerHTML = podeRecalcular ? `
         <p style="color:var(--text-light);text-align:center;padding:20px">
           Nenhum dado de ranking para este mês.<br>
           <small>Use "Recalcular" para gerar o ranking com base em menos faltas e maior média.</small>
-        </p>`;
+        </p>` : `
+        <p style="color:var(--text-light);text-align:center;padding:20px">Ainda não há ranking neste mês.</p>`;
       return;
     }
 
@@ -101,6 +109,6 @@ async function loadRanking(turmaId, mes) {
           </div>`).join('')}
       </div>`;
   } catch (e) {
-    area.innerHTML = `<p style="color:var(--text-light);padding:20px">${e.message || 'Nenhum ranking disponivel. Clique em "Recalcular" para gerar.'}</p>`;
+    area.innerHTML = `<p style="color:var(--text-light);padding:20px">${esc(e.message || (document.getElementById('btn-recalcular') ? 'Nenhum ranking disponível. Clique em "Recalcular" para gerar.' : 'Ainda não há ranking neste mês.'))}</p>`;
   }
 }

@@ -159,10 +159,27 @@ function selStyle() {
   return 'padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:1em';
 }
 
+const CARD_ICONS = {
+  'NOV': 'note-pencil', 'ANA': 'magnifying-glass', 'CON': 'handshake', 'FEC': 'check-circle',
+  'TCK': 'headset', 'ABR': 'envelope-open', 'OK': 'check-circle',
+  'ESC': 'buildings', 'MED': 'chart-line-up', 'FRQ': 'calendar-check',
+  'ON': 'plugs-connected', 'LOG': 'list-bullets', 'NEW': 'user-circle-check', 'TOT': 'users',
+  'PLN': 'stack', 'R$': 'currency-dollar', 'ANO': 'calendar', 'ATR': 'warning-circle',
+  'USR': 'users', 'ALU': 'student', 'PROF': 'chalkboard-teacher', 'DIR': 'identification-badge',
+  'COORD': 'user-gear', 'API': 'cpu',
+};
+
+function cardIcon(icon) {
+  const raw = String(icon ?? '');
+  if (raw.includes('<')) return raw;
+  const nome = CARD_ICONS[raw] || 'squares-four';
+  return `<i class="ph ph-${nome}" aria-hidden="true"></i>`;
+}
+
 function card(icon, val, label) {
   return `
     <div class="dash-card" style="cursor:default">
-      <div class="dc-icon">${icon}</div>
+      <div class="dc-icon">${cardIcon(icon)}</div>
       <div class="dc-value">${esc(val ?? '-')}</div>
       <div class="dc-label">${esc(label)}</div>
     </div>`;
@@ -399,17 +416,26 @@ async function renderSaComunicacao() {
     });
   }, 100);
   return `<div class="page-header"><h2>Comunicação Global</h2></div>
-  <div class="card" style="margin-bottom:16px"><div class="form-row"><div class="field"><label>Título</label><input id="com-titulo" placeholder="Comunicado para escolas"></div><div class="field"><label>Destino</label><select id="com-destino"><option>Todas as escolas</option>${escolas.map(e=>`<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('')}</select></div><div class="field"><label>Canal</label><select id="com-canal"><option>Interno</option><option>E-mail</option><option>Push</option></select></div><div class="field" style="grid-column:1/-1"><label>Mensagem</label><textarea id="com-conteudo" rows="5" placeholder="Digite o comunicado"></textarea></div></div><button class="btn btn-primary" id="btn-com-enviar">Enviar comunicado</button><p style="color:var(--text-light);font-size:0.88em;margin-top:8px">Canal Interno cria comunicado e notificação para usuários da escola selecionada. E-mail/Push ficam registrados para integração real depois.</p></div>
+  <div class="card" style="margin-bottom:16px"><div class="form-row"><div class="field"><label>Título</label><input id="com-titulo" placeholder="Comunicado para escolas"></div><div class="field"><label>Destino</label><select id="com-destino"><option>Todas as escolas</option>${escolas.map(e=>`<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('')}</select></div><div class="field"><label>Canal</label><select id="com-canal"><option>Interno</option><option>E-mail</option><option>Push</option></select></div><div class="field" style="grid-column:1/-1"><label>Mensagem</label><textarea id="com-conteudo" rows="5" placeholder="Digite o comunicado"></textarea></div></div><button class="btn btn-primary" id="btn-com-enviar">Enviar comunicado</button><p style="color:var(--text-light);font-size:0.88em;margin-top:8px">Canal Interno cria comunicado e notificação para usuários da escola selecionada. E-mail e Push ficam registrados no histórico abaixo.</p></div>
   <div class="card"><div class="table-wrap"><table><thead><tr><th>Título</th><th>Destino</th><th>Canal</th><th>Status</th><th>Data</th></tr></thead><tbody>${msgs.map(m=>`<tr><td><strong>${esc(m.titulo)}</strong><br><small>${esc(m.conteudo || '')}</small></td><td>${esc(m.destino)}</td><td>${esc(m.canal)}</td><td>${statusBadge(m.status)}</td><td>${fmtDate(m.data)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
 async function renderSaAnalytics() {
   let escolas = [];
   try { escolas = await loadAdminEscolas(); } catch {}
-  const rows = escolas.map((e, i) => ({ nome: e.nome, notas: (7 + (i % 3) * .4).toFixed(1), freq: `${88 + (i % 5)}%`, modulos: 6 + (i % 4), risco: i % 4 === 0 ? 'Médio' : 'Baixo' }));
+  // Sem indicadores reais de notas/frequência por escola na API: exibe "—" em vez de valores estimados.
+  const num = v => (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) ? null : Number(v);
+  const fmtMedia = v => num(v) === null ? '—' : num(v).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const fmtPct = v => num(v) === null ? '—' : `${num(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+  const rows = escolas.map(e => ({ nome: e.nome, notas: num(e.media_notas), freq: num(e.frequencia_media), modulos: num(e.modulos_ativos), risco: e.risco || null }));
+  const avg = list => { const v = list.filter(x => x !== null); return v.length ? v.reduce((a, x) => a + x, 0) / v.length : null; };
+  const mediaGeral = avg(rows.map(r => r.notas));
+  const freqMedia = avg(rows.map(r => r.freq));
+  const semIndicadores = mediaGeral === null && freqMedia === null;
   return `<div class="page-header"><h2>Analytics Educacional</h2></div>
-  <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">${card('ESC', escolas.length, 'Escolas')} ${card('MED', rows[0]?.notas || '7.6', 'Média geral')} ${card('FRQ', rows[0]?.freq || '91%', 'Frequência média')}</div>
-  <div class="card"><div class="table-wrap"><table><thead><tr><th>Escola</th><th>Média de notas</th><th>Frequência</th><th>Módulos ativos</th><th>Risco</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.nome)}</strong></td><td>${r.notas}</td><td>${r.freq}</td><td>${r.modulos}</td><td>${esc(r.risco)}</td></tr>`).join('') || '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-light)">Cadastre escolas para visualizar indicadores.</td></tr>'}</tbody></table></div></div>`;
+  <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:18px">${card('ESC', escolas.length, 'Escolas')} ${card('MED', fmtMedia(mediaGeral), 'Média geral')} ${card('FRQ', fmtPct(freqMedia), 'Frequência média')}</div>
+  ${escolas.length && semIndicadores ? '<p style="color:var(--text-light);font-size:0.9em;margin:-6px 0 14px">Os indicadores de notas e frequência aparecem aqui quando houver dados lançados pelas escolas.</p>' : ''}
+  <div class="card"><div class="table-wrap"><table><thead><tr><th>Escola</th><th>Média de notas</th><th>Frequência</th><th>Módulos ativos</th><th>Risco</th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.nome)}</strong></td><td>${fmtMedia(r.notas)}</td><td>${fmtPct(r.freq)}</td><td>${r.modulos ?? '—'}</td><td>${esc(r.risco || '—')}</td></tr>`).join('') || '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-light)">Cadastre escolas para visualizar indicadores.</td></tr>'}</tbody></table></div></div>`;
 }
 
 async function renderSaModulos() {
@@ -465,7 +491,8 @@ async function renderSaBackups() {
         <span class="badge ${data.drive_configurado ? 'badge-green' : 'badge-yellow'}">
           ${data.drive_configurado ? 'Google Drive conectado' : 'Google Drive não configurado'}
         </span>
-        <div style="margin-top:6px">${esc(data.automatico || '')}</div>
+        <div style="margin-top:6px">${data.drive_configurado ? 'Backup no Google Drive configurado.' : 'Backup no Google Drive não configurado.'}</div>
+        ${data.automatico ? `<details style="margin-top:8px"><summary style="cursor:pointer">Detalhes técnicos</summary><div style="margin-top:6px;word-break:break-word">${esc(data.automatico)}</div></details>` : ''}
       </div>
     </div>
     <div class="card"><div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Tamanho</th><th>Criado em</th><th>Download</th></tr></thead><tbody>${(data.items||[]).map(b=>`<tr><td>${esc(b.filename)}</td><td>${storageLabel((b.size_bytes || 0) / 1024 / 1024)}</td><td>${fmtDate(b.created_at)}</td><td><a class="btn btn-secondary btn-sm" href="${getApiBase()}/admin-global/backups/download/${encodeURIComponent(b.filename)}" target="_blank" rel="noopener noreferrer">Baixar</a></td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-light);padding:24px">Nenhum backup gerado.</td></tr>'}</tbody></table></div></div>`;
@@ -571,6 +598,7 @@ async function renderSaCantinaPix() {
       });
     };
     document.getElementById('cp-escola')?.addEventListener('change', (e) => selecionar(e.target.value));
+    if (escolas.length === 1) selecionar(String(escolas[0].id));
   }, 100);
 
   return `<div class="page-header"><h2>Pix das Cantinas</h2></div>
@@ -579,7 +607,7 @@ async function renderSaCantinaPix() {
         <label>Escola</label>
         <select id="cp-escola">
           <option value="">Selecione...</option>
-          ${escolas.map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}
+          ${escolas.map(e => `<option value="${esc(e.id)}" ${escolas.length === 1 ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}
         </select>
       </div>
     </div>
@@ -794,7 +822,7 @@ async function renderSaDashboard() {
       <div class="section-title" style="margin-bottom:14px">Escolas</div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Escola</th><th>Diretor/Coordenador</th><th>Status</th><th>Ultimo login</th><th>Ultimo logout</th></tr></thead>
+          <thead><tr><th>Escola</th><th>Diretor/Coordenador</th><th>Status</th><th>Último login</th><th>Último logout</th></tr></thead>
           <tbody>
             ${escolas.map(e => `
               <tr>
@@ -1110,7 +1138,7 @@ async function renderSaEscolas() {
     document.getElementById('modal-sa-escola-close')?.addEventListener('click', () => document.getElementById('modal-sa-escola')?.classList.remove('open'));
     document.getElementById('btn-sa-salvar-escola')?.addEventListener('click', async () => {
       const body = readEscolaPayload('sa-e');
-      if (!body.nome) { alert('Nome da escola e obrigatorio.'); return; }
+      if (!body.nome) { alert('Nome da escola é obrigatório.'); return; }
       try {
         await api.adminPlatform.criarEscola(body);
         invalidateAdminCache('escolas', 'dashboard');
@@ -1224,7 +1252,7 @@ async function renderSaEscolaDetalhe(id) {
         </div>
       </div>
       <div class="card">
-        <div class="section-title" style="margin-bottom:14px">Novo Usuario nesta Escola</div>
+        <div class="section-title" style="margin-bottom:14px">Novo usuário nesta escola</div>
         <div class="form-row" style="grid-template-columns:1fr">
           <div class="field"><label>Nome *</label><input type="text" id="det-u-nome" maxlength="200" placeholder="Nome completo"></div>
           <div class="field"><label>E-mail *</label><input type="email" id="det-u-email" maxlength="200" placeholder="email@escola.pr.gov.br"></div>
@@ -1517,7 +1545,7 @@ async function renderSaSistema() {
   const tab = s.tabelas || {};
   const resumo = s.resumo || {};
   return `
-    <div class="page-header"><h2>Sistema DEV</h2></div>
+    <div class="page-header"><h2>Monitoramento</h2></div>
     <div class="dash-grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin-bottom:20px">
       ${card('API', 'ONLINE', 'Status API')}
       ${card('ESC', resumo.escolas_cadastradas, 'Escolas')}
@@ -1527,23 +1555,23 @@ async function renderSaSistema() {
       ${card('PROF', resumo.professores, 'Professores')}
       ${card('USR', resumo.usuarios_visiveis, 'Usuários')}
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-      <div class="card">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px">
+      <div class="card" style="min-width:0">
         <div class="section-title" style="margin-bottom:14px">Contagem por Tabela</div>
-        <div class="table-wrap"><table>
+        <div class="table-wrap"><table style="min-width:0">
           <thead><tr><th>Tabela</th><th style="text-align:right">Registros</th></tr></thead>
           <tbody>${Object.entries(tab).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right;font-weight:700">${Number(v).toLocaleString('pt-BR')}</td></tr>`).join('')}</tbody>
         </table></div>
       </div>
       <div class="card">
-        <div class="section-title" style="margin-bottom:14px">Gerenciamento DEV</div>
+        <div class="section-title" style="margin-bottom:14px">Informações do sistema</div>
         <div style="font-size:0.93em;line-height:2;color:var(--text)">
           <div>Timestamp UTC: <strong>${s.timestamp ? esc(s.timestamp.replace('T', ' ').slice(0, 19)) : '-'}</strong></div>
-          <div>Versao: <strong>ATLAS ${esc(s.versao || '-')}</strong></div>
+          <div>Versão: <strong>ATLAS ${esc(s.versao || '-')}</strong></div>
         </div>
         <div style="margin-top:16px;padding:14px;background:var(--bg);border-radius:10px;border:1px solid var(--border)">
           <div style="font-size:0.86em;font-weight:700;color:var(--text-light);margin-bottom:8px">Acesso Restrito</div>
-          <div style="font-size:0.86em;color:var(--text-light);line-height:1.7">Painel exclusivo para desenvolvedores. O perfil admin não aparece nas listagens de usuários.</div>
+          <div style="font-size:0.86em;color:var(--text-light);line-height:1.7">Painel exclusivo para a administração da plataforma. O perfil admin não aparece nas listagens de usuários.</div>
         </div>
       </div>
     </div>`;
@@ -1556,7 +1584,7 @@ export async function renderDiretorAtualizacoes() {
     document.querySelectorAll('[data-install-update]').forEach(btn => btn.addEventListener('click', () => {
       const version = btn.dataset.installUpdate || '';
       localStorage.setItem('atlas_installed_version', version);
-      alert(`Atualização ${version} instalada localmente. Em produção, esse botão chamaria o atualizador/deploy do ATLAS.`);
+      alert(`Atualização ${version} marcada como instalada nesta escola.`);
       reRender(renderDiretorAtualizacoes());
     }));
   }, 100);

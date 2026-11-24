@@ -187,7 +187,9 @@ const NAV_CONFIG = {
     section('Acadêmico'),
     { icon: ic('check-square'),  label: 'Frequência', route: 'frequencia' },
     {
-      icon: ic('users'), label: 'Turmas', route: 'turmas',
+      // Item-pai so abre o submenu; aponta para 'notas' porque a tela
+      // 'turmas' e exclusiva da equipe/professor.
+      icon: ic('users'), label: 'Turmas', route: 'notas',
       sub: [
         { label: 'Notas',    route: 'notas' },
         { label: 'Tarefas',  route: 'tarefas' },
@@ -327,7 +329,7 @@ const NAV_CONFIG = {
     section('Acompanhamento'),
     { icon: ic('check-square'),  label: 'Frequência',     route: 'frequencia' },
     {
-      icon: ic('student'), label: 'Acompanhamento', route: 'turmas',
+      icon: ic('student'), label: 'Acompanhamento', route: 'notas',
       sub: [
         { label: 'Notas',          route: 'notas' },
         { label: 'Justificativas', route: 'justificativas' },
@@ -1740,6 +1742,13 @@ async function init() {
 // Expor navegaÃ§Ã£o globalmente para uso nos templates
 window.atlasNav = (route, options) => router.navigate(route, options);
 window.atlasCanAccessRoute = (route) => canAccessRoute(route);
+// Telas que alteram dados (ex.: comunicados) disparam este evento para
+// recarregar a rota atual sem usar o cache; detail.invalidate lista outras
+// rotas em cache que mostram os mesmos dados.
+window.addEventListener('atlas:reload-page', (event) => {
+  (event.detail?.invalidate || []).forEach(route => router.invalidate(route));
+  router.navigate(window.atlasCurrentRoute || 'dashboard', { forceRefresh: true });
+});
 window.atlasHandleBlockedRoute = (route) => {
   if (auth.isAccessBlocked()) return renderAccessGate();
   return renderBlockedRoute(route);

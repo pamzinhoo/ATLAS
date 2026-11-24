@@ -137,11 +137,11 @@ function renderResponsavel(conta) {
           <label for="cantina-metodo">Forma de pagamento</label>
           <select id="cantina-metodo">
             <option value="pix">Pix</option>
-            <option value="debito">Cartao de debito</option>
+            <option value="debito">Cartão de débito</option>
           </select>
         </div>
         <div class="field">
-          <label for="cantina-comprovante">Comprovante / identificacao</label>
+          <label for="cantina-comprovante">Comprovante / identificação</label>
           <input id="cantina-comprovante" type="file" accept="application/pdf,.pdf">
           <small class="field-hint">Envie o comprovante em PDF.</small>
         </div>
@@ -149,7 +149,7 @@ function renderResponsavel(conta) {
           <i class="ph ph-ticket"></i> Confirmar pagamento
         </button>
       </div>
-      <p class="cantina-note">O responsavel deve pagar o ticket por Pix ou cartao de debito. Depois da confirmacao, o valor vira saldo para emissao de tickets pelo aluno.</p>
+      <p class="cantina-note">O responsável deve pagar o ticket por Pix ou cartão de débito. Depois da confirmação, o valor vira saldo para emissão de tickets pelo aluno.</p>
       ${renderHistorico(conta)}
     </div>
   `;
@@ -171,7 +171,7 @@ function renderAluno(conta, produtos) {
           <select id="cantina-ticket-item" ${opcoes.length ? '' : 'disabled'}>
             ${opcoes.length
               ? opcoes.map(i => `<option value="${esc(i.nome)}" data-valor="${i.valor}">${esc(i.nome)} - ${moeda(i.valor)}</option>`).join('')
-              : '<option>Saldo insuficiente ou nenhum produto disponivel</option>'}
+              : '<option>Saldo insuficiente ou nenhum produto disponível</option>'}
           </select>
         </div>
         <button class="btn btn-success" id="cantina-use-ticket" type="button" ${opcoes.length ? '' : 'disabled'}>
@@ -188,7 +188,7 @@ function renderGerenciarProdutos(produtos) {
   return `
     <div class="cantina-panel">
       <div class="cantina-section-head" style="margin-bottom:12px">
-        <h3>Gerenciar cardapio</h3>
+        <h3>Gerenciar cardápio</h3>
         <button class="btn btn-primary btn-sm" id="cantina-novo-produto" type="button">
           <i class="ph ph-plus"></i> Novo produto
         </button>
@@ -196,7 +196,7 @@ function renderGerenciarProdutos(produtos) {
       ${produtos.length ? `
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Nome</th><th>Categoria</th><th>Valor</th><th>Qtd.</th><th>Acoes</th></tr></thead>
+            <thead><tr><th>Nome</th><th>Categoria</th><th>Valor</th><th>Qtd.</th><th>Ações</th></tr></thead>
             <tbody>
               ${produtos.map(p => `
                 <tr>
@@ -213,7 +213,7 @@ function renderGerenciarProdutos(produtos) {
             </tbody>
           </table>
         </div>
-      ` : '<p class="cantina-muted">Nenhum produto cadastrado ainda. Clique em "Novo produto" para comecar.</p>'}
+      ` : '<p class="cantina-muted">Nenhum produto cadastrado ainda. Clique em "Novo produto" para começar.</p>'}
     </div>
 
     <div class="modal-overlay" id="modal-cantina-produto">
@@ -229,7 +229,7 @@ function renderGerenciarProdutos(produtos) {
             <input type="text" id="cantina-produto-nome" placeholder="Ex.: Suco de laranja">
           </div>
           <div class="field" style="grid-column:1/-1">
-            <label>Descricao</label>
+            <label>Descrição</label>
             <textarea id="cantina-produto-descricao" rows="2" placeholder="Ex.: Suco natural 300ml"></textarea>
           </div>
           <div class="field">
@@ -241,7 +241,7 @@ function renderGerenciarProdutos(produtos) {
             <input type="number" id="cantina-produto-valor" min="0.01" max="1000" step="0.05" placeholder="Ex.: 4.50">
           </div>
           <div class="field" style="grid-column:1/-1">
-            <label>Quantidade disponivel *</label>
+            <label>Quantidade disponível *</label>
             <input type="number" id="cantina-produto-qtd" min="0" max="100000" step="1" value="0">
           </div>
         </div>
@@ -288,7 +288,7 @@ export async function renderCantina() {
   } else if (podeGerenciar) {
     painelLateral = renderGerenciarProdutos(produtosCache);
   } else {
-    painelLateral = '<div class="cantina-panel"><p class="cantina-muted">Cardapio da cantina.</p></div>';
+    painelLateral = '<div class="cantina-panel"><p class="cantina-muted">Cardápio da cantina.</p></div>';
   }
 
   return `
@@ -296,10 +296,10 @@ export async function renderCantina() {
       <div class="cantina-hero">
         <div>
           <span class="cantina-kicker">Cantina</span>
-          <h2>${podeGerenciar ? 'Cardapio e gestao da cantina' : 'Sistema de tickets e cardapio'}</h2>
+          <h2>${podeGerenciar ? 'Cardápio e gestão da cantina' : 'Sistema de tickets e cardápio'}</h2>
           <p>${podeGerenciar
-            ? 'Cadastre e atualize os produtos disponiveis na cantina. As alteracoes ficam visiveis para todos os alunos e responsaveis da escola.'
-            : 'Responsaveis confirmam o pagamento de tickets para uso do aluno. A cantina no ATLAS funciona como cardapio e controle de tickets, sem venda direta de alimentos pelo sistema.'}</p>
+            ? 'Cadastre e atualize os produtos disponíveis na cantina. As alterações ficam visíveis para todos os alunos e responsáveis da escola.'
+            : 'Responsáveis confirmam o pagamento de tickets para uso do aluno. A cantina no ATLAS funciona como cardápio e controle de tickets, sem venda direta de alimentos pelo sistema.'}</p>
         </div>
         <div class="cantina-legal">
           <i class="ph ph-shield-check"></i>
@@ -310,7 +310,7 @@ export async function renderCantina() {
       <div class="cantina-layout">
         <aside>${painelLateral}</aside>
         <main>${podeGerenciar ? `
-          <div class="section-title" style="margin-bottom:12px">CARDAPIO ATUAL (visao do aluno)</div>
+          <div class="section-title" style="margin-bottom:12px">Cardápio atual (visão do aluno)</div>
           ${renderCardapio(produtosCache)}
         ` : renderCardapio(produtosCache)}</main>
       </div>
@@ -338,8 +338,8 @@ async function salvarProduto() {
   const quantidade_disponivel = parseInt(document.getElementById('cantina-produto-qtd')?.value, 10);
 
   if (!nome) { alert('Informe o nome do produto.'); return; }
-  if (!(valor > 0)) { alert('Informe um valor valido para o produto.'); return; }
-  if (!(quantidade_disponivel >= 0)) { alert('Informe a quantidade disponivel.'); return; }
+  if (!(valor > 0)) { alert('Informe um valor válido para o produto.'); return; }
+  if (!(quantidade_disponivel >= 0)) { alert('Informe a quantidade disponível.'); return; }
 
   const body = { nome, descricao: descricao || null, categoria: categoria || null, valor, quantidade_disponivel };
 
@@ -357,7 +357,7 @@ async function salvarProduto() {
 }
 
 async function removerProduto(id) {
-  if (!confirm('Remover este produto do cardapio da cantina?')) return;
+  if (!confirm('Remover este produto do cardápio da cantina?')) return;
   try {
     await api.cantina.removerProduto(id);
     window.atlasNav?.('cantina', { forceRefresh: true });
@@ -387,7 +387,7 @@ window.addEventListener('atlas:page-loaded', (event) => {
       alert('O comprovante precisa ser um arquivo PDF.');
       return;
     }
-    const metodoLabel = metodo === 'pix' ? 'Pix' : 'Cartao de debito';
+    const metodoLabel = metodo === 'pix' ? 'Pix' : 'Cartão de débito';
     registrarMovimento({
       tipo: 'Pagamento confirmado',
       descricao: `Ticket pago para ${aluno} (${comprovante.name})`,

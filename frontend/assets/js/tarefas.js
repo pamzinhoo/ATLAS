@@ -20,6 +20,13 @@ function safeFileUrl(value) {
   }
 }
 
+function fmtPrazo(value) {
+  const m = String(value ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(value ?? '');
+}
+
+const SUBTITULO_STYLE = 'font-size:16px;font-weight:700;color:var(--text);margin:20px 0 10px';
+
 function jsString(value) {
   return JSON.stringify(String(value ?? ''));
 }
@@ -39,12 +46,17 @@ async function renderVerTarefas() {
 
   return `
     <div class="section-title">MINHAS TAREFAS</div>
+    ${tarefas.length === 0 ? `
+    <div class="card" style="text-align:center;padding:28px 16px">
+      <i class="ph ph-clipboard-text" aria-hidden="true" style="font-size:32px;color:var(--text-light)"></i>
+      <p style="margin:8px 0 0;font-weight:600">Nenhuma tarefa publicada ainda.</p>
+      <p style="margin:4px 0 0;font-size:13px;color:var(--text-light)">Quando um professor publicar uma tarefa, ela aparecerá aqui com o prazo de entrega.</p>
+    </div>` : `
     <div class="dash-grid" style="margin-bottom:20px">
       <div class="dash-card"><div class="dc-value">${tarefas.length}</div><div class="dc-label">Total</div></div>
       <div class="dash-card"><div class="dc-value" style="color:#dc2626">${pendentes.length}</div><div class="dc-label">Pendentes</div></div>
       <div class="dash-card"><div class="dc-value" style="color:#16a34a">${entregues.length}</div><div class="dc-label">Entregues</div></div>
-    </div>
-    ${tarefas.length === 0 ? '<p style="color:var(--text-light)">Nenhuma tarefa publicada.</p>' : ''}
+    </div>`}
     ${pendentes.length > 0 ? `<div class="section-title" style="color:#dc2626">PENDENTES</div>${pendentes.map(t => cardTarefa(t, false)).join('')}` : ''}
     ${entregues.length > 0 ? `<div class="section-title" style="margin-top:16px">ENTREGUES</div>${entregues.map(t => cardTarefa(t, true)).join('')}` : ''}
     <div id="modal-entrega" style="display:none" class="modal-overlay">
@@ -57,7 +69,7 @@ async function renderVerTarefas() {
 
 function cardTarefa(t, entregue) {
   const podeEntregar = auth.getPerfil() === 'aluno';
-  const prazoInfo = t.prazo ? `<span style="font-size:11px;color:var(--text-light)">Prazo: ${esc(t.prazo)}</span>` : '';
+  const prazoInfo = t.prazo ? `<span style="font-size:11px;color:var(--text-light)">Prazo: ${esc(fmtPrazo(t.prazo))}</span>` : '';
   const notaInfo = t.entrega?.corrigido
     ? `<span class="badge badge-green">Nota: ${esc(t.entrega.nota)}</span>`
     : (t.entrega ? `<span class="badge badge-mid">Aguardando correção</span>` : '');
@@ -111,7 +123,6 @@ async function renderGerenciarTarefas() {
   }, 50);
 
   return `
-    <div class="section-title">GERENCIAR TAREFAS</div>
     <button class="btn btn-primary" id="btn-criar-tarefa" style="margin-bottom:16px">+ Nova Tarefa</button>
     <div id="form-nova-tarefa" style="display:none" class="card" style="margin-bottom:16px">
       <div class="form-row">
@@ -169,13 +180,13 @@ async function renderGerenciarTarefas() {
       </div>
       <button class="btn btn-success" id="btn-salvar-tarefa">Publicar Tarefa</button>
     </div>
-    <div class="section-title">TAREFAS PUBLICADAS</div>
+    <h3 style="${SUBTITULO_STYLE}">Tarefas publicadas</h3>
     ${tarefas.length === 0 ? '<p style="color:var(--text-light)">Nenhuma tarefa publicada.</p>' : ''}
     ${tarefas.map(t => `
       <div class="card" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
         <div>
           <strong>${esc(t.titulo)}</strong>
-          <div style="font-size:12px;color:var(--text-light)">${esc(t.disciplina || '')} ${t.bimestre ? `· ${t.bimestre}° Bimestre` : ''} ${t.prazo ? '· Prazo: ' + esc(t.prazo) : ''}</div>
+          <div style="font-size:12px;color:var(--text-light)">${esc(t.disciplina || '')} ${t.bimestre ? `· ${t.bimestre}° Bimestre` : ''} ${t.prazo ? '· Prazo: ' + esc(fmtPrazo(t.prazo)) : ''}</div>
         </div>
         <div style="display:flex;gap:8px">
           <button class="btn btn-secondary btn-sm btn-ver-entregas" data-id="${esc(t.id)}" data-titulo="${esc(t.titulo)}">Ver Entregas</button>
@@ -230,7 +241,7 @@ async function verEntregas(tarefaId, titulo) {
           <div style="display:flex;justify-content:space-between;align-items:flex-start">
             <div>
               <strong>${esc(e.aluno_nome || 'Aluno ' + e.aluno_id)}</strong>
-              <div style="font-size:12px;color:var(--text-light)">Entregue em ${esc(e.data_entrega?.slice(0, 10))}</div>
+              <div style="font-size:12px;color:var(--text-light)">Entregue em ${esc(fmtPrazo(e.data_entrega?.slice(0, 10)))}</div>
               ${e.conteudo ? `<p style="font-size:13px;margin:6px 0 0">${esc(e.conteudo)}</p>` : ''}
               ${safeFileUrl(e.arquivo_url) ? `<a href="${esc(safeFileUrl(e.arquivo_url))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="margin-top:6px">Ver arquivo</a>` : ''}
             </div>

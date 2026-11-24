@@ -25,11 +25,11 @@ const PIX_TYPE_LABELS = {
   cnpj: 'CNPJ',
   email: 'E-mail',
   telefone: 'Telefone',
-  aleatoria: 'Chave aleatoria',
+  aleatoria: 'Chave aleatória',
 };
 
 const STATUS_LABELS = {
-  pendente: 'Aguardando confirmacao',
+  pendente: 'Aguardando confirmação',
   pago_confirmado: 'Pagamento confirmado',
   cancelado: 'Cancelado',
 };
@@ -58,7 +58,7 @@ function renderPixCard() {
     return `
       <div class="cantina-panel">
         <h3>Pagamento via Pix</h3>
-        <p class="cantina-muted">A escola ainda nao cadastrou uma chave Pix para a cantina. Fale com a coordenacao.</p>
+        <p class="cantina-muted">A escola ainda não cadastrou uma chave Pix para a cantina. Fale com a coordenação.</p>
       </div>
     `;
   }
@@ -66,7 +66,7 @@ function renderPixCard() {
   return `
     <div class="cantina-panel">
       <h3>Pagamento via Pix</h3>
-      <p class="cantina-muted">Pague o valor do pedido usando a chave Pix abaixo. Depois de pagar, aguarde a confirmacao da coordenacao/direcao.</p>
+      <p class="cantina-muted">Pague o valor do pedido usando a chave Pix abaixo. Depois de pagar, aguarde a confirmação da coordenação/direção.</p>
       <div class="field">
         <label>${esc(tipoLabel)}</label>
         <div style="display:flex;gap:8px;align-items:center">
@@ -80,7 +80,7 @@ function renderPixCard() {
 
 function renderCardapio() {
   if (!produtosCache.length) {
-    return '<p class="cantina-muted">Nenhum produto disponivel no momento.</p>';
+    return '<p class="cantina-muted">Nenhum produto disponível no momento.</p>';
   }
   const grupos = produtosCache.reduce((acc, item) => {
     const categoria = item.categoria || 'Outros';
@@ -132,7 +132,7 @@ function renderCarrinho() {
     return `
       <div class="cantina-panel">
         <h3>Seu pedido</h3>
-        <p class="cantina-muted">Adicione itens do cardapio para montar o pedido.</p>
+        <p class="cantina-muted">Adicione itens do cardápio para montar o pedido.</p>
       </div>
     `;
   }
@@ -158,7 +158,7 @@ function renderCarrinho() {
       <button class="btn btn-primary" id="cc-fazer-pedido" type="button" style="margin-top:12px;width:100%">
         Confirmar pedido
       </button>
-      <p class="cantina-note">Ao confirmar, o pedido fica "aguardando confirmacao" ate voce pagar a chave Pix acima e a escola confirmar o recebimento.</p>
+      <p class="cantina-note">Ao confirmar, o pedido fica "aguardando confirmação" até você pagar a chave Pix acima e a escola confirmar o recebimento.</p>
     </div>
   `;
 }
@@ -175,7 +175,7 @@ function renderMeusPedidos() {
     return `
       <div class="cantina-panel">
         <h3>${esc(titulo)}</h3>
-        <p class="cantina-muted">${staff ? 'Nenhum pedido registrado ainda.' : 'Voce ainda nao fez nenhum pedido.'}</p>
+        <p class="cantina-muted">${staff ? 'Nenhum pedido registrado ainda.' : 'Você ainda não fez nenhum pedido.'}</p>
       </div>
     `;
   }
@@ -214,7 +214,7 @@ export async function renderCantinaCheckout() {
         <div>
           <span class="cantina-kicker">Cantina</span>
           <h2>Fazer pedido</h2>
-          <p>Escolha os itens, confirme o pedido e pague via Pix. A confirmacao do pagamento e feita manualmente pela coordenacao/direcao da escola.</p>
+          <p>Escolha os itens, confirme o pedido e pague via Pix. A confirmação do pagamento é feita manualmente pela coordenação/direção da escola.</p>
         </div>
       </div>
 

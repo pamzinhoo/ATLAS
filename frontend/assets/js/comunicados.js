@@ -20,6 +20,11 @@ function safeUrl(value) {
   }
 }
 
+// Recarrega a rota atual (comunicados ou avisos) sem cache; o listener fica em app.js.
+function reloadComunicados() {
+  window.dispatchEvent(new CustomEvent('atlas:reload-page', { detail: { invalidate: ['avisos', 'comunicados'] } }));
+}
+
 export async function renderAvisos() {
   return renderComunicados({ somenteLeitura: true });
 }
@@ -75,7 +80,7 @@ export async function renderComunicados(options = {}) {
         await api.comunicados.create({ titulo, conteudo, segmento, turma_id });
         document.getElementById('modal-comunicado').classList.remove('open');
         notify.success('Comunicado publicado com sucesso.');
-        window.dispatchEvent(new CustomEvent('atlas:reload-page'));
+        reloadComunicados();
       } catch (e) { alert(e.message); }
     });
 
@@ -87,7 +92,7 @@ export async function renderComunicados(options = {}) {
         try {
           await api.comunicados.delete(id);
           notify.success('Comunicado excluído com sucesso.');
-          window.dispatchEvent(new CustomEvent('atlas:reload-page'));
+          reloadComunicados();
         } catch (err) {
           alert(err.message);
         }
@@ -103,14 +108,14 @@ export async function renderComunicados(options = {}) {
     ${loadError ? `
       <div style="text-align:center;padding:40px 24px;color:var(--text-light)">
         <i class="ph ph-warning-circle" style="font-size:44px;opacity:.45;display:block;margin-bottom:12px"></i>
-        <p style="font-size:15px;font-weight:700;color:var(--text)">Não foi possível carregar os avisos</p>
+        <p style="font-size:15px;font-weight:700;color:var(--text)">Não foi possível carregar os ${somenteLeitura ? 'avisos' : 'comunicados'}</p>
         <p style="font-size:13px;margin-top:4px">${esc(loadError)}</p>
-        <button class="btn btn-secondary btn-sm" style="margin-top:14px" onclick="window.dispatchEvent(new CustomEvent('atlas:reload-page'))">Tentar novamente</button>
+        <button class="btn btn-secondary btn-sm" style="margin-top:14px" onclick="window.dispatchEvent(new CustomEvent('atlas:reload-page', { detail: { invalidate: ['avisos', 'comunicados'] } }))">Tentar novamente</button>
       </div>` : coms.length === 0 ? `
       <div style="text-align:center;padding:48px 24px;color:var(--text-light)">
         <i class="ph ph-megaphone" style="font-size:48px;opacity:.3;display:block;margin-bottom:12px"></i>
-        <p style="font-size:15px;font-weight:600">Nenhum aviso publicado</p>
-        <p style="font-size:13px;margin-top:4px">Os avisos serão exibidos aqui quando publicados.</p>
+        <p style="font-size:15px;font-weight:600">${somenteLeitura ? 'Nenhum aviso publicado' : 'Nenhum comunicado publicado'}</p>
+        <p style="font-size:13px;margin-top:4px">${somenteLeitura ? 'Os avisos serão exibidos aqui quando publicados.' : (podeEscrever ? 'Use “+ Novo Comunicado” para enviar o primeiro.' : 'Os comunicados serão exibidos aqui quando publicados.')}</p>
       </div>` :
       coms.map(c => {
         const arquivoUrl = safeUrl(c.arquivo_url);

@@ -134,39 +134,39 @@ export function renderRedesSociais() {
 export function renderManual() {
   const acessos = [
     { icon: 'bell', titulo: 'Avisos e comunicados', texto: 'Leia recados da escola, avisos da turma e informações importantes enviadas pela equipe.' },
-    { icon: 'check-square', titulo: 'Frequência', texto: 'Consulte presencas, faltas e acompanhe justificativas conforme o seu perfil.' },
-    { icon: 'notebook', titulo: 'Notas e tarefas', texto: 'Veja notas, acompanhe entregas e mantenha a rotina academica organizada.' },
-    { icon: 'calendar', titulo: 'Calendário', texto: 'Confira eventos, provas, reunioes, datas letivas e cronogramas.' },
-    { icon: 'books', titulo: 'Biblioteca e documentos', texto: 'Acesse emprestimos, materiais institucionais e arquivos escolares.' },
+    { icon: 'check-square', titulo: 'Frequência', texto: 'Consulte presenças, faltas e acompanhe justificativas conforme o seu perfil.' },
+    { icon: 'notebook', titulo: 'Notas e tarefas', texto: 'Veja notas, acompanhe entregas e mantenha a rotina acadêmica organizada.' },
+    { icon: 'calendar', titulo: 'Calendário', texto: 'Confira eventos, provas, reuniões, datas letivas e cronogramas.' },
+    { icon: 'books', titulo: 'Biblioteca e documentos', texto: 'Acesse empréstimos, materiais institucionais e arquivos escolares.' },
   ];
 
   const perfis = [
-    { nome: 'Aluno', desc: 'Consulta notas, tarefas, mural, frequencia, calendario, ranking, saude e recursos escolares.' },
-    { nome: 'Responsável', desc: 'Acompanha o desempenho do estudante, justificativas, reunioes, comunicados e documentos.' },
+    { nome: 'Aluno', desc: 'Consulta notas, tarefas, mural, frequência, calendário, ranking, saúde e recursos escolares.' },
+    { nome: 'Responsável', desc: 'Acompanha o desempenho do estudante, justificativas, reuniões, comunicados e documentos.' },
     { nome: 'Professor', desc: 'Registra frequência, lança notas, publica tarefas, usa diário, mural, laboratórios e reuniões.' },
-    { nome: 'Coordenação e direcao', desc: 'Gerenciam turmas, documentos, justificativas, cronogramas, analytics e acompanhamento escolar.' },
+    { nome: 'Coordenação e direção', desc: 'Gerenciam turmas, documentos, justificativas, cronogramas, analytics e acompanhamento escolar.' },
   ];
 
   const passos = [
     'Entre com seu e-mail institucional e sua senha do ATLAS.',
-    'Use o menu lateral para abrir os modulos disponiveis no seu perfil.',
+    'Use o menu lateral para abrir os módulos disponíveis no seu perfil.',
     'No topo da tela, acompanhe notificações, perfil e configurações.',
-    'Dentro de cada area, utilize os botoes de ação para consultar, cadastrar, editar ou enviar informações.',
+    'Dentro de cada área, utilize os botões de ação para consultar, cadastrar, editar ou enviar informações.',
   ];
 
   return `
-    <div class="section-title">MANUAL DO USUARIO</div>
+    <div class="section-title">MANUAL DO USUÁRIO</div>
     <div class="info-content" style="display:grid;gap:18px">
       <section style="background:linear-gradient(135deg,#eef4ff 0%,#f8fbff 100%);border:1px solid #d7e3f4;border-radius:18px;padding:22px">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px">
           <div style="max-width:760px">
             <p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;font-weight:800;color:var(--primary);text-transform:uppercase">Guia geral da plataforma</p>
             <h2 style="margin:0 0 10px;font-size:30px;color:var(--text)">Como usar o ATLAS no dia a dia</h2>
-            <p style="margin:0;color:var(--text-light);line-height:1.7">Este manual explica as principais areas do sistema, o fluxo basico de uso e onde encontrar cada funcionalidade. O objetivo e facilitar a navegação para alunos, responsáveis, professores e equipe gestora.</p>
+            <p style="margin:0;color:var(--text-light);line-height:1.7">Este manual explica as principais áreas do sistema, o fluxo básico de uso e onde encontrar cada funcionalidade. O objetivo é facilitar a navegação para alunos, responsáveis, professores e equipe gestora.</p>
           </div>
           <div style="display:grid;gap:8px;min-width:220px">
-            <button class="btn btn-primary" type="button" onclick="window.atlasNav && window.atlasNav('avisos')">
-              <i class="ph ph-house"></i> Ir para a pagina inicial
+            <button class="btn btn-primary" type="button" onclick="window.atlasNav && window.atlasNav('dashboard')">
+              <i class="ph ph-house"></i> Ir para a página inicial
             </button>
             <button class="btn btn-secondary" type="button" onclick="window.atlasNav && window.atlasNav('sobre')">
               <i class="ph ph-info"></i> Conhecer o ATLAS
@@ -231,9 +231,9 @@ export function renderManual() {
           <button class="btn btn-secondary" type="button" onclick="window.atlasNav && window.atlasNav('contatos')">
             <i class="ph ph-phone"></i> Abrir contatos
           </button>
-          <button class="btn btn-secondary" type="button" onclick="window.atlasNav && window.atlasNav('funcoes')">
+          ${window.atlasCanAccessRoute?.('funcoes') ? `<button class="btn btn-secondary" type="button" onclick="window.atlasNav && window.atlasNav('funcoes')">
             <i class="ph ph-squares-four"></i> Ver recursos do ATLAS
-          </button>
+          </button>` : ''}
         </div>
       </section>
     </div>`;
@@ -337,19 +337,21 @@ export function renderFuncoes() {
       icon: 'books',
       label: 'Biblioteca',
       route: 'biblioteca',
-      desc: 'Gestão do acervo escolar, emprestimos e devolucoes.',
-      itens: ['Catalogo de livros', 'Emprestar livros', 'Quantidade de livros', 'Devolucao'],
+      desc: 'Gestão do acervo escolar, empréstimos e devoluções.',
+      itens: ['Catálogo de livros', 'Empréstimo de livros', 'Quantidade de livros', 'Devolução'],
     },
     {
       icon: 'storefront',
       label: 'Cantina',
       route: 'cantina',
       desc: 'Cardápio e controle de tickets pagos pelo responsável.',
-      itens: ['Cardapio da cantina', 'Pagamento de tickets', 'Saldo do aluno', 'Histórico de tickets'],
+      itens: ['Cardápio da cantina', 'Pagamento de tickets', 'Saldo do aluno', 'Histórico de tickets'],
     },
   ];
+  const perfil = auth.getPerfil?.() || '';
+  const lancaNotas = ['professor', 'coordenador', 'diretor', 'admin'].includes(perfil);
   const atalhos = [
-    { icon: 'notebook',       label: 'Lançar Notas',   route: 'notas' },
+    { icon: 'notebook',       label: lancaNotas ? 'Lançar Notas' : 'Ver notas', route: 'notas' },
     { icon: 'check-square',   label: 'Frequência',     route: 'frequencia' },
     { icon: 'chat-circle',    label: 'Chat da Turma',  route: 'chat' },
     { icon: 'calendar',       label: 'Calendário',     route: 'calendario' },
@@ -359,7 +361,7 @@ export function renderFuncoes() {
   const atalhosVisiveis = atalhos.filter(f => window.atlasCanAccessRoute?.(f.route) !== false);
 
   return `
-    <div class="section-title">FUNCOES DO ATLAS</div>
+    <div class="section-title">RECURSOS DO ATLAS</div>
     <div class="func-drawers">
       ${drawers.map((f, index) => `
         <details class="func-drawer" ${index === 0 ? 'open' : ''}>
@@ -388,10 +390,10 @@ export function renderFuncoes() {
       `).join('')}
     </div>
 
-    <div class="section-title" style="margin-top:22px">OUTRAS FUNCOES</div>
+    <div class="section-title" style="margin-top:22px">OUTROS RECURSOS</div>
     <div class="dash-grid">
       ${atalhosVisiveis.map(f => `
-        <div class="dash-card" style="cursor:pointer" onclick="window.atlasNav && window.atlasNav('${f.route}')">
+        <div class="dash-card" role="button" tabindex="0" style="cursor:pointer" onclick="window.atlasNav && window.atlasNav('${f.route}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
           <i class="ph ph-${f.icon}" style="font-size:28px;color:var(--primary)"></i>
           <div class="dc-label" style="font-weight:600">${f.label}</div>
         </div>`).join('')}

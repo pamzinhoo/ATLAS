@@ -59,10 +59,29 @@ function bindTurmasPage(turmas) {
   });
 }
 
+// Professor nao acessa /coordenador/turmas: monta os cards a partir das turmas
+// e disciplinas dele (/admin/minhas-turmas e /admin/minhas-disciplinas).
+async function loadTurmasProfessor() {
+  const turmas = await api.admin.minhasTurmas();
+  const lista = Array.isArray(turmas) ? turmas : [];
+  const [contagens, disciplinas] = await Promise.all([
+    Promise.all(lista.map(t => api.admin.alunosDaTurma(t.id).then(a => (Array.isArray(a) ? a.length : 0)).catch(() => null))),
+    Promise.all(lista.map(t => api.admin.minhasDisciplinas(t.id).then(d => (Array.isArray(d) ? d : [])).catch(() => []))),
+  ]);
+  const nomeProfessor = auth.user?.nome || '';
+  return lista.map((t, i) => ({
+    ...t,
+    quantidade_alunos: contagens[i],
+    disciplinas: disciplinas[i].map(d => d.nome),
+    professores: nomeProfessor ? [nomeProfessor] : [],
+  }));
+}
+
 export async function renderTurmas() {
   let turmas = [];
+  const isProfessor = (auth.getPerfil?.() || '') === 'professor';
   try {
-    turmas = await api.coordenador.turmas();
+    turmas = isProfessor ? await loadTurmasProfessor() : await api.coordenador.turmas();
   } catch (e) {
     return `<div class="card"><div class="section-title">TURMAS</div><p style="color:#dc2626">${esc(e.message)}</p></div>`;
   }
@@ -76,7 +95,7 @@ export async function renderTurmas() {
     <div class="page-header" style="margin-bottom:18px">
       <div>
         <h2 style="font-size:1.45rem;font-weight:800;margin:0">Turmas</h2>
-        <p style="margin:6px 0 0;color:var(--text-light)">Estrutura academica da escola, sem trocar para cadastro de alunos ou painel de alertas.</p>
+        <p style="margin:6px 0 0;color:var(--text-light)">${isProfessor ? 'Turmas em que você leciona, com disciplinas e quantidade de alunos.' : 'Estrutura academica da escola, sem trocar para cadastro de alunos ou painel de alertas.'}</p>
       </div>
       ${podeGerir ? `<button class="btn btn-primary" id="btn-turma-criar" type="button">Nova turma</button>` : ''}
     </div>
@@ -110,7 +129,7 @@ export async function renderTurmas() {
     ${turmas.length === 0 ? `
       <div class="card">
         <div class="section-title">SEM TURMAS</div>
-        <p style="color:var(--text-light)">Nenhuma turma ativa encontrada para esta escola.</p>
+        <p style="color:var(--text-light)">${isProfessor ? 'Você ainda não está vinculado a nenhuma turma. Fale com a coordenação.' : 'Nenhuma turma ativa encontrada para esta escola.'}</p>
       </div>
     ` : `
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
@@ -127,7 +146,7 @@ export async function renderTurmas() {
                   <div style="font-size:1.05rem;font-weight:800">${esc(turma.nome)}</div>
                   <div style="font-size:13px;opacity:.86;margin-top:4px">${esc(turma.serie)} • ${esc(turma.turno)} • ${esc(String(turma.ano_letivo || '-'))}</div>
                 </div>
-                ${badge(`${turma.quantidade_alunos || 0} alunos`, 'success')}
+                ${turma.quantidade_alunos === null ? '' : badge(`${turma.quantidade_alunos || 0} ${turma.quantidade_alunos === 1 ? 'aluno' : 'alunos'}`, 'success')}
               </div>
             </div>
             <div style="padding:18px">

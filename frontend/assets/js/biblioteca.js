@@ -127,24 +127,24 @@ export async function renderBiblioteca() {
     </div>
 
     <div class="biblio-summary">
-      <div><strong>${totalLivros}</strong><span>Livros no catalogo</span></div>
+      <div><strong>${totalLivros}</strong><span>Livros no catálogo</span></div>
       <div><strong>${totalExemplares}</strong><span>Exemplares totais</span></div>
-      <div><strong>${disponiveis}</strong><span>Disponiveis</span></div>
+      <div><strong>${disponiveis}</strong><span>Disponíveis</span></div>
       <div><strong>${ativos}</strong><span>Emprestados</span></div>
     </div>
 
     <div class="biblio-toolbar">
-      <input type="text" id="biblio-busca" placeholder="Buscar titulo ou autor...">
+      <input type="text" id="biblio-busca" placeholder="Buscar título ou autor...">
       <select id="biblio-filtro-disp">
         <option value="">Todos</option>
-        <option value="true">Disponiveis</option>
-        <option value="false">Indisponiveis</option>
+        <option value="true">Disponíveis</option>
+        <option value="false">Indisponíveis</option>
       </select>
     </div>
 
     <div id="livros-grid" class="biblio-grid"></div>
 
-    <div class="section-title" style="margin-top:24px">EMPRESTIMOS E DEVOLUCOES</div>
+    <div class="section-title" style="margin-top:24px">Empréstimos e devoluções</div>
     <div id="emprestimos-lista"></div>
 
     <div class="modal-overlay" id="modal-livro">
@@ -155,11 +155,11 @@ export async function renderBiblioteca() {
         </div>
         <div class="form-row">
           <div class="field" style="grid-column:1/-1">
-            <label>Titulo *</label>
-            <input type="text" id="livro-titulo" placeholder="Titulo do livro">
+            <label>Título *</label>
+            <input type="text" id="livro-titulo" placeholder="Título do livro">
           </div>
           <div class="field" style="grid-column:1/-1">
-            <label>Descricao</label>
+            <label>Descrição</label>
             <textarea id="livro-descricao" rows="3" placeholder="Resumo/sinopse do livro"></textarea>
           </div>
           <div class="field">
@@ -170,12 +170,12 @@ export async function renderBiblioteca() {
             <label>Categoria</label>
             <select id="livro-categoria">
               <option value="">Selecione</option>
-              <option>Matematica</option>
-              <option>Portugues</option>
-              <option>Ciencias</option>
-              <option>Historia</option>
+              <option value="Matematica">Matemática</option>
+              <option value="Portugues">Português</option>
+              <option value="Ciencias">Ciências</option>
+              <option value="Historia">História</option>
               <option>Literatura</option>
-              <option>Referencia</option>
+              <option value="Referencia">Referência</option>
               <option>Outros</option>
             </select>
           </div>
@@ -186,13 +186,13 @@ export async function renderBiblioteca() {
           <div class="field" style="grid-column:1/-1">
             <label>Capa</label>
             <input type="file" id="livro-capa" accept="image/png,image/jpeg,image/webp">
-            <small style="color:var(--text-light)">PNG, JPEG ou WEBP, ate 5 MB.</small>
+            <small style="color:var(--text-light)">PNG, JPEG ou WEBP, até 5 MB.</small>
           </div>
           <div class="field" style="grid-column:1/-1">
-            <label>Disponivel para</label>
+            <label>Disponível para</label>
             <select id="livro-disponibilidade">
               <option value="todas" selected>Todas as turmas da escola</option>
-              <option value="especifica">Uma turma especifica</option>
+              <option value="especifica">Uma turma específica</option>
             </select>
           </div>
           <div class="field" id="livro-turma-field" style="grid-column:1/-1;display:none">
@@ -222,15 +222,15 @@ export async function renderBiblioteca() {
             <input type="number" id="emp-aluno" min="1" placeholder="Ex.: 1">
           </div>` : ''}
           <div class="field">
-            <label>Data do emprestimo *</label>
+            <label>Data do empréstimo *</label>
             <input type="date" id="emp-data" value="${hojeISO()}">
           </div>
           <div class="field">
-            <label>Devolucao prevista *</label>
+            <label>Devolução prevista *</label>
             <input type="date" id="emp-prevista" value="${prazoPadraoISO()}">
           </div>
         </div>
-        <button class="btn btn-primary" id="btn-salvar-emprestimo" style="margin-top:12px;width:100%">Registrar Emprestimo</button>
+        <button class="btn btn-primary" id="btn-salvar-emprestimo" style="margin-top:12px;width:100%">Registrar Empréstimo</button>
       </div>
     </div>`;
 }
@@ -244,7 +244,7 @@ async function salvarLivro() {
   const disponibilidade = document.getElementById('livro-disponibilidade')?.value;
   const turmaId = document.getElementById('livro-turma')?.value;
   const capa = document.getElementById('livro-capa')?.files?.[0];
-  if (!titulo) { alert('Preencha o titulo.'); return; }
+  if (!titulo) { alert('Preencha o título.'); return; }
   if (disponibilidade === 'especifica' && !turmaId) { alert('Selecione a turma.'); return; }
 
   const fd = new FormData();
@@ -272,7 +272,7 @@ async function salvarEmprestimo() {
   const dataPrevista = document.getElementById('emp-prevista')?.value;
   const podeGerenciar = ['coordenador', 'diretor'].includes(auth.getPerfil());
   if (!livroId || (podeGerenciar && !alunoId) || !dataEmprestimo || !dataPrevista) {
-    alert(podeGerenciar ? 'Preencha livro, aluno e datas.' : 'Preencha livro e prazo de devolucao.');
+    alert(podeGerenciar ? 'Preencha livro, aluno e datas.' : 'Preencha livro e prazo de devolução.');
     return;
   }
 
@@ -298,7 +298,7 @@ function preencherLivrosEmprestimo(livros) {
   const disponiveis = livros.filter(l => Number(l.quantidade_disponivel || 0) > 0);
   select.innerHTML = disponiveis.length
     ? disponiveis.map(l => `<option value="${esc(l.id)}">${esc(l.titulo)} - ${esc(l.quantidade_disponivel)} disp.</option>`).join('')
-    : '<option value="">Nenhum livro disponivel</option>';
+    : '<option value="">Nenhum livro disponível</option>';
 }
 
 function renderLivros(livros) {
@@ -325,7 +325,7 @@ function renderLivros(livros) {
       </div>
       <div class="biblio-book-stock">
         <span class="badge ${l.quantidade_disponivel > 0 ? 'badge-green' : 'badge-red'}">
-          ${l.quantidade_disponivel > 0 ? `${esc(l.quantidade_disponivel)} disp.` : 'Indisponivel'}
+          ${l.quantidade_disponivel > 0 ? `${esc(l.quantidade_disponivel)} disp.` : 'Indisponível'}
         </span>
         <span>${esc(l.quantidade_total)} total</span>
       </div>
@@ -337,7 +337,7 @@ function renderEmprestimos(emprestimos, podeGerenciar) {
   const lista = document.getElementById('emprestimos-lista');
   if (!lista) return;
   if (!emprestimos.length) {
-    lista.innerHTML = '<p style="color:var(--text-light)">Nenhum emprestimo registrado.</p>';
+    lista.innerHTML = '<p style="color:var(--text-light)">Nenhum empréstimo registrado.</p>';
     return;
   }
 
@@ -345,7 +345,7 @@ function renderEmprestimos(emprestimos, podeGerenciar) {
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Livro</th><th>Aluno</th><th>Emprestimo</th><th>Prevista</th><th>Status</th><th>Acao</th></tr>
+          <tr><th>Livro</th><th>Aluno</th><th>Empréstimo</th><th>Prevista</th><th>Status</th><th>Ação</th></tr>
         </thead>
         <tbody>
           ${emprestimos.map(e => `

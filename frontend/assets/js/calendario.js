@@ -20,10 +20,9 @@ export async function renderCalendário() {
   }
 
   const html = `
-    <div class="section-title">CALENDARIO ESCOLAR
-      <span style="float:right;display:flex;gap:8px">
-        ${canCreate ? `<button id="btn-novo-evento" style="font-size:11px;padding:4px 10px;background:#1f6fb2;color:#fff;border:none;border-radius:4px;cursor:pointer">+ Novo Evento</button>` : ''}
-      </span>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+      <div class="section-title" style="margin-bottom:0">CALENDÁRIO ESCOLAR</div>
+      ${canCreate ? `<button class="btn btn-primary" id="btn-novo-evento" type="button">+ Novo Evento</button>` : ''}
     </div>
     <div class="cal-wrap">
       <div class="cal-main" id="cal-main"></div>
@@ -38,8 +37,8 @@ export async function renderCalendário() {
         <div id="cal-eventos-lista" style="display:flex;flex-direction:column;gap:8px"></div>
         ${canAnnotate ? `
           <div class="cal-anotacoes">
-            <label id="cal-selected-date-label">ANOTACAO DO DIA</label>
-            <textarea id="cal-anotacoes-text" maxlength="50" placeholder="Selecione um dia e escreva ate 50 caracteres"></textarea>
+            <label id="cal-selected-date-label" for="cal-anotacoes-text">Anotação do dia</label>
+            <textarea id="cal-anotacoes-text" maxlength="50" placeholder="Selecione um dia e escreva até 50 caracteres"></textarea>
             <div style="font-size:11px;color:var(--text-light);margin-top:6px"><span id="cal-anotacao-count">0</span>/50</div>
           </div>
         ` : ''}
@@ -348,7 +347,9 @@ function syncSelectedDayInput() {
   if (!label || !input || !count) return;
   const store = getCalendarNotesStore();
   const value = selectedDateKey ? (store[selectedDateKey] || '') : '';
-  label.textContent = selectedDateKey ? `ANOTACAO DO DIA ${selectedDateKey}` : 'ANOTACAO DO DIA';
+  const [ano, mes, dia] = String(selectedDateKey || '').split('-');
+  const dataBr = ano && mes && dia ? `${dia}/${mes}/${ano}` : selectedDateKey;
+  label.textContent = selectedDateKey ? `Anotação do dia ${dataBr}` : 'Anotação do dia';
   input.value = value;
   count.textContent = value.length;
 }

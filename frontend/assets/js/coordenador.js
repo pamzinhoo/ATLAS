@@ -418,6 +418,14 @@ export async function renderCoordenador() {
         const turmaId = parseInt(btn.dataset.id, 10);
         const turmaNome = btn.dataset.nome || 'esta turma';
         if (!(await notify.confirm(`Apagar a turma "${turmaNome}"?\n\nTodas as disciplinas vinculadas a ela também serão removidas.`, { title: 'Apagar turma', danger: true, confirmText: 'Apagar' }))) return;
+        // Exclusao de turma so existe nesta tela: exige digitar o nome para
+        // evitar apagar por engano.
+        const digitado = window.prompt(`Esta ação não pode ser desfeita.\nPara confirmar, digite o nome da turma: ${turmaNome}`);
+        if (digitado === null) return;
+        if (digitado.trim().toLowerCase() !== String(btn.dataset.nome || '').trim().toLowerCase()) {
+          notify.warning('O nome digitado não confere. A turma não foi apagada.');
+          return;
+        }
         try {
           await api.coordenador.deletarTurma(turmaId);
         } catch (err) {
@@ -477,8 +485,8 @@ export async function renderCoordenador() {
                   <div style="font-size:11px;color:var(--text-light)">${escapeHtml(t.serie)} · ${escapeHtml(t.turno)}</div>
                 </div>
                 ${canManageTurmas() ? `
-                <button class="btn-del-turma" data-id="${escapeHtml(t.id)}" data-nome="${escapeHtml(t.nome)}" title="Apagar turma"
-                  style="width:24px;height:24px;border-radius:6px;background:#fee2e2;color:#dc2626;font-weight:900;line-height:1">x</button>
+                <button type="button" class="btn-del-turma" data-id="${escapeHtml(t.id)}" data-nome="${escapeHtml(t.nome)}" title="Apagar turma ${escapeHtml(t.nome)}" aria-label="Apagar turma ${escapeHtml(t.nome)}"
+                  style="width:26px;height:26px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:6px;background:#fee2e2;color:#dc2626;cursor:pointer"><i class="ph ph-trash" style="font-size:14px"></i></button>
                 ` : ''}
               </div>
             </div>`).join('')}

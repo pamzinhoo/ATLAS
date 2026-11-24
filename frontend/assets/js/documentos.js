@@ -46,8 +46,13 @@ async function renderMeusDocumentos() {
     });
   }, 50);
 
+  const primeiroNome = String(auth.user?.responsavel_aluno_nome || '').trim().split(/\s+/)[0];
+  const titulo = auth.getPerfil() === 'responsavel'
+    ? (primeiroNome ? `Documentos de ${esc(primeiroNome)}` : 'Documentos do aluno')
+    : 'Meus documentos';
+
   return `
-    <div class="section-title">MEUS DOCUMENTOS</div>
+    <div class="section-title">${titulo}</div>
     <div class="section-title" style="font-size:12px;margin-bottom:8px">SOLICITAR NOVO</div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px">
       ${TIPOS.map(t => `<button class="btn btn-primary btn-solicitar" data-tipo="${t.value}">${t.label}</button>`).join('')}

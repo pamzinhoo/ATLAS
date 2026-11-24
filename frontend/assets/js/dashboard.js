@@ -125,6 +125,7 @@ function bindDashboardSearch() {
 }
 
 function quick(icon, title, subtitle, route) {
+  if (window.atlasCanAccessRoute?.(route) === false) return '';
   return `
     <button class="atlas-dash-quick" type="button" onclick="window.atlasNav('${route}')">
       <i class="ph ph-${icon}"></i>
@@ -143,35 +144,47 @@ function item(title, subtitle, status, type = '', route = '') {
 }
 
 function formatChartValue(value) {
-  if (value == null || value === '') return '0';
+  if (value == null || value === '') return '-';
   if (typeof value === 'number' && Number.isFinite(value)) return Number.isInteger(value) ? String(value) : value.toFixed(1);
   return String(value);
 }
 
-function normalizeChartData(values, labels = []) {
+// Normaliza barras. Valor null = periodo sem dado (barra vazia, sem altura falsa).
+// percent=true: valor ja esta em 0-100; senao a escala e relativa ao maior valor.
+function normalizeChartData(values, labels = [], percent = false) {
   const raw = Array.isArray(values) ? values : [];
   const data = raw.map((entry, i) => {
     const obj = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : { value: entry };
-    const value = Number(obj.value ?? obj.raw ?? 0) || 0;
+    const empty = obj.value == null || !Number.isFinite(Number(obj.value));
+    const value = empty ? 0 : Number(obj.value);
     return {
       label: obj.label ?? labels[i] ?? '',
       value,
-      display: obj.display ?? formatChartValue(value),
+      empty,
+      display: obj.display ?? (empty ? 'sem dados' : formatChartValue(value)),
       hint: obj.hint ?? '',
     };
   });
   const max = Math.max(...data.map(d => d.value), 0);
-  return data.map(d => ({
-    ...d,
-    height: max > 100 ? Math.max(12, (d.value / max) * 100) : Math.max(12, Math.min(100, d.value)),
-  }));
+  return data.map(d => {
+    const pct = percent ? Math.min(100, d.value) : (max ? (d.value / max) * 100 : 0);
+    return { ...d, height: d.empty || d.value <= 0 ? 0 : Math.max(4, pct) };
+  });
 }
 
-function chart(values, labels = []) {
-  const data = normalizeChartData(values, labels);
-  const safeData = data.length ? data : normalizeChartData([0], ['Sem dados']);
-    return `<div class="atlas-dash-chart" role="img" aria-label="Gráfico do dashboard">${safeData.map(d => `
-    <div class="atlas-dash-bar" tabindex="0">
+function hasChartData(values) {
+  return Array.isArray(values) && values.some(v => {
+    const value = v && typeof v === 'object' ? v.value : v;
+    return value != null && Number(value) > 0;
+  });
+}
+
+// Sem dado real nao desenha barras: mostra estado vazio com mensagem.
+function chart(values, labels = [], { percent = false, empty = 'Ainda não há dados para este gráfico.' } = {}) {
+  if (!hasChartData(values)) return `<div class="atlas-dash-empty atlas-dash-chart-empty">${esc(empty)}</div>`;
+  const data = normalizeChartData(values, labels, percent);
+  return `<div class="atlas-dash-chart" role="img" aria-label="Gráfico do dashboard">${data.map(d => `
+    <div class="atlas-dash-bar${d.height ? '' : ' is-empty'}" tabindex="0">
       <span class="atlas-dash-bar-fill" style="height:${d.height}%"></span>
       <small>${esc(d.label)}</small>
       <div class="atlas-dash-tooltip">
@@ -182,11 +195,14 @@ function chart(values, labels = []) {
     </div>`).join('')}</div>`;
 }
 
+// Media de cada bimestre (0-10) em barras de 0-100; bimestre sem nota = null.
 function bimestreMedias(notas) {
-  const grupos = [1, 2, 3, 4].map(b => notas
-    .filter(n => Number(n.bimestre) === b && n.media != null)
-    .map(n => Number(n.media)));
-  return grupos.map(g => g.length ? (g.reduce((a, b) => a + b, 0) / g.length) * 10 : 12);
+  return [1, 2, 3, 4].map(b => {
+    const g = notas.filter(n => Number(n.bimestre) === b && n.media != null).map(n => Number(n.media));
+    if (!g.length) return { value: null, label: `${b}B`, display: 'sem notas' };
+    const media = g.reduce((a, c) => a + c, 0) / g.length;
+    return { value: media * 10, label: `${b}B`, display: `média ${media.toFixed(1)}`, hint: `${g.length} nota(s)` };
+  });
 }
 
 function monthLabels() {
@@ -202,7 +218,33 @@ function currentMonthAbsences(frequencias) {
     const week = Math.min(4, Math.floor((data.getDate() - 1) / 7));
     weeks[week] += 1;
   });
-  return weeks.map(v => v * 12);
+  return weeks.map((v, i) => ({ value: v, label: `S${i + 1}`, display: `${v} falta(s)` }));
+}
+
+// Presenca (%) por mes do ano atual, so meses com registro.
+function monthlyPresence(frequencias) {
+  const ano = new Date().getFullYear();
+  return monthLabels().map((label, i) => {
+    const mes = frequencias.filter(f => {
+      const d = new Date(f.data);
+      return !Number.isNaN(d.getTime()) && d.getFullYear() === ano && d.getMonth() === i;
+    });
+    if (!mes.length) return null;
+    const pct = (mes.filter(f => f.presente).length / mes.length) * 100;
+    return { value: pct, label, display: `${Math.round(pct)}% de presença`, hint: `${mes.length} registro(s)` };
+  }).filter(Boolean);
+}
+
+// Frequencia sem aulas registradas nao vira "100%".
+function freqInfo(freq) {
+  const total = Number(freq?.total || 0);
+  const pct = Number(freq?.percentual || 0);
+  if (!total) return { value: '—', hint: 'sem aulas registradas', type: '' };
+  return { value: `${pct}%`, hint: null, type: pct >= 75 ? 'good' : 'danger' };
+}
+
+function firstName(nome, fallback) {
+  return String(nome || '').trim().split(/\s+/)[0] || fallback;
 }
 
 // Acao principal do perfil no card inicial. Caixa de entrada e calendario ja
@@ -216,49 +258,47 @@ function heroActions(actions) {
 
 function shell(cfg) {
   setTimeout(bindDashboardSearch, 0);
+  const quicks = cfg.quicks.filter(Boolean).slice(0, 4);
+  const hasRight = !!cfg.rightTitle;
   return `
     <section class="atlas-dash">
-      <header class="atlas-dash-topbar">
-        <div>
-          <div class="atlas-dash-eyebrow">${esc(cfg.perfil)}</div>
-          <h2>${esc(cfg.title)}</h2>
-          <p>${esc(cfg.description)}</p>
-        </div>
-        <div class="atlas-dash-search">
-          <i class="ph ph-magnifying-glass"></i>
-          <input id="atlas-dash-search-input" type="search" placeholder="Buscar no ATLAS" autocomplete="off">
-          <div id="atlas-dash-search-results" class="atlas-dash-search-results" hidden></div>
-        </div>
-      </header>
-
-      <div class="atlas-dash-hero">
+      <div class="atlas-dash-hero atlas-dash-hero--single">
         <div class="atlas-dash-hero-panel">
-          <div class="atlas-dash-eyebrow">Painel inicial</div>
-          <h3>${esc(cfg.heroTitle)}</h3>
-          <p>${esc(cfg.heroText)}</p>
-          ${heroActions(cfg.heroActions)}
+          <div class="atlas-dash-hero-text">
+            <h2>${esc(cfg.title)}</h2>
+            <p>${esc(cfg.description)}</p>
+            ${heroActions(cfg.heroActions)}
+          </div>
+          <div class="atlas-dash-search">
+            <i class="ph ph-magnifying-glass"></i>
+            <input id="atlas-dash-search-input" type="search" placeholder="Buscar no ATLAS" aria-label="Buscar no ATLAS" autocomplete="off">
+            <div id="atlas-dash-search-results" class="atlas-dash-search-results" hidden></div>
+          </div>
         </div>
-        <div class="atlas-dash-status">${cfg.status.join('')}</div>
       </div>
 
-      <div class="atlas-dash-grid">${cfg.metrics.join('')}</div>
+      <div class="atlas-dash-grid" style="--dash-cols:${Math.min(4, Math.max(1, cfg.metrics.length))}">${cfg.metrics.join('')}</div>
       ${cfg.planLinks || ''}
 
-      <div class="atlas-dash-section-title"><h3>Ações rápidas</h3>${pill('atalhos')}</div>
-      <div class="atlas-dash-quick-grid">${cfg.quicks.join('')}</div>
+      ${quicks.length ? `<div class="atlas-dash-section-title"><h3>Ações rápidas</h3></div>
+      <div class="atlas-dash-quick-grid">${quicks.join('')}</div>` : ''}
 
-      <div class="atlas-dash-content-grid">
+      <div class="atlas-dash-content-grid${hasRight ? '' : ' is-single'}">
         <div class="atlas-dash-panel">
           <h3>${esc(cfg.leftTitle)}</h3>
-          ${cfg.leftItems.join('') || '<div class="atlas-dash-empty">Nada crítico para exibir agora.</div>'}
+          ${cfg.leftItems.join('') || `<div class="atlas-dash-empty">${esc(cfg.leftEmpty || 'Nada crítico para exibir agora.')}</div>`}
         </div>
-        <div class="atlas-dash-panel">
+        ${hasRight ? `<div class="atlas-dash-panel">
           <h3>${esc(cfg.rightTitle)}</h3>
-          ${chart(cfg.chartValues, cfg.chartLabels)}
-          ${cfg.footerItem}
-        </div>
+          ${chart(cfg.chartValues, cfg.chartLabels, cfg.chartOptions)}
+          ${cfg.footerItem || ''}
+        </div>` : ''}
       </div>
     </section>`;
+}
+
+function notaItems(notas) {
+  return notas.filter(n => n.media != null).slice(0, 4).map(n => item(n.disciplina_nome || `Disciplina ${n.disciplina_id}`, `${n.bimestre}º bimestre`, n.media, Number(n.media) >= 6 ? 'good' : 'warn', 'notas'));
 }
 
 async function renderAlunoDash(nome) {
@@ -277,101 +317,87 @@ async function renderAlunoDash(nome) {
   } catch {}
 
   const medias = notas.filter(n => n.media != null).map(n => Number(n.media));
-  const mediaGeral = medias.length ? (medias.reduce((a, b) => a + b, 0) / medias.length).toFixed(1) : '-';
+  const mediaGeral = medias.length ? (medias.reduce((a, b) => a + b, 0) / medias.length).toFixed(1) : '—';
   const tarefasPendentes = tarefas.filter(t => !t.entrega).length;
   const responsavelNome = auth.user?.aluno_responsavel_nome;
+  const fq = freqInfo(freq);
 
   return shell({
-    perfil: 'Aluno',
-    title: 'Seu resumo escolar de hoje',
-    description: 'Notas, frequência, tarefas, ranking e documentos em um único painel.',
-    heroTitle: `Olá, ${nome || 'aluno'}`,
+    title: `Olá, ${firstName(nome, 'aluno')}`,
+    description: 'Sua situação escolar no ano letivo atual.',
     heroActions: [['tarefas', 'Ver tarefas'], ['notas', 'Ver notas']],
-    heroText: 'Acompanhe sua situação acadêmica e acesse rapidamente as rotas principais do ATLAS.',
-    status: [
-      item('Média geral', mediaGeral, mediaGeral === '-' ? 'sem nota' : 'atual', mediaGeral === '-' ? 'warn' : 'good', 'notas'),
-      item('Frequência', `${freq.percentual}%`, freq.percentual >= 75 ? 'regular' : 'atenção', freq.percentual >= 75 ? 'good' : 'danger', 'frequencia'),
-      item('Tarefas pendentes', tarefasPendentes, tarefasPendentes ? 'fazer' : 'ok', tarefasPendentes ? 'warn' : 'good', 'tarefas'),
-      item('Conquistas', conquistas.length, conquistas.length ? 'ativas' : 'novo ciclo', '', 'ranking'),
-      item('Responsável', responsavelNome || 'Não vinculado', responsavelNome ? 'vinculado' : 'pendente', responsavelNome ? 'good' : 'warn'),
-    ],
     metrics: [
-      metric('chart-line-up', 'Média geral', mediaGeral, 'ano letivo atual', 'notas'),
-      metric('check-circle', 'Frequência', `${freq.percentual}%`, `${freq.faltas} faltas`, 'frequencia', freq.percentual >= 75 ? 'good' : 'danger'),
+      metric('chart-line-up', 'Média geral', mediaGeral, medias.length ? 'ano letivo atual' : 'sem notas lançadas', 'notas'),
+      metric('check-circle', 'Frequência', fq.value, fq.hint ?? `${freq.faltas || 0} falta(s)`, 'frequencia', fq.type),
       metric('clipboard-text', 'Tarefas', tarefasPendentes, 'pendentes', 'tarefas', tarefasPendentes ? 'warn' : 'good'),
       metric('trophy', 'Conquistas', conquistas.length, 'registradas', 'ranking'),
     ],
     quicks: [
-      quick('exam', 'Ver notas', 'Boletim escolar', 'notas'),
-      quick('calendar-check', 'Frequência', 'Histórico de aulas', 'frequencia'),
-      quick('clipboard-text', 'Tarefas', 'Atividades abertas', 'tarefas'),
       quick('megaphone', 'Avisos', 'Comunicados da escola', 'avisos'),
       quick('file-text', 'Documentos', 'Solicitações', 'documentos'),
+      quick('clock', 'Cronograma', 'Horário das aulas', 'cronograma'),
+      quick('calendar', 'Calendário', 'Eventos e datas', 'calendario'),
     ],
     leftTitle: 'Resumo acadêmico',
-    leftItems: notas.slice(0, 4).map(n => item(n.disciplina_nome || `Disciplina ${n.disciplina_id}`, `${n.bimestre}º bimestre`, n.media ?? 'sem média', Number(n.media) >= 6 ? 'good' : 'warn', 'notas')),
-    rightTitle: 'Desempenho',
+    leftItems: [
+      ...notaItems(notas),
+      item('Responsável', responsavelNome || 'Nenhum responsável vinculado', responsavelNome ? 'vinculado' : 'pendente', responsavelNome ? 'good' : 'warn'),
+    ],
+    rightTitle: 'Desempenho por bimestre',
     chartValues: bimestreMedias(notas),
-    chartLabels: ['1B', '2B', '3B', '4B'],
-    footerItem: item('Leitura rápida', freq.percentual >= 75 ? 'Frequência dentro do mínimo esperado.' : 'Frequência abaixo do mínimo esperado.', freq.percentual >= 75 ? 'ok' : 'atenção', freq.percentual >= 75 ? 'good' : 'danger', 'frequencia'),
+    chartOptions: { percent: true, empty: 'Ainda não há notas lançadas neste ano.' },
     planLinks: renderPlanLinks('dashboard_aluno'),
   });
 }
 
 async function renderProfDash(nome) {
-  let tarefasPendentes = 0;
+  let tarefas = [];
+  let pendentesPorTarefa = [];
+  let notasLancadas = 0;
   let turmaNotas = [];
   try {
-    const [tarefas, notas] = await Promise.all([
+    const [lista, notas] = await Promise.all([
       api.get('/tarefas/'),
       api.notas.list({ ano_letivo: new Date().getFullYear() }).catch(() => []),
     ]);
+    tarefas = Array.isArray(lista) ? lista : [];
     const entregas = await Promise.all(tarefas.map(t => api.get(`/tarefas/${t.id}/entregas`).catch(() => [])));
-    tarefasPendentes = entregas.flat().filter(e => !e.corrigido).length;
+    pendentesPorTarefa = tarefas
+      .map((t, i) => ({ tarefa: t, total: (entregas[i] || []).filter(e => !e.corrigido).length }))
+      .filter(x => x.total > 0);
     const mapa = new Map();
     notas.forEach(n => {
-      const key = n.turma_nome || n.turma || `Turma ${n.turma_id || '-'}`;
-      mapa.set(key, (mapa.get(key) || 0) + (n.media != null ? 1 : 0));
+      if (n.media == null) return;
+      notasLancadas += 1;
+      // A API de notas nao traz a turma; agrupa pela disciplina (dado real).
+      const key = n.disciplina_nome || `Disciplina ${n.disciplina_id}`;
+      mapa.set(key, (mapa.get(key) || 0) + 1);
     });
     turmaNotas = [...mapa.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
   } catch {}
+  const tarefasPendentes = pendentesPorTarefa.reduce((a, x) => a + x.total, 0);
 
   return shell({
-    perfil: 'Professor',
-    title: 'Painel de aula e pendências',
-    description: 'Lançamento de notas, frequência, tarefas, diário e comunicados sem troca de contexto.',
-    heroTitle: `Bom trabalho, ${nome || 'professor'}`,
+    title: `Olá, ${firstName(nome, 'professor')}`,
+    description: 'Chamadas, notas e correções do seu dia.',
     heroActions: [['frequencia', 'Registrar chamada'], ['notas', 'Lançar notas']],
-    heroText: 'Priorize chamadas, correções e registros pedagógicos usando as rotas reais do ATLAS.',
-    status: [
-      item('Entregas para corrigir', tarefasPendentes, tarefasPendentes ? 'corrigir' : 'ok', tarefasPendentes ? 'warn' : 'good', 'tarefas'),
-      item('Chamada', 'Frequência', 'registrar', '', 'frequencia'),
-      item('Diário', 'Classe', 'abrir', '', 'diario'),
-      item('Comunicados', 'Escola', 'ver', '', 'comunicados'),
-    ],
     metrics: [
-      metric('exam', 'Lançamento', 'Notas', 'avaliações e médias', 'notas'),
-      metric('check-square', 'Chamada', 'Frequência', 'registro por aula', 'frequencia'),
-      metric('clipboard-text', 'Correções', tarefasPendentes || '0', 'entregas pendentes', 'tarefas', tarefasPendentes ? 'warn' : 'good'),
-      metric('book-open-text', 'Diário', 'Abrir', 'registro de classe', 'diario'),
+      metric('clipboard-text', 'Correções', tarefasPendentes, 'entregas pendentes', 'tarefas', tarefasPendentes ? 'warn' : 'good'),
+      metric('list-bullets', 'Tarefas', tarefas.length, 'publicadas', 'tarefas'),
+      metric('exam', 'Notas lançadas', notasLancadas, 'no ano letivo', 'notas'),
     ],
     quicks: [
-      quick('exam', 'Lançar notas', 'Avaliações', 'notas'),
-      quick('check-circle', 'Registrar frequência', 'Chamada', 'frequencia'),
-      quick('users-three', 'Turmas e alunos', 'Lançamento de notas', 'notas'),
+      quick('book-open-text', 'Diário', 'Registro de classe', 'diario'),
       quick('push-pin', 'Mural', 'Recados da turma', 'mural'),
+      quick('megaphone', 'Comunicados', 'Avisos da escola', 'comunicados'),
       quick('calendar-check', 'Reuniões', 'Agenda escolar', 'reunioes'),
     ],
     leftTitle: 'Pendências do professor',
-    leftItems: [
-      item('Chamadas e frequências', 'Atualize registros pendentes da turma.', 'fazer', 'warn', 'frequencia'),
-      item('Entregas de tarefas', `${tarefasPendentes} entrega(s) aguardando correção.`, tarefasPendentes ? 'corrigir' : 'ok', tarefasPendentes ? 'warn' : 'good', 'tarefas'),
-      item('Diário de classe', 'Registre conteúdos e observações.', 'abrir', '', 'diario'),
-    ],
-    rightTitle: 'Turmas com mais notas',
-    chartValues: turmaNotas.length ? turmaNotas.map(([, total]) => total * 12) : [12, 12, 12, 12],
-    chartLabels: turmaNotas.length ? turmaNotas.map(([turma]) => turma) : ['Sem dados'],
-    footerItem: item('Leitura rápida', turmaNotas.length ? 'Ranking calculado por quantidade de notas lançadas.' : 'Sem notas lançadas para comparar turmas.', turmaNotas.length ? 'ativo' : 'sem dados', turmaNotas.length ? 'good' : 'warn'),
+    leftEmpty: 'Nenhuma entrega aguardando correção.',
+    leftItems: pendentesPorTarefa.slice(0, 5).map(x => item(x.tarefa.titulo || `Tarefa ${x.tarefa.id}`, `${x.total} entrega(s) aguardando correção.`, 'corrigir', 'warn', 'tarefas')),
+    rightTitle: 'Notas lançadas por disciplina',
+    chartValues: turmaNotas.map(([turma, total]) => ({ label: turma, value: total, display: `${total} nota(s)` })),
+    chartOptions: { empty: 'Ainda não há notas lançadas neste ano.' },
     planLinks: renderPlanLinks('dashboard_professor'),
   });
 }
@@ -389,47 +415,34 @@ async function renderCoordDash(nome) {
   const emRisco = risco.filter(a => a.nivel_risco !== 'ok');
   const alto = risco.filter(a => a.nivel_risco === 'alto');
   const medio = risco.filter(a => a.nivel_risco === 'medio');
-  const perfilAtual = auth.getPerfil() === 'diretor' ? 'Diretor' : 'Coordenador';
+  const diretor = auth.getPerfil() === 'diretor';
+  // Coordenador nao tem a rota "risco"; usa a Central Pedagogica nesse caso.
+  const riscoRoute = window.atlasCanAccessRoute?.('risco') === false ? 'central-pedagogica' : 'risco';
 
   return shell({
-    perfil: perfilAtual,
-    title: perfilAtual === 'Diretor' ? 'Visão executiva da escola' : 'Painel de acompanhamento pedagógico',
-    description: 'Risco acadêmico, turmas, alunos, diário, documentos e comunicação em uma tela operacional.',
-    heroTitle: `Dashboard ${perfilAtual}`,
+    title: `Olá, ${firstName(nome, diretor ? 'diretor' : 'coordenador')}`,
+    description: diretor ? 'Visão executiva da escola: risco acadêmico e frequência.' : 'Acompanhamento pedagógico: risco acadêmico e frequência.',
     heroActions: [['central-pedagogica', 'Ver alunos em risco'], ['alunos', 'Alunos']],
-    heroText: `Olá, ${nome || perfilAtual}. Use os indicadores para agir em risco de reprovação, registros pendentes e acompanhamento da escola.`,
-    status: [
-      item('Risco alto', alto.length, alto.length ? 'crítico' : 'ok', alto.length ? 'danger' : 'good', 'risco'),
-      item('Risco médio', medio.length, medio.length ? 'acompanhar' : 'ok', medio.length ? 'warn' : 'good', 'risco'),
-      item('Alunos monitorados', risco.length, 'analytics', '', 'risco'),
-      item('Documentos', 'Solicitações', 'abrir', '', 'documentos'),
-    ],
     metrics: [
-      metric('warning-circle', 'Risco alto', alto.length, 'alunos', 'risco', alto.length ? 'danger' : 'good'),
-      metric('trend-up', 'Risco médio', medio.length, 'alunos', 'risco', medio.length ? 'warn' : 'good'),
-      metric('student', 'Monitorados', risco.length, 'analytics', 'central-pedagogica'),
-      metric('file-text', 'Documentos', 'Abrir', 'fluxo escolar', 'documentos'),
+      metric('warning-circle', 'Risco alto', alto.length, 'alunos', riscoRoute, alto.length ? 'danger' : 'good'),
+      metric('trend-up', 'Risco médio', medio.length, 'alunos', riscoRoute, medio.length ? 'warn' : 'good'),
+      metric('student', 'Monitorados', risco.length, 'alunos com analytics', 'central-pedagogica'),
     ],
     quicks: [
-      quick('student', 'Alunos', 'Gestão pedagógica', 'alunos'),
-      quick('warning-circle', 'Central pedagógica', 'Risco e alertas', 'central-pedagogica'),
       quick('users-three', 'Turmas', 'Organização escolar', 'turmas'),
       quick('book-open-text', 'Diário', 'Relatório de classe', 'diario'),
+      quick('file-text', 'Documentos', 'Solicitações', 'documentos'),
       quick('megaphone', 'Comunicados', 'Comunicação escolar', 'comunicados'),
     ],
     leftTitle: 'Alunos em atenção',
-    leftItems: emRisco.slice(0, 5).map(a => item(a.aluno_nome, `${a.turma || 'Turma'} | Média ${a.media_geral ?? '-'} | Frequência ${a.frequencia_percentual ?? '-'}%`, a.nivel_risco === 'alto' ? 'alto' : 'medio', a.nivel_risco === 'alto' ? 'danger' : 'warn', 'risco')),
-    rightTitle: perfilAtual === 'Diretor' ? 'Faltas no mês' : 'Presença',
-    chartValues: perfilAtual === 'Diretor'
-      ? currentMonthAbsences(frequencias)
-      : monthLabels().map((_, i) => {
-          const mes = frequencias.filter(f => new Date(f.data).getMonth() === i);
-          if (!mes.length) return 12;
-          return (mes.filter(f => f.presente).length / mes.length) * 100;
-        }),
-    chartLabels: perfilAtual === 'Diretor' ? ['S1', 'S2', 'S3', 'S4', 'S5'] : monthLabels(),
-    footerItem: item('Leitura rápida', emRisco.length ? `${emRisco.length} aluno(s) exigem acompanhamento.` : 'Nenhum aluno em risco detectado.', emRisco.length ? 'acompanhar' : 'ok', emRisco.length ? 'warn' : 'good', 'risco'),
-    planLinks: renderPlanLinks(auth.getPerfil() === 'diretor' ? 'dashboard_diretor' : 'dashboard_coordenador'),
+    leftEmpty: 'Nenhum aluno em risco detectado.',
+    leftItems: emRisco.slice(0, 5).map(a => item(a.aluno_nome, `${a.turma || 'Turma'} | Média ${a.media_geral ?? '-'} | Frequência ${a.frequencia_percentual ?? '-'}%`, a.nivel_risco === 'alto' ? 'alto' : 'medio', a.nivel_risco === 'alto' ? 'danger' : 'warn', riscoRoute)),
+    rightTitle: diretor ? 'Faltas no mês' : 'Presença por mês',
+    chartValues: diretor ? currentMonthAbsences(frequencias) : monthlyPresence(frequencias),
+    chartOptions: diretor
+      ? { empty: 'Nenhuma falta registrada neste mês.' }
+      : { percent: true, empty: 'Ainda não há frequência registrada neste ano.' },
+    planLinks: renderPlanLinks(diretor ? 'dashboard_diretor' : 'dashboard_coordenador'),
   });
 }
 
@@ -452,51 +465,37 @@ async function renderRespDash(nome) {
   } catch {}
 
   const medias = notas.filter(n => n.media != null).map(n => Number(n.media));
-  const mediaGeral = medias.length ? (medias.reduce((a, b) => a + b, 0) / medias.length).toFixed(1) : '-';
-  const alunoNome = me?.responsavel_aluno_nome || me?.aluno_nome || 'Filho(a)';
+  const mediaGeral = medias.length ? (medias.reduce((a, b) => a + b, 0) / medias.length).toFixed(1) : '—';
+  const alunoNome = me?.responsavel_aluno_nome || me?.aluno_nome || '';
   const tarefasPendentes = tarefas.filter(t => !t.entrega).length;
+  const fq = freqInfo(freq);
 
   return shell({
-    perfil: 'Responsável',
-    title: 'Acompanhamento do aluno',
-    description: 'Veja frequência, notas, tarefas, documentos e comunicados do aluno vinculado.',
-    heroTitle: `Acompanhamento de ${alunoNome}`,
+    title: `Olá, ${firstName(nome, 'responsável')}`,
+    description: alunoNome ? `Acompanhamento de ${alunoNome}: notas, frequência e tarefas.` : 'Nenhum aluno vinculado a esta conta.',
     heroActions: [['notas', 'Ver notas'], ['justificativas', 'Justificar falta']],
-    heroText: `Olá, ${nome || 'responsável'}. Informações essenciais para agir rápido quando houver queda de desempenho, faltas ou pendências.`,
-    status: [
-      item('Aluno selecionado', alunoNome, 'vinculado', 'good'),
-      item('Frequência', `${freq.percentual}%`, freq.percentual >= 75 ? 'regular' : 'atenção', freq.percentual >= 75 ? 'good' : 'danger', 'frequencia'),
-      item('Tarefas pendentes', tarefasPendentes, tarefasPendentes ? 'acompanhar' : 'ok', tarefasPendentes ? 'warn' : 'good', 'tarefas'),
-      item('Conquistas', conquistas.length, 'histórico', '', 'ranking'),
-    ],
     metrics: [
-      metric('chart-line-up', 'Média geral', mediaGeral, 'aluno vinculado', 'notas'),
-      metric('check-circle', 'Frequência', `${freq.percentual}%`, `${freq.presentes || 0} de ${freq.total || 0} aulas`, 'frequencia', freq.percentual >= 75 ? 'good' : 'danger'),
-      metric('x-circle', 'Faltas', freq.faltas, 'registradas', 'frequencia', freq.faltas ? 'warn' : 'good'),
+      metric('chart-line-up', 'Média geral', mediaGeral, medias.length ? 'ano letivo atual' : 'sem notas lançadas', 'notas'),
+      metric('check-circle', 'Frequência', fq.value, fq.hint ?? `${freq.faltas || 0} falta(s) em ${freq.total} aulas`, 'frequencia', fq.type),
       metric('clipboard-text', 'Tarefas', tarefasPendentes, 'pendentes', 'tarefas', tarefasPendentes ? 'warn' : 'good'),
+      metric('trophy', 'Conquistas', conquistas.length, 'registradas', 'ranking'),
     ],
     quicks: [
-      quick('note-pencil', 'Justificar falta', 'Enviar comprovante', 'justificativas'),
-      quick('exam', 'Ver notas', 'Boletim', 'notas'),
-      quick('calendar-check', 'Frequência', 'Histórico', 'frequencia'),
       quick('file-text', 'Documentos', 'Solicitar declaração', 'documentos'),
       quick('megaphone', 'Comunicados', 'Avisos da escola', 'comunicados'),
+      quick('calendar-check', 'Reuniões', 'Agenda com a escola', 'reunioes'),
+      quick('calendar', 'Calendário', 'Eventos e datas', 'calendario'),
     ],
-    leftTitle: 'Resumo do aluno',
-    leftItems: [
-      item('Frequência acumulada', `${freq.presentes || 0} presenças em ${freq.total || 0} aulas.`, freq.percentual >= 75 ? 'ok' : 'atenção', freq.percentual >= 75 ? 'good' : 'danger', 'frequencia'),
-      item('Média geral', mediaGeral, mediaGeral === '-' ? 'sem nota' : 'ver', mediaGeral === '-' ? 'warn' : '', 'notas'),
-      item('Tarefas abertas', `${tarefasPendentes} pendente(s).`, tarefasPendentes ? 'acompanhar' : 'ok', tarefasPendentes ? 'warn' : 'good', 'tarefas'),
-    ],
-    rightTitle: 'Situação atual',
+    leftTitle: 'Notas recentes',
+    leftEmpty: 'Ainda não há notas lançadas neste ano.',
+    leftItems: notaItems(notas),
+    rightTitle: 'Desempenho por bimestre',
     chartValues: bimestreMedias(notas),
-    chartLabels: ['1B', '2B', '3B', '4B'],
-    footerItem: item('Leitura rápida', freq.percentual >= 75 ? 'Aluno dentro da frequência mínima.' : 'Frequência exige ação.', freq.percentual >= 75 ? 'ok' : 'atenção', freq.percentual >= 75 ? 'good' : 'danger'),
+    chartOptions: { percent: true, empty: 'Ainda não há notas lançadas neste ano.' },
   });
 }
 
 async function renderAdminDash() {
-  let met = { total_alunos: 0, total_professores: 0, total_turmas: 0, total_usuarios: 0, frequencia_media: 0 };
   let global = { total_escolas: 0, escolas_ativas: 0, acoes_hoje: 0, escolas: [] };
   let contratos = [];
 
@@ -507,9 +506,9 @@ async function renderAdminDash() {
       api.adminPlatform.dashboard().catch(() => global),
       api.adminPlatform.contratos().catch(() => []),
     ]);
-    met.total_usuarios = Number(global.total_contas || 0);
   } catch {}
 
+  const totalUsuarios = Number(global.total_contas || 0);
   const contratosNovos = contratos.filter(c => c.status === 'novo').length;
   const contratosAtivos = contratos.filter(c => ['aprovado', 'ativo', 'contratado', 'fechado'].includes(String(c.status || '').toLowerCase())).length;
   const escolasAtivas = Number(global.escolas_ativas || 0);
@@ -517,46 +516,25 @@ async function renderAdminDash() {
   const inativas = Math.max(0, totalEscolas - escolasAtivas);
 
   return shell({
-    perfil: 'Admin Global',
+    title: `Olá, ${firstName(auth.getNome(), 'admin')}`,
+    description: 'Operação multi-escola do ATLAS: escolas, usuários, contratos e auditoria.',
     heroActions: [['sa-escolas', 'Gestão de escolas'], ['sa-suporte', 'Suporte']],
-    title: 'Visão geral da operação do ATLAS',
-    description: 'Controle multi-escola, usuários, contratos, suporte, auditoria e saúde da plataforma em um único painel.',
-    heroTitle: 'Dashboard Admin Global',
-    heroText: 'Painel inicial para monitorar operação, crescimento e integridade do ambiente ATLAS com dados reais das APIs administrativas.',
-    status: [
-      item('API principal', 'Operacional', 'online', 'good'),
-      item('Escolas ativas', `${escolasAtivas}/${totalEscolas}`, totalEscolas ? 'monitorar' : 'sem dados', totalEscolas ? 'good' : 'warn', 'sa-escolas'),
-      item('Contratos novos', contratosNovos, contratosNovos ? 'analisar' : 'ok', contratosNovos ? 'warn' : 'good', 'sa-contratos'),
-      item('Ações 24h', global.acoes_hoje || 0, 'auditoria', '', 'sa-auditoria'),
-    ],
     metrics: [
       metric('buildings', 'Escolas', totalEscolas, `${escolasAtivas} ativa(s)`, 'sa-escolas', totalEscolas ? 'good' : 'warn'),
-      metric('student', 'Alunos', met.total_alunos, 'cadastrados', 'sa-usuarios'),
-      metric('users-three', 'Usuários', met.total_usuarios, 'contas registradas', 'sa-usuarios'),
+      metric('users-three', 'Usuários', totalUsuarios, 'contas registradas', 'sa-usuarios'),
       metric('file-text', 'Contratos', contratos.length, `${contratosNovos} novo(s)`, 'sa-contratos', contratosNovos ? 'warn' : 'good'),
+      metric('shield-check', 'Ações 24h', Number(global.acoes_hoje || 0), 'registradas na auditoria', 'sa-auditoria'),
     ],
     quicks: [
-      quick('buildings', 'Gestão de escolas', 'Ambientes escolares', 'sa-escolas'),
-      quick('users-three', 'Gestão de usuários', 'Acessos e perfis', 'sa-usuarios'),
-      quick('file-text', 'Contratos', 'Leads comerciais', 'sa-contratos'),
-      quick('shield-check', 'Auditoria', 'Segurança', 'sa-auditoria'),
+      quick('chart-bar', 'Analytics', 'Indicadores educacionais', 'sa-analytics'),
+      quick('cpu', 'Sistema', 'Monitoramento técnico', 'sa-sistema'),
       quick('database', 'Backups', 'Banco de dados', 'sa-backups'),
+      quick('currency-dollar', 'Financeiro', 'Cobranças e planos', 'sa-financeiro'),
     ],
     leftTitle: 'Operação recente',
     leftItems: [
-      item('Escolas na plataforma', `${totalEscolas} cadastrada(s), ${escolasAtivas} ativa(s) e ${inativas} inativa(s).`, totalEscolas ? 'ativo' : 'sem dados', totalEscolas ? 'good' : 'warn', 'sa-escolas'),
-      item('Usuários da plataforma', `${met.total_usuarios || 0} usuário(s) registrados.`, 'ativo', 'good', 'sa-usuarios'),
+      item('Escolas na plataforma', `${totalEscolas} cadastrada(s), ${escolasAtivas} ativa(s) e ${inativas} inativa(s).`, totalEscolas ? (inativas ? 'verificar' : 'ativo') : 'sem dados', totalEscolas ? (inativas ? 'warn' : 'good') : 'warn', 'sa-escolas'),
       item('Contratos comerciais', `${contratos.length} lead(s), ${contratosNovos} novo(s) e ${contratosAtivos} ativo(s).`, contratosNovos ? 'analisar' : 'ok', contratosNovos ? 'warn' : 'good', 'sa-contratos'),
-      item('Frequência média', `${met.frequencia_media || 0}% na rede.`, met.frequencia_media >= 75 ? 'ok' : 'atenção', met.frequencia_media >= 75 ? 'good' : 'warn', 'sa-analytics'),
     ],
-    rightTitle: 'Rendimento real',
-    chartValues: [
-      { label: 'Escolas', value: totalEscolas, display: `${totalEscolas} escola(s)`, hint: `${escolasAtivas} ativa(s)` },
-      { label: 'Alunos', value: Number(met.total_alunos || 0), display: `${met.total_alunos || 0} aluno(s)`, hint: 'base administrativa' },
-      { label: 'Usuários', value: Number(met.total_usuarios || 0), display: `${met.total_usuarios || 0} usuário(s)`, hint: 'contas criadas' },
-      { label: 'Contratos', value: contratos.length, display: `${contratos.length} lead(s)`, hint: `${contratosNovos} novo(s)` },
-      { label: 'Freq.', value: Number(met.frequencia_media || 0), display: `${met.frequencia_media || 0}%`, hint: 'média da rede' },
-    ],
-    footerItem: item('Leitura rápida', 'Passe o mouse sobre cada barra para ver o valor real usado no gráfico.', 'interativo', 'good'),
   });
 }

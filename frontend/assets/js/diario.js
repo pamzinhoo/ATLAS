@@ -1,6 +1,17 @@
 import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+function fmtData(value) {
+  const m = String(value ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(value ?? '');
+}
+
 export async function renderDiario() {
   let turmas = [];
   try { turmas = await api.admin.minhasTurmas(); } catch {}
@@ -36,8 +47,8 @@ export async function renderDiario() {
         </div>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button class="btn btn-secondary" id="btn-carregar-diario">Carregar Registros</button>
-        <button class="btn btn-primary" id="btn-pdf-diario">Baixar PDF</button>
+        <button class="btn btn-primary" id="btn-carregar-diario">Carregar Registros</button>
+        <button class="btn btn-secondary" id="btn-pdf-diario">Baixar PDF</button>
       </div>
     </div>
     <div id="diario-form" class="card" style="display:none;margin-bottom:16px">
@@ -93,24 +104,24 @@ async function carregarDiario() {
 
     const todos = await api.get(`/diario/?turma_id=${turmaId}&disciplina_id=${discId}`);
     hist.innerHTML = `
-      <div class="section-title" style="margin-top:16px">HISTÓRICO</div>
-      ${todos.length === 0 ? '<p style="color:var(--text-light)">Nenhum registro.</p>' : ''}
+      <div class="section-title" style="margin-top:16px">Histórico</div>
+      ${todos.length === 0 ? '<p style="color:var(--text-light)">Nenhum registro ainda para esta turma e disciplina.</p>' : `
       <div class="table-wrap">
         <table>
           <thead><tr><th>Data</th><th>Aula</th><th>Autor</th><th>Conteúdo</th><th>Obs.</th></tr></thead>
           <tbody>
             ${todos.map(e => `<tr>
-              <td>${e.data}</td>
-              <td>${e.aula_numero || '-'}</td>
-              <td>${e.autor_nome || '-'}</td>
-              <td>${e.conteudo_ministrado}</td>
-              <td style="font-size:12px;color:var(--text-light)">${e.observacoes || '-'}</td>
+              <td>${esc(fmtData(e.data))}</td>
+              <td>${esc(e.aula_numero || '-')}</td>
+              <td>${esc(e.autor_nome || '-')}</td>
+              <td>${esc(e.conteudo_ministrado)}</td>
+              <td style="font-size:12px;color:var(--text-light)">${esc(e.observacoes || '-')}</td>
             </tr>`).join('')}
           </tbody>
         </table>
-      </div>`;
+      </div>`}`;
   } catch (e) {
-    hist.innerHTML = `<p style="color:#dc2626">Erro: ${e.message}</p>`;
+    hist.innerHTML = `<p style="color:#dc2626">Erro: ${esc(e.message)}</p>`;
   }
 }
 

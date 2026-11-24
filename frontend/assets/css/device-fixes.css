@@ -268,3 +268,135 @@ body:not(.dark-mode) .login-error {
   .auth-arrow { top: 28px !important; transform: none !important; }
   .auth-arrow:hover { transform: scale(1.04) !important; }
 }
+
+/* 13.1 — Dashboard: topo e "hero" viraram um bloco só (título, descrição,
+   ações e busca). Sem a coluna de status ao lado, o hero ocupa 1 coluna. */
+.atlas-dash .atlas-dash-hero.atlas-dash-hero--single {
+  display: block !important;
+  margin: 0 0 14px !important;
+}
+.atlas-dash .atlas-dash-hero--single .atlas-dash-hero-panel {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 340px) !important;
+  align-items: start !important;
+  gap: 16px 24px !important;
+  min-height: 0 !important;
+  padding: 20px 22px !important;
+  overflow: visible !important;
+}
+.atlas-dash .atlas-dash-hero--single h2 {
+  margin: 0 0 6px !important;
+  font-size: 26px !important;
+  line-height: 1.15 !important;
+}
+.atlas-dash .atlas-dash-hero--single p {
+  margin: 0 !important;
+  font-size: 14px !important;
+}
+.atlas-dash .atlas-dash-hero--single .atlas-dash-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  margin-top: 14px !important;
+}
+.atlas-dash .atlas-dash-hero--single .atlas-dash-search {
+  position: relative !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+/* 13.2 — Dashboard: até 4 atalhos por perfil; painel único quando não há
+   gráfico (admin); barras sem dado não ganham altura mínima falsa. */
+.atlas-dash .atlas-dash-quick-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+.atlas-dash .atlas-dash-content-grid {
+  align-items: start !important;
+}
+.atlas-dash .atlas-dash-content-grid .atlas-dash-panel {
+  min-height: 0 !important;
+}
+.atlas-dash .atlas-dash-content-grid.is-single {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.atlas-dash .atlas-dash-bar.is-empty .atlas-dash-bar-fill {
+  min-height: 0 !important;
+  height: 0 !important;
+  box-shadow: none !important;
+}
+.atlas-dash .atlas-dash-panel > .atlas-dash-empty {
+  margin: 14px !important;
+  padding: 18px !important;
+  border-radius: 8px !important;
+  text-align: center !important;
+  line-height: 1.45 !important;
+}
+.atlas-dash .atlas-dash-chart-empty {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 110px !important;
+}
+/* Poucas barras (ex.: 1 mês com registro) não viram um bloco de largura total. */
+.atlas-dash .atlas-dash-chart {
+  justify-content: center !important;
+}
+.atlas-dash .atlas-dash-bar {
+  max-width: 96px !important;
+}
+/* Grade de métricas acompanha a quantidade real de cards (2 a 4). */
+.atlas-dash .atlas-dash-grid[style*="--dash-cols"] {
+  grid-template-columns: repeat(var(--dash-cols), minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 1100px) {
+  .atlas-dash .atlas-dash-hero--single .atlas-dash-hero-panel {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .atlas-dash .atlas-dash-grid[style*="--dash-cols"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* 13.3 — Celular: métricas e ações rápidas em 2 colunas (antes 1 coluna e a
+   página passava de 2.600px). */
+@media (max-width: 768px) {
+  .atlas-dash .atlas-dash-grid,
+  .atlas-dash .atlas-dash-grid[style*="--dash-cols"],
+  .atlas-dash .atlas-dash-quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .atlas-dash .atlas-dash-grid > .atlas-dash-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1 !important;
+  }
+  .atlas-dash .atlas-dash-card {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 11px !important;
+  }
+  .atlas-dash .atlas-dash-card .atlas-dash-icon {
+    grid-row: auto !important;
+    width: 28px !important;
+    height: 28px !important;
+    margin-bottom: 6px !important;
+  }
+  .atlas-dash .atlas-dash-quick {
+    padding: 11px !important;
+  }
+  .atlas-dash .atlas-dash-hero--single .atlas-dash-hero-panel {
+    padding: 16px !important;
+    gap: 14px !important;
+  }
+  .atlas-dash .atlas-dash-hero--single h2 {
+    font-size: 22px !important;
+  }
+}
+
+/* 13.4 — Comunicados: o botão de excluir só aparecia no :hover do card, então
+   em telas de toque (sem hover) ficava invisível e inclicável. */
+@media (hover: none) {
+  .aviso-card.can-delete .btn-del-comunicado,
+  .btn-del-comunicado {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+}

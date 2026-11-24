@@ -9,12 +9,24 @@ function esc(value) {
 }
 
 const labIcon = (tipo) => ({
-  informatica: 'PC',
-  notebooks: 'NB',
-  tablets: 'TB',
-  quadra: 'QD',
-  ciencias: 'CI',
-}[tipo] || 'ES');
+  informatica: 'cpu',
+  notebooks: 'cpu',
+  tablets: 'cpu',
+  quadra: 'trophy',
+  ciencias: 'flask',
+}[tipo] || 'calendar-check');
+
+const LAB_TIPO_LABEL = {
+  informatica: 'Informática',
+  notebooks: 'Notebooks',
+  tablets: 'Tablets',
+  quadra: 'Quadra',
+  ciencias: 'Ciências',
+};
+
+const PERFIL_LABEL = {
+  professor: 'Professor', coordenador: 'Coordenação', diretor: 'Direção', admin: 'Admin', aluno: 'Aluno', responsavel: 'Responsável',
+};
 
 export async function renderLaboratorios() {
   const isProfessor = ['professor', 'coordenador', 'diretor', 'admin'].includes(auth.getPerfil());
@@ -116,9 +128,9 @@ async function initLaboratorios(today) {
     if (list) {
       list.innerHTML = labs.map(l => `
         <div class="aviso-card" style="border-left-color:${l.tipo === 'informatica' ? '#3498db' : l.tipo === 'quadra' ? '#f59e0b' : '#27ae60'}">
-          <div style="font-size:28px;margin-bottom:6px;font-weight:800;color:var(--primary)">${labIcon(l.tipo)}</div>
+          <div style="font-size:28px;margin-bottom:6px;color:var(--primary)"><i class="ph ph-${labIcon(l.tipo)}" aria-hidden="true"></i></div>
           <div class="aviso-title">${esc(l.nome)}</div>
-          <div class="aviso-meta">${esc(l.tipo)} · Cap: ${esc(l.capacidade || '-')} alunos</div>
+          <div class="aviso-meta">${LAB_TIPO_LABEL[l.tipo] ? `${esc(LAB_TIPO_LABEL[l.tipo])} · ` : ''}Capacidade: ${esc(l.capacidade || '-')} alunos</div>
           ${l.descricao ? `<div class="aviso-body">${esc(l.descricao)}</div>` : ''}
         </div>`).join('');
     }
@@ -156,7 +168,7 @@ async function loadReservas(labId, data) {
               <tr>
                 <td>${esc(r.horario_inicio)} - ${esc(r.horario_fim)}</td>
                 <td>${esc(r.solicitante_nome || 'Usuário ' + r.professor_id)}</td>
-                <td>${esc(r.solicitante_perfil || '-')}</td>
+                <td>${esc(PERFIL_LABEL[r.solicitante_perfil] || r.solicitante_perfil || '-')}</td>
                 <td>${esc(r.objetivo || '-')}</td>
                 <td><span class="badge ${r.status === 'confirmada' ? 'badge-green' : 'badge-red'}">${esc(r.status)}</span></td>
                 <td>${r.status === 'confirmada' ? `<button class="btn btn-danger btn-sm btn-cancelar-reserva" data-id="${esc(r.id)}">Cancelar</button>` : '-'}</td>

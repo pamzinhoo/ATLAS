@@ -2802,15 +2802,16 @@ select:focus,
   background: rgba(47,128,201,.12) !important;
   color: #5aa9e6 !important;
 }
-.func-feature,
-.quick-card,
-.contact-card,
-.cal-day,
-.sched-cell,
-.biblio-toolbar,
-.cantina-panel,
-.cantina-legal,
-.cantina-note {
+/* Fundo escuro só no tema escuro (antes vazava para o tema claro). */
+body.dark-mode .func-feature,
+body.dark-mode .quick-card,
+body.dark-mode .contact-card,
+body.dark-mode .cal-day,
+body.dark-mode .sched-cell,
+body.dark-mode .biblio-toolbar,
+body.dark-mode .cantina-panel,
+body.dark-mode .cantina-legal,
+body.dark-mode .cantina-note {
   background: rgba(13,22,38,.72) !important;
   border-color: #20344f !important;
   color: #edf5ff !important;

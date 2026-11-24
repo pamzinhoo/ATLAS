@@ -33,8 +33,13 @@ async function renderVerNotas() {
     grouped[key].bimestres[n.bimestre] = n;
   }
 
+  const primeiroNome = String(auth.user?.responsavel_aluno_nome || '').trim().split(/\s+/)[0];
+  const titulo = auth.getPerfil() === 'responsavel'
+    ? (primeiroNome ? `Notas de ${esc(primeiroNome)}` : 'Notas do aluno')
+    : 'Minhas notas';
+
   return `
-    <div class="section-title">MINHAS NOTAS</div>
+    <div class="section-title">${titulo}</div>
     <p style="margin-bottom:16px;font-size:13px;color:var(--text-light)">Ano letivo ${new Date().getFullYear()}</p>
     ${notas.length === 0 ? '<p style="color:var(--text-light)">Nenhuma nota lançada.</p>' : `
     <div class="table-wrap">
@@ -63,10 +68,10 @@ async function renderVerNotas() {
           }).join('')}
         </tbody>
       </table>
-    </div>`}
+    </div>
     <div style="margin-top:16px">
       <button class="btn btn-primary" onclick="downloadBoletim()">Baixar Boletim PDF</button>
-    </div>`;
+    </div>`}`;
 }
 
 async function renderLancarNotas() {

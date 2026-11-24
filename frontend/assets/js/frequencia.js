@@ -15,6 +15,11 @@ export async function renderFrequência() {
   return renderVerFrequência();
 }
 
+function nomeAlunoVinculado() {
+  const nome = String(auth.user?.responsavel_aluno_nome || '').trim().split(/\s+/)[0];
+  return nome || '';
+}
+
 async function renderVerFrequência() {
   let freq = { total: 0, presentes: 0, faltas: 0, percentual: 100 };
   let registros = [];
@@ -25,13 +30,18 @@ async function renderVerFrequência() {
   } catch {}
 
   const cor = freq.percentual >= 75 ? 'green' : freq.percentual >= 60 ? 'mid' : 'low';
+  const semAulas = !Number(freq.total) && !registros.length;
+  const nomeAluno = nomeAlunoVinculado();
+  const titulo = auth.getPerfil() === 'responsavel'
+    ? (nomeAluno ? `Frequência de ${esc(nomeAluno)}` : 'Frequência do aluno')
+    : 'Minha frequência';
 
   return `
-    <div class="section-title">MINHA FREQUÊNCIA</div>
+    <div class="section-title">${titulo}</div>
     <div class="dash-grid" style="margin-bottom:20px">
       <div class="dash-card">
         <div class="dc-icon"><i class="ph ph-chart-bar"></i></div>
-        <div class="dc-value" style="color:${freq.percentual>=75?'#16a34a':'#dc2626'}">${freq.percentual}%</div>
+        <div class="dc-value" style="color:${semAulas ? 'var(--text-light)' : freq.percentual>=75?'#16a34a':'#dc2626'}">${semAulas ? '—' : `${freq.percentual}%`}</div>
         <div class="dc-label">Percentual</div>
       </div>
       <div class="dash-card">
@@ -45,15 +55,16 @@ async function renderVerFrequência() {
         <div class="dc-label">Faltas</div>
       </div>
     </div>
+    ${semAulas ? '<p style="color:var(--text-light);margin-bottom:20px">Sem aulas registradas ainda.</p>' : `
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
       <span style="font-size:13px;font-weight:600;min-width:80px">${freq.percentual}%</span>
       <div class="freq-bar-wrap" style="flex:1">
         <div class="freq-bar ${cor}" style="width:${freq.percentual}%"></div>
       </div>
       <span style="font-size:12px;color:var(--text-light)">${freq.percentual >= 75 ? '<i class="ph ph-check-circle"></i> Regular' : '<i class="ph ph-warning-circle"></i> Abaixo do mínimo'}</span>
-    </div>
+    </div>`}
     ${registros.length ? `
-    <div class="section-title">HISTÓRICO</div>
+    <div class="section-title">Histórico</div>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Data</th><th>Disciplina</th><th>Situação</th></tr></thead>
@@ -209,7 +220,7 @@ async function renderJustificativas() {
 
   return `
     <div class="section-title">JUSTIFICATIVAS</div>
-    <p style="color:var(--text-light)">Justificativas de falta devem ser enviadas pelo responsavel vinculado ou por um professor.</p>`;
+    <p style="color:var(--text-light)">Justificativas de falta devem ser enviadas pelo responsável vinculado ou por um professor.</p>`;
 }
 
 async function renderAdministracaoJustificativas() {
@@ -237,7 +248,7 @@ async function renderAdministracaoJustificativas() {
     ${justs.length === 0 ? '<p style="color:var(--text-light)">Nenhuma justificativa enviada.</p>' : `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Aluno</th><th>Descricao</th><th>Status</th><th>Data</th><th>Acoes</th></tr></thead>
+        <thead><tr><th>Aluno</th><th>Descrição</th><th>Status</th><th>Data</th><th>Ações</th></tr></thead>
         <tbody>
           ${justs.map(j => `
             <tr>
@@ -282,7 +293,7 @@ async function renderEnviarJustificativaEscola() {
       }
       try {
         await api.frequencia.criarJustificativa({ aluno_id: alunoId, descricao });
-        alert('Justificativa enviada para a Administracao.');
+        alert('Justificativa enviada. A coordenação ou a direção vai avaliá-la.');
         window.atlasNav?.('justificativas');
       } catch (e) { alert(e.message); }
     });
@@ -306,7 +317,7 @@ async function renderEnviarJustificativaEscola() {
       </div>
       <button class="btn btn-primary" id="btn-criar-justificativa">Registrar justificativa</button>
     </div>
-    <p style="color:var(--text-light);font-size:13px">A justificativa fica pendente para Coordenação, Direção ou Admin avaliar na aba Administração.</p>`;
+    <p style="color:var(--text-light);font-size:13px">A coordenação ou a direção vai avaliar a justificativa.</p>`;
 }
 
 async function renderEnviarJustificativaResponsavel() {
@@ -323,15 +334,17 @@ async function renderEnviarJustificativaResponsavel() {
       }
       try {
         await api.frequencia.criarJustificativa({ descricao: `Data da falta: ${formatDate(dataFalta)}\n${descricao}` });
-        alert('Justificativa enviada para a Administracao.');
+        alert('Justificativa enviada. A coordenação ou a direção vai avaliá-la.');
         window.atlasNav?.('justificativas');
       } catch (e) { alert(e.message); }
     });
   }, 100);
 
+  const nomeAluno = esc(auth.user?.responsavel_aluno_nome || '');
   return `
     <div class="section-title">ENVIAR JUSTIFICATIVA</div>
     <div style="margin-bottom:16px;padding:14px;border:1px solid var(--border);border-radius:8px;background:var(--bg)">
+      <p style="margin:0 0 12px;font-size:14px"><i class="ph ph-student" aria-hidden="true"></i> Aluno: <strong>${nomeAluno || 'aluno vinculado'}</strong></p>
       <div class="field" style="margin-bottom:12px">
         <label>Data da falta</label>
         <input type="date" id="just-data" value="${new Date().toISOString().split('T')[0]}">
@@ -340,13 +353,13 @@ async function renderEnviarJustificativaResponsavel() {
         <label>Justificativa</label>
         <textarea id="just-descricao" rows="3" placeholder="Descreva o motivo da falta..."></textarea>
       </div>
-      <button class="btn btn-primary" id="btn-criar-justificativa">Registrar justificativa</button>
+      <button class="btn btn-primary" id="btn-criar-justificativa">Enviar justificativa</button>
     </div>
-    <div class="section-title">HISTORICO</div>
+    <div class="section-title">${nomeAluno ? `Histórico de ${nomeAluno}` : 'Histórico'}</div>
     ${justs.length === 0 ? '<p style="color:var(--text-light)">Nenhuma justificativa enviada.</p>' : `
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Descricao</th><th>Status</th><th>Data</th></tr></thead>
+        <thead><tr><th>Descrição</th><th>Status</th><th>Data</th></tr></thead>
         <tbody>
           ${justs.map(j => `
             <tr>

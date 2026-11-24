@@ -32,14 +32,18 @@ function statusBadge(status) {
     em_atendimento: 'badge-yellow',
     concluido: 'badge-green',
   };
-  return `<span class="badge ${map[status] || 'badge-blue'}">${esc(status || '-')}</span>`;
+  const labels = {
+    aberto: 'Aberto', andamento: 'Em andamento', resolvido: 'Resolvido', encerrado: 'Encerrado',
+    pendente: 'Pendente', agendado: 'Agendado', em_atendimento: 'Em atendimento', concluido: 'Concluído',
+  };
+  return `<span class="badge ${map[status] || 'badge-blue'}">${esc(labels[status] || status || '-')}</span>`;
 }
 
 const SAUDE_STATUS_LABELS = {
   pendente: 'Pendente',
   agendado: 'Agendado',
   em_atendimento: 'Em atendimento',
-  concluido: 'Concluido',
+  concluido: 'Concluído',
 };
 
 function refresh(route) {
@@ -68,7 +72,7 @@ export async function renderPrompt3Suporte() {
       const prioridade = (document.getElementById('p3-ticket-prioridade')?.value || 'media').toLowerCase();
       const pessoal = !!document.getElementById('p3-ticket-pessoal')?.checked;
       if (!titulo || !categoria || !descricao) {
-        alert('Preencha titulo, categoria e descricao.');
+        alert('Preencha título, categoria e descrição.');
         return;
       }
       btn.dataset.busy = '1';
@@ -95,7 +99,7 @@ export async function renderPrompt3Suporte() {
     <div class="card">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Protocolo</th><th>Titulo</th><th>Categoria</th><th>Prioridade</th><th>Status</th><th>Descricao</th></tr></thead>
+          <thead><tr><th>Protocolo</th><th>Título</th><th>Categoria</th><th>Prioridade</th><th>Status</th><th>Descrição</th></tr></thead>
           <tbody>
             ${tickets.map(t => `
               <tr>
@@ -113,13 +117,13 @@ export async function renderPrompt3Suporte() {
     </div>
     <div class="modal-overlay" id="p3-ticket-modal">
       <div class="modal" style="max-width:640px">
-        <div class="modal-header"><h3>Abrir ticket para o Admin</h3><button class="modal-close" id="p3-ticket-modal-close">x</button></div>
+        <div class="modal-header"><h3>Abrir ticket para o Admin</h3><button class="modal-close" id="p3-ticket-modal-close" aria-label="Fechar">✕</button></div>
         <div class="form-row">
-          <div class="field"><label>Prioridade</label><select id="p3-ticket-prioridade"><option value="baixa">Baixa</option><option value="media" selected>Media</option><option value="alta">Alta</option><option value="critica">Critica</option></select></div>
-          <div class="field"><label>Categoria</label><input id="p3-ticket-categoria" placeholder="Login, Cantina, Comunicacao..."></div>
-          <div class="field" style="grid-column:1/-1"><label>Titulo</label><input id="p3-ticket-titulo" placeholder="Resumo do problema"></div>
-          <div class="field" style="grid-column:1/-1"><label>Descricao</label><textarea id="p3-ticket-desc" rows="5" placeholder="Explique o problema com detalhes"></textarea></div>
-          <div class="field" style="grid-column:1/-1"><label style="display:flex;align-items:center;gap:8px;font-weight:normal"><input type="checkbox" id="p3-ticket-pessoal" style="width:auto"> Assunto pessoal (o diretor da escola nao vera este ticket, so o suporte ATLAS)</label></div>
+          <div class="field"><label>Prioridade</label><select id="p3-ticket-prioridade"><option value="baixa">Baixa</option><option value="media" selected>Média</option><option value="alta">Alta</option><option value="critica">Crítica</option></select></div>
+          <div class="field"><label>Categoria</label><input id="p3-ticket-categoria" placeholder="Login, Cantina, Comunicação..."></div>
+          <div class="field" style="grid-column:1/-1"><label>Título</label><input id="p3-ticket-titulo" placeholder="Resumo do problema"></div>
+          <div class="field" style="grid-column:1/-1"><label>Descrição</label><textarea id="p3-ticket-desc" rows="5" placeholder="Explique o problema com detalhes"></textarea></div>
+          <div class="field" style="grid-column:1/-1"><label style="display:flex;align-items:center;gap:8px;font-weight:normal"><input type="checkbox" id="p3-ticket-pessoal" style="width:auto"> Assunto pessoal (o diretor da escola não verá este ticket, só o suporte ATLAS)</label></div>
         </div>
         <button class="btn btn-primary" id="btn-p3-ticket-save" style="width:100%;margin-top:12px">Enviar ticket</button>
       </div>
@@ -150,7 +154,7 @@ export async function renderPrompt3AdminSuporte() {
     <div class="card">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Protocolo</th><th>Titulo / Descricao</th><th>Categoria</th><th>Prioridade</th><th>Status</th><th>Resposta admin</th><th>Acoes</th></tr></thead>
+          <thead><tr><th>Protocolo</th><th>Título / Descrição</th><th>Categoria</th><th>Prioridade</th><th>Status</th><th>Resposta admin</th><th>Ações</th></tr></thead>
           <tbody>
             ${tickets.map(t => `
               <tr>
@@ -185,12 +189,11 @@ export async function renderPrompt3Atualizacoes() {
   }, 50);
 
   return `
-    <div class="page-header"><h2>Atualizacoes do Sistema</h2></div>
+    <div class="page-header"><h2>Atualizações do Sistema</h2></div>
     <div class="card">
-      <p style="color:var(--text-light);margin-bottom:14px">Central de aviso. Não instala nada.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Versao</th><th>Titulo</th><th>Descricao</th><th>Data de implementacao</th><th>Acoes</th></tr></thead>
+          <thead><tr><th>Versão</th><th>Título</th><th>Descrição</th><th>Data de implementação</th><th>Ações</th></tr></thead>
           <tbody>
             ${updates.map(u => `
               <tr>
@@ -200,7 +203,7 @@ export async function renderPrompt3Atualizacoes() {
                 <td>${esc(u.data_implementacao || '-')}</td>
                 <td><button class="btn btn-secondary btn-sm" data-p3-update-read="${u.id}">Marcar como lida</button></td>
               </tr>
-            `).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:24px">Nenhuma atualizacao publicada.</td></tr>'}
+            `).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:24px">Nenhuma atualização publicada.</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -218,7 +221,7 @@ export async function renderPrompt3AdminAtualizacoes() {
       const descricao = document.getElementById('p3-upd-desc')?.value?.trim();
       const dataImplementacao = document.getElementById('p3-upd-data')?.value;
       if (!versao || !titulo || !descricao || !dataImplementacao) {
-        alert('Informe versao, titulo, descricao e data.');
+        alert('Informe versão, título, descrição e data.');
         return;
       }
       try {
@@ -230,7 +233,7 @@ export async function renderPrompt3AdminAtualizacoes() {
       }
     });
     document.querySelectorAll('[data-p3-update-delete]').forEach(btn => btn.addEventListener('click', async () => {
-      if (!(await notify.confirm('Excluir este aviso de atualizacao?', { title: 'Excluir atualização', danger: true, confirmText: 'Excluir' }))) return;
+      if (!(await notify.confirm('Excluir este aviso de atualização?', { title: 'Excluir atualização', danger: true, confirmText: 'Excluir' }))) return;
       try {
         await api.adminPlatform.excluirAtualizacao(btn.dataset.p3UpdateDelete);
         notify.success('Aviso de atualização excluído.');
@@ -242,20 +245,20 @@ export async function renderPrompt3AdminAtualizacoes() {
   }, 50);
 
   return `
-    <div class="page-header"><h2>Central de Atualizacoes</h2></div>
+    <div class="page-header"><h2>Central de Atualizações</h2></div>
     <div class="card" style="margin-bottom:16px">
       <div class="form-row">
-        <div class="field"><label>Versao</label><input id="p3-upd-versao" placeholder="Ex: 2.1.0"></div>
-        <div class="field"><label>Titulo</label><input id="p3-upd-titulo" placeholder="Nova atualizacao"></div>
-        <div class="field"><label>Data de implementacao</label><input id="p3-upd-data" type="date"></div>
-        <div class="field" style="grid-column:1/-1"><label>Descricao</label><textarea id="p3-upd-desc" rows="4" placeholder="O que mudou nesta versao"></textarea></div>
+        <div class="field"><label>Versão</label><input id="p3-upd-versao" placeholder="Ex: 2.1.0"></div>
+        <div class="field"><label>Título</label><input id="p3-upd-titulo" placeholder="Nova atualização"></div>
+        <div class="field"><label>Data de implementação</label><input id="p3-upd-data" type="date"></div>
+        <div class="field" style="grid-column:1/-1"><label>Descrição</label><textarea id="p3-upd-desc" rows="4" placeholder="O que mudou nesta versão"></textarea></div>
       </div>
       <button class="btn btn-primary" id="btn-p3-update-add">Publicar aviso</button>
     </div>
     <div class="card">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Versao</th><th>Titulo</th><th>Descricao</th><th>Implementacao</th><th>Publicado em</th><th>Acoes</th></tr></thead>
+          <thead><tr><th>Versão</th><th>Título</th><th>Descrição</th><th>Implementação</th><th>Publicado em</th><th>Ações</th></tr></thead>
           <tbody>
             ${updates.map(u => `
               <tr>
@@ -318,8 +321,8 @@ export async function renderPrompt3Saude() {
   }, 50);
 
   const headers = isGestor
-    ? '<th>Data</th><th>Protocolo</th><th>Solicitante</th><th>Turma</th><th>Categoria</th><th>Descricao</th><th>Status</th><th>Acoes</th>'
-    : '<th>Data</th><th>Protocolo</th><th>Categoria</th><th>Descricao</th><th>Status</th>';
+    ? '<th>Data</th><th>Protocolo</th><th>Solicitante</th><th>Turma</th><th>Categoria</th><th>Descrição</th><th>Status</th><th>Ações</th>'
+    : '<th>Data</th><th>Protocolo</th><th>Categoria</th><th>Descrição</th><th>Status</th>';
 
   const statusOptions = (current) => Object.entries(SAUDE_STATUS_LABELS)
     .map(([value, label]) => `<option value="${value}" ${current === value ? 'selected' : ''}>${label}</option>`)
@@ -343,12 +346,12 @@ export async function renderPrompt3Saude() {
   ).join('');
 
   return `
-    <div class="page-header"><h2>Saude</h2></div>
+    <div class="page-header"><h2>Saúde</h2></div>
     ${canCreate ? `
       <div class="card" style="margin-bottom:16px">
         <div class="form-row">
-          <div class="field"><label>Categoria</label><select id="p3-saude-categoria"><option value="acolhimento">Acolhimento</option><option value="emocional">Apoio emocional</option><option value="orientacao">Orientacao</option><option value="urgencia">Urgencia</option></select></div>
-          <div class="field" style="grid-column:1/-1"><label>Descricao</label><textarea id="p3-saude-desc" rows="5" placeholder="Descreva o motivo do chamado"></textarea></div>
+          <div class="field"><label>Categoria</label><select id="p3-saude-categoria"><option value="acolhimento">Acolhimento</option><option value="emocional">Apoio emocional</option><option value="orientacao">Orientação</option><option value="urgencia">Urgência</option></select></div>
+          <div class="field" style="grid-column:1/-1"><label>Descrição</label><textarea id="p3-saude-desc" rows="5" placeholder="Descreva o motivo do chamado"></textarea></div>
         </div>
         <button class="btn btn-primary" id="btn-p3-saude-enviar">Enviar chamado</button>
       </div>
@@ -366,15 +369,17 @@ export async function renderPrompt3Saude() {
 export async function renderPrompt3CaixaEntrada() {
   let data = { notificacoes: [] };
   try { data = await api.comunicados.notificacoes(); } catch {}
-  if ((data.notificacoes || []).some(item => !item.lida)) {
-    try {
-      await api.comunicados.marcarTodasLidas();
-      data.notificacoes = (data.notificacoes || []).map(item => ({ ...item, lida: true }));
-      window.dispatchEvent(new CustomEvent('atlas:notificacoes-atualizadas'));
-    } catch {}
-  }
+  // Desenha com o estado de leitura original (selo "Nova") e so depois marca
+  // tudo como lido no servidor.
+  const temNaoLidas = (data.notificacoes || []).some(item => !item.lida);
 
   setTimeout(async () => {
+    if (temNaoLidas) {
+      try {
+        await api.comunicados.marcarTodasLidas();
+        window.dispatchEvent(new CustomEvent('atlas:notificacoes-atualizadas'));
+      } catch {}
+    }
     document.querySelectorAll('[data-p3-notif-link]').forEach(btn => btn.addEventListener('click', async () => {
       try { await api.comunicados.marcarLida(btn.dataset.p3NotifLink); } catch {}
       const target = btn.dataset.route || 'avisos';
@@ -416,6 +421,6 @@ export async function renderPrompt3CaixaEntrada() {
               <button class="btn btn-sm btn-del-notificacao" data-id="${item.id}" style="background:#fee2e2;color:#dc2626;flex-shrink:0" title="Excluir notificação" aria-label="Excluir notificação"><i class="ph ph-trash"></i></button>
             </div>
           `).join('')}</div>`
-        : '<p style="color:var(--text-light)">Nenhum aviso novo.</p>'}
+        : '<p style="color:var(--text-light)">Nenhuma notificação por aqui.</p>'}
     </div>`;
 }
