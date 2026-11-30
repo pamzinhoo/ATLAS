@@ -400,3 +400,28 @@ body:not(.dark-mode) .login-error {
     pointer-events: auto !important;
   }
 }
+
+/* 13.5 — Cartão "Saldo de tickets" (cantina) e cabeçalho dos dias (cronograma):
+   usavam var(--primary), que no tema escuro vira azul claro, com texto branco
+   por cima (contraste ~2). E o <small> do saldo herdava um cinza global
+   (contraste 1,8 no tema claro). Fundo azul escuro fixo e texto branco nos
+   dois temas. */
+.cantina-balance,
+body.dark-mode .cantina-balance,
+.sched-col-header,
+body.dark-mode .sched-col-header {
+  background: #17365c !important;
+  color: #ffffff !important;
+}
+.cantina-balance span,
+.cantina-balance strong,
+.cantina-balance small,
+body.dark-mode .cantina-balance span,
+body.dark-mode .cantina-balance strong,
+body.dark-mode .cantina-balance small,
+body:not(.dark-mode) .card .cantina-balance small,
+body:not(.dark-mode) .card .cantina-balance span {
+  color: #ffffff !important;
+}
+.cantina-balance span,
+.cantina-balance small { opacity: .9; }

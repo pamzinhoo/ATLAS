@@ -1,4 +1,4 @@
-const CACHE = 'atlas-v38';
+const CACHE = 'atlas-v39';
 const ASSETS = [
   '/',
   '/index.html',

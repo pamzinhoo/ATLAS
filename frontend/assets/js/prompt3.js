@@ -375,17 +375,29 @@ export async function renderPrompt3CaixaEntrada() {
 
   setTimeout(() => {
     // Marca como lido em segundo plano: os cliques abaixo ficam ativos na hora,
-    // sem esperar o servidor. Depois troca os selos "Nova" por "Lida" no proprio
-    // DOM, que e o que o router guarda em cache ao sair da tela.
+    // sem esperar o servidor. O selo "Nova" continua visivel durante esta
+    // visita; quando a pessoa sai da tela, ele vira "Lida" nos nos que o router
+    // guarda em cache, para nao reaparecer ao voltar.
     if (temNaoLidas) {
+      const badges = Array.from(document.querySelectorAll('[data-p3-inbox-badge="nova"]'));
       api.comunicados.marcarTodasLidas()
         .then(() => {
           window.dispatchEvent(new CustomEvent('atlas:notificacoes-atualizadas'));
-          document.querySelectorAll('[data-p3-inbox-badge="nova"]').forEach(el => {
+          const marcarComoLidas = () => badges.forEach(el => {
             el.className = 'badge badge-gray';
             el.textContent = 'Lida';
             el.dataset.p3InboxBadge = 'lida';
           });
+          // Detecta a saida da tela pela remocao dos nos (cobre navegacao
+          // normal e a que reaproveita o cache do router, que nao emite evento).
+          const container = document.getElementById('page-content');
+          if (!container || !badges.length) return;
+          const obs = new MutationObserver(() => {
+            if (badges[0].isConnected) return;
+            obs.disconnect();
+            marcarComoLidas();
+          });
+          obs.observe(container, { childList: true });
         })
         .catch(() => {});
     }
