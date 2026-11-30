@@ -1,11 +1,5 @@
 import { api } from './api.js';
 
-const ADMIN_SESSION_MS = 10 * 60 * 1000;
-
-function isAdminUser(user = {}) {
-  return String(user?.perfil || '').toLowerCase() === 'admin';
-}
-
 function persistableUser(user = {}) {
   const { codigo_responsavel, access_token_responsavel, ...safeUser } = user || {};
   return safeUser;
@@ -64,9 +58,6 @@ export const auth = {
       impersonated_by: data.impersonated_by || null,
       suporte_sessao_id: data.suporte_sessao_id || null,
     };
-    if (isAdminUser(this.user)) {
-      this.user.admin_session_expires_at = Date.now() + ADMIN_SESSION_MS;
-    }
     store.setItem('atlas_user', JSON.stringify(persistableUser(this.user)));
   },
 
@@ -84,12 +75,9 @@ export const auth = {
     if (raw) {
       try {
         const stored = JSON.parse(raw);
-        if (isAdminUser(stored) && Number(stored.admin_session_expires_at || 0) <= Date.now()) {
-          localStorage.removeItem('atlas_user');
-          sessionStorage.removeItem('atlas_user');
-          this.user = null;
-          return false;
-        }
+        // Admin nao tem mais expiracao local de 10 min: a sessao segue o cookie
+        // como nos demais perfis. Limpa o campo legado de sessoes antigas.
+        delete stored.admin_session_expires_at;
         this.user = stored;
         return true;
       } catch {}
@@ -102,9 +90,8 @@ export const auth = {
   },
 
   getAdminSessionExpiresAt() {
-    if (!isAdminUser(this.user)) return null;
-    const expiresAt = Number(this.user?.admin_session_expires_at || 0);
-    return Number.isFinite(expiresAt) && expiresAt > 0 ? expiresAt : null;
+    // Sem logout automatico do admin: nenhuma expiracao local agendada.
+    return null;
   },
 
   isAdminSessionExpired() {
@@ -190,14 +177,7 @@ export const auth = {
       impersonated_by: me.impersonated_by || null,
       suporte_sessao_id: me.suporte_sessao_id || null,
     };
-    if (isAdminUser(this.user)) {
-      const expiresAt = Number(this.user.admin_session_expires_at || 0);
-      this.user.admin_session_expires_at = Number.isFinite(expiresAt) && expiresAt > Date.now()
-        ? expiresAt
-        : Date.now() + ADMIN_SESSION_MS;
-    } else {
-      delete this.user.admin_session_expires_at;
-    }
+    delete this.user.admin_session_expires_at;
     const rawLocal = localStorage.getItem('atlas_user');
     const targetStore = rawLocal ? localStorage : sessionStorage;
     targetStore.setItem('atlas_user', JSON.stringify(persistableUser(this.user)));

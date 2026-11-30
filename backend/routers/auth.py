@@ -95,13 +95,12 @@ def _requires_mfa_login_challenge(user: Usuario) -> bool:
 
 
 def _access_max_age_seconds(user: Optional[Usuario] = None) -> int:
-    minutes = settings.ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES if _is_admin_user(user) else settings.ACCESS_TOKEN_EXPIRE_MINUTES
-    return minutes * 60
+    # Admin segue a mesma duracao de sessao dos demais perfis (sem logout
+    # automatico em 10 min).
+    return settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
 
 
 def _refresh_max_age_seconds(user: Optional[Usuario] = None) -> int:
-    if _is_admin_user(user):
-        return settings.ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES * 60
     return settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
 
 
@@ -168,8 +167,6 @@ def _clear_auth_cookies(response: Response) -> None:
 # ── Refresh token rotation helpers ───────────────────────────────────────────
 
 def _refresh_expires_at(user: Optional[Usuario] = None) -> datetime:
-    if _is_admin_user(user):
-        return datetime.utcnow() + timedelta(minutes=settings.ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES)
     return datetime.utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
 
 
@@ -721,8 +718,8 @@ def _build_token_response(user: Usuario) -> TokenResponse:
         "escola_id": user.escola_id,
         "session_version": int(getattr(user, "session_version", 0) or 0),
     }
-    access_delta = timedelta(minutes=settings.ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES if _is_admin_user(user) else settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    refresh_delta = timedelta(minutes=settings.ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES) if _is_admin_user(user) else None
+    access_delta = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    refresh_delta = None
     return TokenResponse(
         access_token=create_access_token(token_data, access_delta),
         refresh_token=create_refresh_token(token_data, refresh_delta),
@@ -1539,18 +1536,17 @@ def refresh_token(
         _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Token invalido")
 
-    elif _is_admin_user(user):
-        _revoke_family(db, db_token.family_id)
-        _audit(db, user.id, "refresh_admin_bloqueado", ip,
-               {"family_id": db_token.family_id, "token_id": db_token.id})
-        db.commit()
-        _clear_auth_cookies(response)
-        raise HTTPException(status_code=401, detail="Sessao admin expirada. Faca login novamente.")
-
     else:
         # Rotação normal: revoga o atual, emite novo na mesma família
         db_token.revoked_at = datetime.utcnow()
-        if _mfa_mandatory_for_user(user) and not getattr(user, "mfa_enabled", False):
+        # Mesma politica do login: enquanto o desafio de MFA estiver desligado
+        # (_requires_mfa_login_challenge -> False), a renovacao tambem nao exige
+        # MFA. Sem isso, admin/diretor eram deslogados no 1o refresh.
+        if (
+            _requires_mfa_login_challenge(user)
+            and _mfa_mandatory_for_user(user)
+            and not getattr(user, "mfa_enabled", False)
+        ):
             _audit(db, user.id, "refresh_mfa_setup_pendente", ip)
             db.commit()
             mfa_token = _create_mfa_pending_token(user.id, lembrar=True)

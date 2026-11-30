@@ -41,7 +41,6 @@ class SourceSecurityTests(unittest.TestCase):
             "refresh_body_rejeitado",
             "refresh_usuario_inativo",
             "refresh_session_version_antigo",
-            "refresh_admin_bloqueado",
             "vincular_responsavel_falha",
             "mfa_setup_iniciado",
         ]:
@@ -98,26 +97,17 @@ class SourceSecurityTests(unittest.TestCase):
         self.assertIn("def _log_user_active_change", admin_global)
         self.assertIn("admin_global.toggle_usuario", admin_global)
 
-    def test_admin_session_is_short_and_refresh_blocked(self):
-        config = read("backend/config.py")
+    def test_admin_session_sem_logout_automatico(self):
+        # Decisao de produto: o admin nao e mais deslogado a cada 10 min; segue
+        # a mesma sessao (access + refresh com rotacao) dos demais perfis.
         auth_router = read("backend/routers/auth.py")
-        frontend_api = read("frontend/assets/js/api.js")
         frontend_auth = read("frontend/assets/js/auth.js")
-        frontend_app = read("frontend/assets/js/app.js")
-        render = read("render.yaml")
 
-        self.assertIn("ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: int = 10", config)
-        self.assertIn("ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES: int = 10", config)
-        self.assertIn("settings.ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES if _is_admin_user(user)", auth_router)
-        self.assertIn("elif _is_admin_user(user):", auth_router)
-        self.assertIn("refresh_admin_bloqueado", auth_router)
-        self.assertIn("Sessao admin expirada. Faca login novamente.", auth_router)
-        self.assertIn("ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES", render)
-        self.assertIn("ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES", render)
-        self.assertIn("stopRefreshAttempts();", frontend_api)
-        self.assertIn("admin_session_expires_at", frontend_auth)
-        self.assertIn("scheduleAdminSessionExpiry", frontend_app)
-        self.assertIn("auth.logout()", frontend_app)
+        self.assertNotIn("refresh_admin_bloqueado", auth_router)
+        self.assertNotIn("settings.ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES", auth_router)
+        self.assertNotIn("settings.ADMIN_REFRESH_TOKEN_EXPIRE_MINUTES", auth_router)
+        self.assertIn("return settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60", auth_router)
+        self.assertNotIn("ADMIN_SESSION_MS", frontend_auth)
 
     def test_frequencia_batch_has_typed_registros(self):
         text = read("backend/schemas/schemas.py")
