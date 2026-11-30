@@ -373,12 +373,21 @@ export async function renderPrompt3CaixaEntrada() {
   // tudo como lido no servidor.
   const temNaoLidas = (data.notificacoes || []).some(item => !item.lida);
 
-  setTimeout(async () => {
+  setTimeout(() => {
+    // Marca como lido em segundo plano: os cliques abaixo ficam ativos na hora,
+    // sem esperar o servidor. Depois troca os selos "Nova" por "Lida" no proprio
+    // DOM, que e o que o router guarda em cache ao sair da tela.
     if (temNaoLidas) {
-      try {
-        await api.comunicados.marcarTodasLidas();
-        window.dispatchEvent(new CustomEvent('atlas:notificacoes-atualizadas'));
-      } catch {}
+      api.comunicados.marcarTodasLidas()
+        .then(() => {
+          window.dispatchEvent(new CustomEvent('atlas:notificacoes-atualizadas'));
+          document.querySelectorAll('[data-p3-inbox-badge="nova"]').forEach(el => {
+            el.className = 'badge badge-gray';
+            el.textContent = 'Lida';
+            el.dataset.p3InboxBadge = 'lida';
+          });
+        })
+        .catch(() => {});
     }
     document.querySelectorAll('[data-p3-notif-link]').forEach(btn => btn.addEventListener('click', async () => {
       try { await api.comunicados.marcarLida(btn.dataset.p3NotifLink); } catch {}
@@ -415,7 +424,7 @@ export async function renderPrompt3CaixaEntrada() {
                     <div style="color:var(--text-light);margin-top:6px">${esc(item.mensagem || '-')}</div>
                     <div style="font-size:12px;color:var(--text-light);margin-top:6px">${fmtDate(item.created_at)}</div>
                   </div>
-                  ${item.lida ? '<span class="badge badge-gray">Lida</span>' : '<span class="badge badge-red">Nova</span>'}
+                  ${item.lida ? '<span class="badge badge-gray">Lida</span>' : '<span class="badge badge-red" data-p3-inbox-badge="nova">Nova</span>'}
                 </div>
               </button>
               <button class="btn btn-sm btn-del-notificacao" data-id="${item.id}" style="background:#fee2e2;color:#dc2626;flex-shrink:0" title="Excluir notificação" aria-label="Excluir notificação"><i class="ph ph-trash"></i></button>

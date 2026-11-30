@@ -1,5 +1,6 @@
 import re
 import logging
+import uuid
 from secrets import choice, compare_digest
 from datetime import datetime, timedelta
 from typing import Optional
@@ -423,7 +424,7 @@ def _finalizar_suporte_e_restaurar_admin(
     db: Session,
     suporte_sessao_id: Optional[int] = None,
 ):
-    from routers.auth import ACCESS_COOKIE, SUPPORT_RETURN_COOKIE, _build_token_response, _set_auth_cookies
+    from routers.auth import ACCESS_COOKIE, SUPPORT_RETURN_COOKIE, _build_token_response, _set_auth_cookies, _store_refresh_token
 
     return_token = request.cookies.get(SUPPORT_RETURN_COOKIE)
     if not return_token:
@@ -469,9 +470,16 @@ def _finalizar_suporte_e_restaurar_admin(
         ip=request.client.host if request.client else None,
         dados_novos={"usuario_id": sessao.usuario_id},
     ))
+    # O refresh devolvido ao admin precisa existir no banco (nova familia, como
+    # no login); senao a sessao cai no proximo refresh apos sair do suporte.
+    tokens = _build_token_response(admin)
+    _store_refresh_token(
+        db, admin, tokens.refresh_token, str(uuid.uuid4()),
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
     db.commit()
 
-    tokens = _build_token_response(admin)
     _set_auth_cookies(response, tokens, admin)
     response.delete_cookie(
         SUPPORT_RETURN_COOKIE,
@@ -957,6 +965,17 @@ def entrar_como_usuario(
     )
 
     _set_access_cookie(response, support_token, support_minutes * 60)
+    # O cookie de refresh do admin e apagado abaixo; revoga tambem o registro
+    # no banco para nao deixar a familia valida (agora dura dias, nao 10 min).
+    # Ao finalizar o suporte o admin recebe uma familia nova.
+    old_refresh = request.cookies.get(REFRESH_COOKIE)
+    if old_refresh:
+        from models.models import RefreshToken
+        from routers.auth import _revoke_family
+        from utils.security import hash_token
+        old_rt = db.query(RefreshToken).filter(RefreshToken.token_hash == hash_token(old_refresh)).first()
+        if old_rt and old_rt.usuario_id == current_user.id:
+            _revoke_family(db, old_rt.family_id)
     response.delete_cookie(
         REFRESH_COOKIE,
         httponly=True,
