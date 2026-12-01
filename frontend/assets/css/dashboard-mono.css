@@ -5,7 +5,7 @@
    ========================================================================== */
 
 /* O container .card da página fica transparente no dashboard (igual ao antigo). */
-#content-area > .card:has(.md) {
+body #content-area > .card:has(.md) {
   padding: 0 !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -181,8 +181,7 @@ body.dark-mode .md {
 .md-btn:focus-visible,
 .md-orbit-chip:focus-visible,
 .md-metric.is-clickable:focus-visible,
-.md-row.is-clickable:focus-visible,
-.md-bar:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.md-row.is-clickable:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
 /* ---------- Busca ---------- */
 .md-search {
@@ -539,3 +538,12 @@ body:not(.dark-mode) #atlas-dash-search-input {
 #page-content .md .md-row-text span,
 #page-content .md .md-bar small { color: var(--md-muted) !important; }
 #page-content .md .md-metric.is-alert .md-metric-hint { color: var(--md-text) !important; }
+
+/* Revisão: foco da busca só pela pílula (main.css desenhava um retângulo
+   azul dentro dela). */
+#atlas-dash-search-input:focus,
+#atlas-dash-search-input:focus-visible { outline: none !important; box-shadow: none !important; }
+/* Revisão: em telas muito estreitas (320px) o "%" da métrica era cortado. */
+@media (max-width: 400px) {
+  .md-metric-value { font-size: clamp(22px, 7.5vw, 32px); }
+}

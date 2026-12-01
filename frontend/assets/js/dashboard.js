@@ -1,6 +1,14 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+// "YYYY-MM-DD" lido como data LOCAL (new Date(str) le como UTC e, no Brasil,
+// mostra o dia anterior).
+function parseLocalDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').slice(0, 10));
+  if (m && String(value).length <= 10) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return new Date(value);
+}
+
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
@@ -191,8 +199,8 @@ function hasChartData(values) {
 function chart(values, labels = [], { percent = false, empty = 'Ainda não há dados para este gráfico.' } = {}) {
   if (!hasChartData(values)) return `<div class="md-empty"><i class="ph ph-chart-bar" aria-hidden="true"></i><span>${esc(empty)}</span></div>`;
   const data = normalizeChartData(values, labels, percent);
-  return `<div class="md-chart" role="img" aria-label="${esc(data.map(d => `${d.label}: ${d.display}`).join(', '))}">${data.map(d => `
-    <div class="md-bar${d.height ? '' : ' is-empty'}" tabindex="0">
+  return `<div class="md-chart" role="img" aria-label="${esc(data.map(d => `${d.label}: ${d.display}${d.hint ? ` (${d.hint})` : ''}`).join(', '))}">${data.map(d => `
+    <div class="md-bar${d.height ? '' : ' is-empty'}"${d.hint ? ` title="${esc(d.hint)}"` : ''}>
       <span class="md-bar-value">${d.empty ? '' : esc(d.display)}</span>
       <span class="md-bar-track"><span class="md-bar-fill" style="height:${d.height}%"></span></span>
       <small>${esc(d.label)}</small>
@@ -217,7 +225,7 @@ function currentMonthAbsences(frequencias) {
   const now = new Date();
   const weeks = [0, 0, 0, 0, 0];
   frequencias.forEach(f => {
-    const data = new Date(f.data);
+    const data = parseLocalDate(f.data);
     if (Number.isNaN(data.getTime()) || data.getMonth() !== now.getMonth() || data.getFullYear() !== now.getFullYear() || f.presente) return;
     const week = Math.min(4, Math.floor((data.getDate() - 1) / 7));
     weeks[week] += 1;
@@ -230,7 +238,7 @@ function monthlyPresence(frequencias) {
   const ano = new Date().getFullYear();
   return monthLabels().map((label, i) => {
     const mes = frequencias.filter(f => {
-      const d = new Date(f.data);
+      const d = parseLocalDate(f.data);
       return !Number.isNaN(d.getTime()) && d.getFullYear() === ano && d.getMonth() === i;
     });
     if (!mes.length) return null;

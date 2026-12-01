@@ -425,3 +425,10 @@ body:not(.dark-mode) .card .cantina-balance span {
 }
 .cantina-balance span,
 .cantina-balance small { opacity: .9; }
+
+/* 14.1 — Paleta #0053F0 no tema escuro: o azul de destaque precisa ser mais
+   claro sobre fundos escuros (contraste >= 4.5). */
+body.dark-mode { --accent: #7aa2ff; }
+body.dark-mode .badge-blue,
+body.dark-mode .cfg-section-title,
+body.dark-mode .cfg-section-title * { color: #8fb1ff !important; }
