@@ -72,62 +72,63 @@ body.dark-mode .md {
   color: var(--md-text);
 }
 
-/* ---------- Hero ---------- */
+/* ---------- Hero ----------
+   Cartão branco como os demais; o preto entra só nos detalhes (título,
+   selo, botão principal). Altura contida para não roubar o destaque. */
 .md-hero {
   grid-column: span 8;
   position: relative;
-  min-height: 330px;
+  min-height: 0;
   border-radius: var(--md-radius);
-  background: #0a0a0a;
-  color: #fafafa;
+  background: var(--md-surface);
+  border: 1px solid var(--md-line);
+  box-shadow: var(--md-shadow);
+  color: var(--md-text);
   overflow: visible; /* a lista da busca precisa sair do cartão */
   isolation: isolate;
   z-index: 2;
-  box-shadow: 0 24px 48px -24px rgba(0, 0, 0, .55);
 }
-/* Brilho monocromático que substitui o degradê colorido da referência. */
+/* Detalhe sutil: pontos cinza no canto e um leve brilho, sem pesar. */
 .md-hero-glow {
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
   overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 0% 110%, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .10) 32%, transparent 60%),
-    radial-gradient(70% 60% at 100% 0%, rgba(255, 255, 255, .12) 0%, transparent 60%),
-    linear-gradient(160deg, #161616 0%, #0a0a0a 55%, #000 100%);
+  background: radial-gradient(60% 80% at 100% 0%, var(--md-soft) 0%, transparent 70%);
 }
 .md-hero-glow::after {
-  /* textura sutil de pontos */
   content: "";
   position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgba(255, 255, 255, .07) 1px, transparent 1px);
-  background-size: 18px 18px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .9), transparent 75%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .9), transparent 75%);
+  top: 0;
+  right: 0;
+  width: 46%;
+  height: 100%;
+  background-image: radial-gradient(var(--md-line-strong) 1px, transparent 1px);
+  background-size: 16px 16px;
+  mask-image: radial-gradient(80% 90% at 100% 0%, #000 0%, transparent 70%);
+  -webkit-mask-image: radial-gradient(80% 90% at 100% 0%, #000 0%, transparent 70%);
 }
 .md-hero-content {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px;
   height: 100%;
-  padding: 30px 34px 30px;
+  padding: 24px 26px;
 }
 .md-hero-badge {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 12px 5px 5px;
+  padding: 4px 12px 4px 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, .08);
-  border: 1px solid rgba(255, 255, 255, .14);
+  background: var(--md-soft);
+  border: 1px solid var(--md-line);
   font-size: 12px;
   font-weight: 500;
-  color: rgba(255, 255, 255, .82);
-  backdrop-filter: blur(6px);
+  color: var(--md-muted);
 }
 .md-hero-mark {
   display: inline-grid;
@@ -135,35 +136,35 @@ body.dark-mode .md {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #fff;
-  color: #0a0a0a;
+  background: var(--md-text);
+  color: var(--md-surface);
   font-weight: 700;
   font-size: 12px;
 }
-.md-hero-sep { width: 3px; height: 3px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
+.md-hero-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--md-faint); }
 .md-hero-title {
-  margin-top: 6px !important;
-  font-size: clamp(32px, 3.6vw, 48px);
-  line-height: 1.02;
-  font-weight: 500;
-  letter-spacing: -.035em;
-  color: #fff !important;
+  margin-top: 2px !important;
+  font-size: clamp(28px, 2.6vw, 36px);
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -.03em;
+  color: var(--md-text);
 }
-.md-hero-title em { font-style: italic; font-weight: 300; letter-spacing: -.03em; }
+.md-hero-title em { font-style: italic; font-weight: 300; letter-spacing: -.025em; }
 .md-hero-desc {
-  max-width: 46ch;
-  font-size: 15px;
+  max-width: 52ch;
+  font-size: 14.5px;
   line-height: 1.5;
-  color: rgba(255, 255, 255, .68) !important;
+  color: var(--md-muted);
 }
-.md-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.md-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 2px; }
 
 /* ---------- Botões pílula ---------- */
 .md-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: 38px;
   padding: 0 18px;
   border-radius: 999px;
   font-size: 14px;
@@ -173,45 +174,45 @@ body.dark-mode .md {
   transition: transform .15s ease, background .15s ease, border-color .15s ease;
 }
 .md-btn:active { transform: scale(.98); }
-.md-btn--solid { background: #fff; color: #0a0a0a !important; border: 1px solid #fff; }
-.md-btn--solid:hover { background: #e9e9e9; }
-.md-btn--ghost { background: transparent; color: #fff !important; border: 1px solid rgba(255, 255, 255, .3); }
-.md-btn--ghost:hover { border-color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .06); }
+.md-btn--solid { background: var(--md-text); color: var(--md-surface) !important; border: 1px solid var(--md-text); }
+.md-btn--solid:hover { opacity: .88; }
+.md-btn--ghost { background: transparent; color: var(--md-text) !important; border: 1px solid var(--md-line-strong); }
+.md-btn--ghost:hover { border-color: var(--md-text); background: var(--md-soft); }
 .md-btn:focus-visible,
 .md-orbit-chip:focus-visible,
 .md-metric.is-clickable:focus-visible,
 .md-row.is-clickable:focus-visible,
 .md-bar:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
-/* ---------- Busca (vidro) ---------- */
+/* ---------- Busca ---------- */
 .md-search {
   position: relative;
   width: min(420px, 100%);
-  margin-top: auto;
+  margin-top: 4px;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 46px;
+  min-height: 44px;
   padding: 0 16px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, .07);
-  border: 1px solid rgba(255, 255, 255, .16);
-  color: rgba(255, 255, 255, .7);
+  background: var(--md-soft);
+  border: 1px solid var(--md-line);
+  color: var(--md-faint);
 }
-.md-search:focus-within { border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .1); }
+.md-search:focus-within { border-color: var(--md-text); background: var(--md-surface); }
 .md-search input {
   flex: 1;
   min-width: 0;
-  height: 44px;
+  height: 42px;
   border: 0 !important;
   outline: 0;
   background: transparent !important;
-  color: #fff !important;
+  color: var(--md-text) !important;
   font-size: 14px;
   box-shadow: none !important;
   padding: 0 !important;
 }
-.md-search input::placeholder { color: rgba(255, 255, 255, .5); }
+.md-search input::placeholder { color: var(--md-faint); }
 .md-search-results {
   position: absolute;
   top: calc(100% + 8px);
@@ -223,7 +224,7 @@ body.dark-mode .md {
   background: #fff;
   color: #0a0a0a;
   border: 1px solid rgba(0, 0, 0, .08);
-  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, .35);
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, .25);
 }
 .md-search-results[hidden] { display: none; }
 .md-search-results button {
@@ -248,7 +249,7 @@ body.dark-mode .md {
 /* ---------- Acesso rápido (anéis concêntricos) ---------- */
 .md-orbit {
   grid-column: span 4;
-  min-height: 330px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background:
@@ -467,7 +468,6 @@ body.dark-mode .md-bar-fill { background: linear-gradient(180deg, #ffffff, #d4d4
 .md-chip:hover { background: var(--md-text); color: var(--md-surface) !important; }
 
 /* ---------- Dark mode: hero com borda para separar do fundo ---------- */
-body.dark-mode .md-hero { box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 24px 48px -24px rgba(0, 0, 0, .9); }
 body.dark-mode .md-orbit-chip:first-child .md-orbit-dot { box-shadow: 0 8px 24px -6px rgba(255, 255, 255, .25); }
 
 /* ---------- Responsivo ---------- */
@@ -481,8 +481,8 @@ body.dark-mode .md-orbit-chip:first-child .md-orbit-dot { box-shadow: 0 8px 24px
 }
 @media (max-width: 768px) {
   .md { gap: 12px; --md-radius: 22px; }
-  .md-hero-content { padding: 22px 20px 20px; gap: 12px; }
-  .md-hero-title { font-size: 34px; }
+  .md-hero-content { padding: 20px 18px; gap: 10px; }
+  .md-hero-title { font-size: 28px; }
   .md-hero-desc { font-size: 14px; }
   .md-hero-actions { width: 100%; }
   .md-hero-actions .md-btn { flex: 1 1 auto; }
@@ -511,23 +511,23 @@ body.dark-mode .md-orbit-chip:first-child .md-orbit-dot { box-shadow: 0 8px 24px
 /* ---------- Blindagem contra regras globais do tema (main.css) ----------
    main.css pinta p/label/input dentro de .card com !important e seletores
    longos; o prefixo #page-content dá especificidade suficiente aqui. */
-#page-content .md .md-hero-title { color: #fff !important; }
-#page-content .md .md-hero-desc { color: rgba(255, 255, 255, .7) !important; }
+#page-content .md .md-hero-title { color: var(--md-text) !important; }
+#page-content .md .md-hero-desc { color: var(--md-muted) !important; }
 #page-content .md .md-hero-badge,
-#page-content .md .md-hero-badge span { color: rgba(255, 255, 255, .82) !important; }
-#page-content .md .md-hero-badge .md-hero-mark { color: #0a0a0a !important; }
+#page-content .md .md-hero-badge span { color: var(--md-muted) !important; }
+#page-content .md .md-hero-badge .md-hero-mark { color: var(--md-surface) !important; }
 #atlas-dash-search-input,
 body.dark-mode #atlas-dash-search-input,
 body:not(.dark-mode) #atlas-dash-search-input {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
-  color: #fff !important;
+  color: var(--md-text) !important;
   padding: 0 !important;
   min-height: 0 !important;
-  height: 44px !important;
+  height: 42px !important;
 }
-#atlas-dash-search-input::placeholder { color: rgba(255, 255, 255, .5) !important; }
+#atlas-dash-search-input::placeholder { color: var(--md-faint) !important; }
 #page-content .md .md-search-results strong { color: #0a0a0a !important; }
 #page-content .md .md-search-results span { color: #6b6b6b !important; }
 #page-content .md .md-metric-value,
