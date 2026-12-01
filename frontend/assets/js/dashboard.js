@@ -15,7 +15,7 @@ function renderPlanLinks(area) {
     [custom.titulo || 'Link personalizado', custom.url, custom.icone],
   ].filter(x => x[1]);
   if (!items.length) return '';
-  return `<div class="atlas-dash-section-title"><h3>Links do plano ${pacote.plano ? '(' + esc(pacote.plano) + ')' : ''}</h3></div><div class="atlas-dash-link-row">${items.map(([label, url, icon]) => `<a class="btn btn-secondary" href="${esc(url)}" target="_blank" rel="noopener">${icon ? `<img src="${esc(icon)}" alt="" style="width:18px;height:18px;object-fit:contain">` : ''}${esc(label)}</a>`).join('')}</div>`;
+  return `<section class="md-card md-links"><header class="md-card-head"><h3>Links do plano ${pacote.plano ? '(' + esc(pacote.plano) + ')' : ''}</h3></header><div class="md-link-row">${items.map(([label, url, icon]) => `<a class="md-chip" href="${esc(url)}" target="_blank" rel="noopener">${icon ? `<img src="${esc(icon)}" alt="">` : ''}${esc(label)}</a>`).join('')}</div></section>`;
 }
 
 export async function renderDashboard() {
@@ -29,19 +29,27 @@ export async function renderDashboard() {
   return renderAlunoDash(nome);
 }
 
+// Paleta monocromatica: o "tipo" (good/warn/danger) vira peso visual, nao cor.
+// warn/danger = selo preenchido (pede atencao); good/neutro = discreto.
 function pill(text, type = '') {
-  return `<span class="atlas-dash-pill ${type}">${esc(text)}</span>`;
+  const strong = type === 'warn' || type === 'danger';
+  return `<span class="md-pill${strong ? ' is-strong' : ''}">${esc(text)}</span>`;
 }
 
 function metric(icon, label, value, hint, route, type = '') {
-  const nav = route ? ` onclick="window.atlasNav('${route}')"` : '';
+  const alert = type === 'warn' || type === 'danger';
+  const tag = route ? 'button' : 'article';
+  const nav = route ? ` type="button" onclick="window.atlasNav('${route}')"` : '';
   return `
-    <article class="atlas-dash-card ${route ? 'is-clickable' : ''}"${nav}>
-      <div class="atlas-dash-icon ${type}"><i class="ph ph-${icon}"></i></div>
-      <span>${esc(label)}</span>
-      <strong>${esc(value)}</strong>
-      <small>${esc(hint)}</small>
-    </article>`;
+    <${tag} class="md-card md-metric${alert ? ' is-alert' : ''}${route ? ' is-clickable' : ''}"${nav}>
+      <span class="md-metric-top">
+        <span class="md-metric-icon"><i class="ph ph-${icon}"></i></span>
+        <span class="md-metric-label">${esc(label)}</span>
+        ${route ? '<span class="md-metric-go" aria-hidden="true"><i class="ph ph-arrow-right"></i></span>' : ''}
+      </span>
+      <strong class="md-metric-value">${esc(value)}</strong>
+      <small class="md-metric-hint">${esc(hint)}</small>
+    </${tag}>`;
 }
 
 const SEARCH_ITEMS = [
@@ -102,7 +110,7 @@ function bindDashboardSearch() {
             <strong>${esc(label)}</strong>
             <span>${esc(keywords.split(' ').slice(0, 4).join(' '))}</span>
           </button>`).join('')
-      : '<div class="atlas-dash-search-empty">Nenhum resultado encontrado.</div>';
+      : '<div class="md-search-empty">Nenhum resultado encontrado.</div>';
     results.hidden = false;
   };
 
@@ -127,20 +135,20 @@ function bindDashboardSearch() {
 function quick(icon, title, subtitle, route) {
   if (window.atlasCanAccessRoute?.(route) === false) return '';
   return `
-    <button class="atlas-dash-quick" type="button" onclick="window.atlasNav('${route}')">
-      <i class="ph ph-${icon}"></i>
+    <button class="md-orbit-chip" type="button" onclick="window.atlasNav('${route}')" title="${esc(subtitle)}">
+      <span class="md-orbit-dot"><i class="ph ph-${icon}"></i></span>
       <b>${esc(title)}</b>
-      <small>${esc(subtitle)}</small>
     </button>`;
 }
 
 function item(title, subtitle, status, type = '', route = '') {
-  const nav = route ? ` onclick="window.atlasNav('${route}')"` : '';
+  const tag = route ? 'button' : 'div';
+  const nav = route ? ` type="button" onclick="window.atlasNav('${route}')"` : '';
   return `
-    <div class="atlas-dash-item ${route ? 'is-clickable' : ''}"${nav}>
-      <div><strong>${esc(title)}</strong><span>${esc(subtitle)}</span></div>
+    <${tag} class="md-row${route ? ' is-clickable' : ''}"${nav}>
+      <span class="md-row-text"><strong>${esc(title)}</strong><span>${esc(subtitle)}</span></span>
       ${pill(status, type)}
-    </div>`;
+    </${tag}>`;
 }
 
 function formatChartValue(value) {
@@ -181,17 +189,13 @@ function hasChartData(values) {
 
 // Sem dado real nao desenha barras: mostra estado vazio com mensagem.
 function chart(values, labels = [], { percent = false, empty = 'Ainda não há dados para este gráfico.' } = {}) {
-  if (!hasChartData(values)) return `<div class="atlas-dash-empty atlas-dash-chart-empty">${esc(empty)}</div>`;
+  if (!hasChartData(values)) return `<div class="md-empty"><i class="ph ph-chart-bar" aria-hidden="true"></i><span>${esc(empty)}</span></div>`;
   const data = normalizeChartData(values, labels, percent);
-  return `<div class="atlas-dash-chart" role="img" aria-label="Gráfico do dashboard">${data.map(d => `
-    <div class="atlas-dash-bar${d.height ? '' : ' is-empty'}" tabindex="0">
-      <span class="atlas-dash-bar-fill" style="height:${d.height}%"></span>
+  return `<div class="md-chart" role="img" aria-label="${esc(data.map(d => `${d.label}: ${d.display}`).join(', '))}">${data.map(d => `
+    <div class="md-bar${d.height ? '' : ' is-empty'}" tabindex="0">
+      <span class="md-bar-value">${d.empty ? '' : esc(d.display)}</span>
+      <span class="md-bar-track"><span class="md-bar-fill" style="height:${d.height}%"></span></span>
       <small>${esc(d.label)}</small>
-      <div class="atlas-dash-tooltip">
-        <strong>${esc(d.label)}</strong>
-        <span>${esc(d.display)}</span>
-        ${d.hint ? `<em>${esc(d.hint)}</em>` : ''}
-      </div>
     </div>`).join('')}</div>`;
 }
 
@@ -251,49 +255,79 @@ function firstName(nome, fallback) {
 // ficam no cabecalho/menu, entao aqui entra so o que o perfil mais faz no dia.
 function heroActions(actions) {
   if (!Array.isArray(actions) || !actions.length) return '';
-  return `<div class="atlas-dash-actions">${actions.map(([route, label], i) =>
-    `<button class="btn ${i === 0 ? 'btn-primary' : 'btn-secondary'}" type="button" onclick="window.atlasNav('${esc(route)}')">${esc(label)}</button>`
+  return `<div class="md-hero-actions">${actions.map(([route, label], i) =>
+    `<button class="md-btn ${i === 0 ? 'md-btn--solid' : 'md-btn--ghost'}" type="button" onclick="window.atlasNav('${esc(route)}')">${esc(label)}</button>`
   ).join('')}</div>`;
+}
+
+const PERFIL_LABEL = {
+  aluno: 'Aluno', professor: 'Professor', coordenador: 'Coordenação',
+  diretor: 'Direção', responsavel: 'Responsável', admin: 'Admin global',
+};
+
+// "Olá, Ana" -> "Olá," + nome em italico (destaque tipografico do hero).
+function heroTitle(title) {
+  const text = String(title || '');
+  const i = text.indexOf(', ');
+  if (i < 0) return esc(text);
+  return `${esc(text.slice(0, i + 1))} <em>${esc(text.slice(i + 2))}</em>`;
+}
+
+function todayLabel() {
+  try {
+    const t = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  } catch { return ''; }
 }
 
 function shell(cfg) {
   setTimeout(bindDashboardSearch, 0);
   const quicks = cfg.quicks.filter(Boolean).slice(0, 4);
   const hasRight = !!cfg.rightTitle;
+  const perfil = PERFIL_LABEL[auth.getPerfil()] || 'ATLAS';
+  const metricCount = Math.min(4, Math.max(1, cfg.metrics.length));
   return `
-    <section class="atlas-dash">
-      <div class="atlas-dash-hero atlas-dash-hero--single">
-        <div class="atlas-dash-hero-panel">
-          <div class="atlas-dash-hero-text">
-            <h2>${esc(cfg.title)}</h2>
-            <p>${esc(cfg.description)}</p>
-            ${heroActions(cfg.heroActions)}
+    <section class="md" aria-label="Painel inicial">
+      <div class="md-hero">
+        <div class="md-hero-glow" aria-hidden="true"></div>
+        <div class="md-hero-content">
+          <div class="md-hero-badge">
+            <span class="md-hero-mark" aria-hidden="true">A</span>
+            <span>ATLAS · ${esc(perfil)}</span>
+            <span class="md-hero-sep" aria-hidden="true"></span>
+            <span>${esc(todayLabel())}</span>
           </div>
-          <div class="atlas-dash-search">
-            <i class="ph ph-magnifying-glass"></i>
+          <h2 class="md-hero-title">${heroTitle(cfg.title)}</h2>
+          <p class="md-hero-desc">${esc(cfg.description)}</p>
+          ${heroActions(cfg.heroActions)}
+          <div class="md-search">
+            <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
             <input id="atlas-dash-search-input" type="search" placeholder="Buscar no ATLAS" aria-label="Buscar no ATLAS" autocomplete="off">
-            <div id="atlas-dash-search-results" class="atlas-dash-search-results" hidden></div>
+            <div id="atlas-dash-search-results" class="md-search-results" hidden></div>
           </div>
         </div>
       </div>
 
-      <div class="atlas-dash-grid" style="--dash-cols:${Math.min(4, Math.max(1, cfg.metrics.length))}">${cfg.metrics.join('')}</div>
+      ${quicks.length ? `<section class="md-card md-orbit" aria-label="Acesso rápido">
+        <div class="md-orbit-rings" aria-hidden="true"><span></span><span></span><span></span></div>
+        <header class="md-card-head"><h3>Acesso rápido</h3></header>
+        <div class="md-orbit-chips md-orbit-chips--${quicks.length}">${quicks.join('')}</div>
+      </section>` : ''}
+
+      <div class="md-metrics" style="--md-cols:${metricCount}">${cfg.metrics.join('')}</div>
       ${cfg.planLinks || ''}
 
-      ${quicks.length ? `<div class="atlas-dash-section-title"><h3>Ações rápidas</h3></div>
-      <div class="atlas-dash-quick-grid">${quicks.join('')}</div>` : ''}
-
-      <div class="atlas-dash-content-grid${hasRight ? '' : ' is-single'}">
-        <div class="atlas-dash-panel">
-          <h3>${esc(cfg.leftTitle)}</h3>
-          ${cfg.leftItems.join('') || `<div class="atlas-dash-empty">${esc(cfg.leftEmpty || 'Nada crítico para exibir agora.')}</div>`}
+      <section class="md-card md-list${hasRight ? '' : ' is-wide'}">
+        <header class="md-card-head"><h3>${esc(cfg.leftTitle)}</h3></header>
+        <div class="md-rows">
+          ${cfg.leftItems.join('') || `<div class="md-empty"><i class="ph ph-check-circle" aria-hidden="true"></i><span>${esc(cfg.leftEmpty || 'Nada crítico para exibir agora.')}</span></div>`}
         </div>
-        ${hasRight ? `<div class="atlas-dash-panel">
-          <h3>${esc(cfg.rightTitle)}</h3>
-          ${chart(cfg.chartValues, cfg.chartLabels, cfg.chartOptions)}
-          ${cfg.footerItem || ''}
-        </div>` : ''}
-      </div>
+      </section>
+      ${hasRight ? `<section class="md-card md-chart-card">
+        <header class="md-card-head"><h3>${esc(cfg.rightTitle)}</h3></header>
+        ${chart(cfg.chartValues, cfg.chartLabels, cfg.chartOptions)}
+        ${cfg.footerItem || ''}
+      </section>` : ''}
     </section>`;
 }
 
