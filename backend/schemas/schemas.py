@@ -1,4 +1,5 @@
-from pydantic import BaseModel, ConfigDict, Field
+import re
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import Optional, List
 from datetime import datetime
 from models.models import PerfilEnum
@@ -578,11 +579,23 @@ class EmprestimoOut(EmprestimoCreate):
 
 
 # ── Evento ────────────────────────────────────────────────────────────────────
+_COR_HEX_RE = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+
+
 class EventoCreate(BaseModel):
-    titulo: str
+    titulo: str = Field(..., max_length=200)
     descricao: Optional[str] = None
     tipo: str
     cor: Optional[str] = "#3D5F97"
+
+    @field_validator("cor", mode="before")
+    @classmethod
+    def _cor_hexadecimal(cls, v):
+        # A cor vai para um atributo style no frontend: so aceita #hex. Valor
+        # invalido (inclusive legado no banco) vira a cor padrao em vez de erro.
+        if v is None or (isinstance(v, str) and _COR_HEX_RE.match(v.strip())):
+            return v.strip() if isinstance(v, str) else v
+        return "#3D5F97"
     data_inicio: str
     data_fim: Optional[str] = None
     turma_id: Optional[int] = None

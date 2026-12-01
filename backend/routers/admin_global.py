@@ -457,8 +457,15 @@ def _finalizar_suporte_e_restaurar_admin(
     )
     if not sessao:
         raise HTTPException(404, "Sessao de suporte nao encontrada")
-    if not sessao.finalizado_em:
-        sessao.finalizado_em = datetime.utcnow()
+    # O cookie de retorno vale uma vez so: reenviar depois de finalizado nao
+    # pode gerar outra sessao de admin.
+    if sessao.finalizado_em:
+        raise HTTPException(401, "Sessao de suporte ja finalizada. Faca login novamente.")
+    # Se as sessoes do admin foram invalidadas (troca de senha, logout geral)
+    # depois de entrar em suporte, o cookie de retorno tambem perde validade.
+    if int(payload.get("session_version") or 0) != int(getattr(admin, "session_version", 0) or 0):
+        raise HTTPException(401, "Sessao do admin expirada. Faca login novamente.")
+    sessao.finalizado_em = datetime.utcnow()
     usuario_suporte = db.query(Usuario).filter(Usuario.id == sessao.usuario_id).first()
 
     db.add(Auditoria(
@@ -948,6 +955,9 @@ def entrar_como_usuario(
             "perfil": target.perfil.value,
             "escola_id": target.escola_id,
             "modo_suporte": True,
+            # get_current_user compara session_version: sem isso o modo
+            # suporte falhava para quem ja trocou a senha/teve sessoes revogadas.
+            "session_version": int(getattr(target, "session_version", 0) or 0),
             "impersonated_by": str(current_user.id),
             "suporte_sessao_id": str(sessao.id),
         },
@@ -959,6 +969,7 @@ def entrar_como_usuario(
             "perfil": current_user.perfil.value,
             "escola_id": current_user.escola_id,
             "support_return": True,
+            "session_version": int(getattr(current_user, "session_version", 0) or 0),
             "suporte_sessao_id": str(sessao.id),
         },
         expires_delta=timedelta(minutes=support_minutes + 15),

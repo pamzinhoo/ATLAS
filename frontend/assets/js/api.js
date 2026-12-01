@@ -101,7 +101,9 @@ async function requestRaw(method, path, body = null, isForm = false) {
     const refreshed = await tryRefresh();
     if (refreshed) return requestRaw(method, path, body, isForm);
     if (path.startsWith('/auth/me')) stopRefreshAttempts();
-    throw new Error('Sessão expirada. Faça login novamente.');
+    const expired = new Error('Sessão expirada. Faça login novamente.');
+    expired.status = 401;
+    throw expired;
   }
 
   if (!res.ok) {

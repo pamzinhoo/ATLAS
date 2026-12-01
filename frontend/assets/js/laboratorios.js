@@ -2,6 +2,12 @@ import { api } from './api.js';
 import { auth } from './auth.js';
 import { notify } from './notify.js';
 
+// Data local em YYYY-MM-DD. toISOString() usa UTC e, no Brasil, vira o dia
+// seguinte depois das 21h.
+function localISO(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -30,7 +36,7 @@ const PERFIL_LABEL = {
 
 export async function renderLaboratorios() {
   const isProfessor = ['professor', 'coordenador', 'diretor', 'admin'].includes(auth.getPerfil());
-  const today = new Date().toISOString().split('T')[0];
+  const today = localISO();
 
   setTimeout(() => initLaboratorios(today), 0);
 

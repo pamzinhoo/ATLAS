@@ -2,6 +2,12 @@ import { api } from './api.js';
 import { auth } from './auth.js';
 import { notify } from './notify.js';
 
+// Escapa texto vindo do banco antes de ir para innerHTML (ex.: o motivo
+// e digitado pelo responsavel e exibido ao professor).
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 export async function renderReunioes() {
   const perfil = auth.getPerfil();
   if (perfil === 'professor') return renderProfessorReunioes();
@@ -59,17 +65,17 @@ function slotCard(s, agendado) {
     <div class="card" style="margin-bottom:10px;${agendado ? 'border-left:4px solid #dc2626' : ''}">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div>
-          <strong>${s.data} às ${s.horario}</strong>
+          <strong>${esc(s.data)} às ${esc(s.horario)}</strong>
           ${agendado && ag ? `
           <div style="font-size:13px;margin-top:4px">
-            <span class="badge badge-green">${ag.status}</span>
-            <span style="margin-left:8px">Responsável: <b>${ag.responsavel_nome || '—'}</b></span>
-            ${ag.aluno_nome ? `· Aluno: <b>${ag.aluno_nome}</b>` : ''}
+            <span class="badge badge-green">${esc(ag.status)}</span>
+            <span style="margin-left:8px">Responsável: <b>${esc(ag.responsavel_nome || '—')}</b></span>
+            ${ag.aluno_nome ? `· Aluno: <b>${esc(ag.aluno_nome)}</b>` : ''}
           </div>
-          ${ag.motivo ? `<p style="font-size:12px;color:var(--text-light);margin:4px 0 0">Motivo: ${ag.motivo}</p>` : ''}
+          ${ag.motivo ? `<p style="font-size:12px;color:var(--text-light);margin:4px 0 0">Motivo: ${esc(ag.motivo)}</p>` : ''}
           ` : '<span class="badge" style="background:#dcfce7;color:#16a34a">Disponível</span>'}
         </div>
-        ${!agendado ? `<button class="btn btn-sm btn-del-slot" data-id="${s.id}" style="background:#fee2e2;color:#dc2626" title="Excluir horário" aria-label="Excluir horário"><i class="ph ph-trash"></i></button>` : ''}
+        ${!agendado ? `<button class="btn btn-sm btn-del-slot" data-id="${esc(s.id)}" style="background:#fee2e2;color:#dc2626" title="Excluir horário" aria-label="Excluir horário"><i class="ph ph-trash"></i></button>` : ''}
       </div>
     </div>`;
 }
@@ -97,6 +103,7 @@ async function renderResponsavelReunioes() {
     document.querySelectorAll('.btn-agendar').forEach(btn => {
       btn.addEventListener('click', async () => {
         const motivo = prompt('Motivo da reunião (opcional):');
+        if (motivo === null) return; // "Cancelar" no prompt nao agenda
         try {
           await api.post(`/reunioes/agendar/${btn.dataset.id}?motivo=${encodeURIComponent(motivo || '')}`);
           alert('Reunião agendada com sucesso!');
@@ -107,7 +114,9 @@ async function renderResponsavelReunioes() {
     document.querySelectorAll('.btn-cancelar-ag').forEach(btn => {
       btn.addEventListener('click', async () => {
         if (!(await notify.confirm('Cancelar agendamento?', { title: 'Cancelar agendamento', danger: true, confirmText: 'Cancelar' }))) return;
-        await api.put(`/reunioes/agendamentos/${btn.dataset.id}/cancelar`);
+        try {
+          await api.put(`/reunioes/agendamentos/${btn.dataset.id}/cancelar`);
+        } catch (e) { alert(e.message); return; }
         window.atlasNav('reunioes');
       });
     });
@@ -121,14 +130,14 @@ async function renderResponsavelReunioes() {
       <div class="card" style="margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <div>
-            <strong>${a.professor_nome || '—'}</strong>
-            <div style="font-size:13px;color:var(--text-light)">${a.data} às ${a.horario}</div>
-            ${a.motivo ? `<div style="font-size:12px;margin-top:4px">Motivo: ${a.motivo}</div>` : ''}
+            <strong>${esc(a.professor_nome || '—')}</strong>
+            <div style="font-size:13px;color:var(--text-light)">${esc(a.data)} às ${esc(a.horario)}</div>
+            ${a.motivo ? `<div style="font-size:12px;margin-top:4px">Motivo: ${esc(a.motivo)}</div>` : ''}
           </div>
           <div>
-            <span class="badge ${a.status === 'confirmado' ? 'badge-green' : 'badge-red'}">${a.status}</span>
+            <span class="badge ${a.status === 'confirmado' ? 'badge-green' : 'badge-red'}">${esc(a.status)}</span>
             ${a.status === 'confirmado'
-              ? `<button class="btn btn-sm btn-cancelar-ag" data-id="${a.id}" style="background:#fee2e2;color:#dc2626;margin-left:8px">Cancelar</button>` : ''}
+              ? `<button class="btn btn-sm btn-cancelar-ag" data-id="${esc(a.id)}" style="background:#fee2e2;color:#dc2626;margin-left:8px">Cancelar</button>` : ''}
           </div>
         </div>
       </div>`).join('')}` : ''}
@@ -138,10 +147,10 @@ async function renderResponsavelReunioes() {
       <div class="card" style="margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <div>
-            <strong>${s.professor_nome || '—'}</strong>
-            <div style="font-size:13px;color:var(--text-light)">${s.data} às ${s.horario}</div>
+            <strong>${esc(s.professor_nome || '—')}</strong>
+            <div style="font-size:13px;color:var(--text-light)">${esc(s.data)} às ${esc(s.horario)}</div>
           </div>
-          <button class="btn btn-primary btn-sm btn-agendar" data-id="${s.id}">Agendar</button>
+          <button class="btn btn-primary btn-sm btn-agendar" data-id="${esc(s.id)}">Agendar</button>
         </div>
       </div>`).join('')}`;
 }

@@ -1,6 +1,20 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+// "YYYY-MM-DD" lido como data LOCAL (new Date(str) le como UTC e, no Brasil,
+// mostra o dia anterior).
+function parseLocalDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').slice(0, 10));
+  if (m && String(value).length <= 10) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return new Date(value);
+}
+
+// Data local em YYYY-MM-DD. toISOString() usa UTC e, no Brasil, vira o dia
+// seguinte depois das 21h.
+function localISO(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -100,7 +114,7 @@ async function renderRegistrarFrequência() {
       </div>
       <div class="field">
         <label>Data</label>
-        <input type="date" id="freq-data" value="${new Date().toISOString().split('T')[0]}">
+        <input type="date" id="freq-data" value="${localISO()}">
       </div>
       <div class="field" style="align-self:flex-end">
         <button class="btn btn-primary" id="btn-carregar-freq">Carregar Alunos</button>
@@ -347,7 +361,7 @@ async function renderEnviarJustificativaResponsavel() {
       <p style="margin:0 0 12px;font-size:14px"><i class="ph ph-student" aria-hidden="true"></i> Aluno: <strong>${nomeAluno || 'aluno vinculado'}</strong></p>
       <div class="field" style="margin-bottom:12px">
         <label>Data da falta</label>
-        <input type="date" id="just-data" value="${new Date().toISOString().split('T')[0]}">
+        <input type="date" id="just-data" value="${localISO()}">
       </div>
       <div class="field">
         <label>Justificativa</label>
@@ -374,7 +388,7 @@ async function renderEnviarJustificativaResponsavel() {
 
 function formatDate(dateStr) {
   if (!dateStr) return '-';
-  const d = new Date(dateStr);
+  const d = parseLocalDate(dateStr);
   if (isNaN(d)) return dateStr;
   return d.toLocaleDateString('pt-BR');
 }

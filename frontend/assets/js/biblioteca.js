@@ -1,6 +1,12 @@
 import { api, resolveApiAssetUrl } from './api.js';
 import { auth } from './auth.js';
 
+// Data local em YYYY-MM-DD. toISOString() usa UTC e, no Brasil, vira o dia
+// seguinte depois das 21h.
+function localISO(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -22,11 +28,11 @@ function safeAssetUrl(value) {
   }
 }
 
-const hojeISO = () => new Date().toISOString().slice(0, 10);
+const hojeISO = () => localISO();
 const prazoPadraoISO = () => {
   const data = new Date();
   data.setDate(data.getDate() + 14);
-  return data.toISOString().slice(0, 10);
+  return localISO(data);
 };
 
 function debounce(fn, wait = 300) {
@@ -367,7 +373,7 @@ function renderEmprestimos(emprestimos, podeGerenciar) {
 }
 
 window.biblioDevolver = async (id) => {
-  const data = new Date().toISOString().slice(0, 10);
+  const data = localISO();
   try {
     await api.biblioteca.devolver(id, data);
     window.atlasNav?.('biblioteca', { forceRefresh: true });

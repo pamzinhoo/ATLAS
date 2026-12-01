@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from typing import Optional
@@ -16,6 +16,16 @@ def _responsavel_school_id(current_user: Usuario) -> int:
     if not escola_id:
         raise HTTPException(403, "Responsavel sem aluno/escola vinculada")
     return escola_id
+
+
+def _agendamento_ativo(slot: SlotReuniao):
+    """Agendamento nao cancelado do slot (o mais recente), ou None.
+
+    slot.agendamento (uselist=False) pega uma linha qualquer quando o slot ja
+    teve um agendamento cancelado e outro confirmado depois.
+    """
+    ativos = [a for a in (slot.agendamentos or []) if a.status != "cancelado"]
+    return ativos[-1] if ativos else None
 
 
 def _staff_school_id(current_user: Usuario) -> int:
@@ -55,16 +65,17 @@ def list_slots(
             "professor_id": s.professor_id,
             "professor_nome": s.professor.usuario.nome if s.professor and s.professor.usuario else None,
         }
-        if s.agendamento and perfil != "responsavel":
-            a = s.agendamento
+        ativo = _agendamento_ativo(s)
+        if ativo and perfil != "responsavel":
+            a = ativo
             entry["agendamento"] = {
                 "id": a.id, "motivo": a.motivo, "status": a.status,
                 "responsavel_id": a.responsavel_id,
                 "responsavel_nome": a.responsavel.usuario.nome if a.responsavel and a.responsavel.usuario else None,
                 "aluno_nome": a.aluno.usuario.nome if a.aluno and a.aluno.usuario else None,
             }
-        elif s.agendamento and current_user.responsavel and s.agendamento.responsavel_id == current_user.responsavel.id:
-            a = s.agendamento
+        elif ativo and current_user.responsavel and ativo.responsavel_id == current_user.responsavel.id:
+            a = ativo
             entry["agendamento"] = {
                 "id": a.id, "motivo": a.motivo, "status": a.status,
                 "responsavel_id": a.responsavel_id,
@@ -122,7 +133,7 @@ def delete_slot(
 @router.post("/agendar/{slot_id}")
 def agendar_reuniao(
     slot_id: int,
-    motivo: str = None,
+    motivo: Optional[str] = Query(None, max_length=500),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(require_perfil("responsavel")),
     _: Usuario = Depends(block_support_mode),
@@ -199,6 +210,10 @@ def cancelar_agendamento(
         if not slot or slot.escola_id != _staff_school_id(current_user):
             raise HTTPException(403, "Acesso negado: agendamento de outra escola")
 
+    if ag.status == "cancelado":
+        # Ja cancelado: nao mexe no slot (ele pode ter sido reagendado por
+        # outra pessoa; liberar aqui deixaria um slot ocupado como "livre").
+        return {"ok": True}
     ag.status = "cancelado"
     ag.slot.disponivel = True
     db.commit()
@@ -218,7 +233,7 @@ def meus_agendamentos(
         slots = db.query(SlotReuniao).filter(
             SlotReuniao.professor_id == current_user.professor.id
         ).all()
-        ags = [s.agendamento for s in slots if s.agendamento]
+        ags = [a for a in (_agendamento_ativo(s) for s in slots) if a]
     else:
         ags = []
 

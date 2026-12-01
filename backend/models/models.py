@@ -857,6 +857,9 @@ class SlotReuniao(Base):
 
     professor    = relationship("Professor")
     agendamento  = relationship("AgendamentoReuniao", back_populates="slot", uselist=False)
+    # Todos os agendamentos do slot (inclui cancelados). Um slot pode ter varios
+    # ao longo do tempo; use o ativo (status != cancelado) para exibir.
+    agendamentos = relationship("AgendamentoReuniao", viewonly=True, order_by="AgendamentoReuniao.id")
 
 
 class AgendamentoReuniao(Base):

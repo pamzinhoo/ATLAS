@@ -711,7 +711,7 @@ def _clear_login_failures(key: str) -> None:
     rate_limit.clear_state(f"login:{key}")
 
 
-def _build_token_response(user: Usuario) -> TokenResponse:
+def _build_token_response(user: Usuario, lembrar: bool = True) -> TokenResponse:
     token_data = {
         "sub": str(user.id),
         "perfil": user.perfil.value,
@@ -720,9 +720,12 @@ def _build_token_response(user: Usuario) -> TokenResponse:
     }
     access_delta = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     refresh_delta = None
+    # "lembrar" viaja no refresh token para que a renovacao preserve a escolha
+    # do login: sem "Lembrar dispositivo" o cookie continua sendo de sessao.
+    refresh_data = {**token_data, "lembrar": bool(lembrar)}
     return TokenResponse(
         access_token=create_access_token(token_data, access_delta),
-        refresh_token=create_refresh_token(token_data, refresh_delta),
+        refresh_token=create_refresh_token(refresh_data, refresh_delta),
         perfil=user.perfil.value,
         nome=user.nome,
         usuario_id=user.id,
@@ -1095,7 +1098,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
             "mfa_pending_token": mfa_token,
         }
 
-    tokens = _build_token_response(user)
+    tokens = _build_token_response(user, lembrar=bool(body.lembrar))
     family_id = str(uuid.uuid4())
     _store_refresh_token(
         db, user, tokens.refresh_token, family_id,
@@ -1176,7 +1179,7 @@ def cadastro(body: CadastroRequest, request: Request, response: Response, db: Se
         db.rollback()
         raise HTTPException(status_code=409, detail="Este codigo ja esta vinculado a outro responsavel.")
     db.refresh(user)
-    tokens = _build_token_response(user)
+    tokens = _build_token_response(user, lembrar=bool(body.lembrar))
     family_id = str(uuid.uuid4())
     _store_refresh_token(
         db, user, tokens.refresh_token, family_id,
@@ -1473,6 +1476,8 @@ def refresh_token(
     if payload.get("type") != "refresh":
         _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Token invalido")
+    # Tokens antigos (sem a claim) mantem o comportamento anterior (lembrar).
+    lembrar_sessao = bool(payload.get("lembrar", True))
 
     try:
         user_id = int(payload.get("sub") or 0)
@@ -1558,7 +1563,7 @@ def refresh_token(
                 "mfa_setup_required": True,
                 "mfa_pending_token": mfa_token,
             }
-        tokens = _build_token_response(user)
+        tokens = _build_token_response(user, lembrar=lembrar_sessao)
         new_rt = _store_refresh_token(
             db, user, tokens.refresh_token, db_token.family_id,
             ip_address=ip, user_agent=ua,
@@ -1568,7 +1573,7 @@ def refresh_token(
         _audit(db, user.id, "refresh", ip)
         db.commit()
         _clear_mfa_pending_cookie(response)
-        _set_auth_cookies(response, tokens, user)
+        _set_auth_cookies(response, tokens, user, lembrar=lembrar_sessao)
 
     # Retorna dados completos como em /auth/me
     responsavel_aluno = user.responsavel.aluno if user.responsavel and user.responsavel.aluno else None
@@ -1876,10 +1881,9 @@ def logout_all(
     _: Usuario = Depends(block_support_mode),
 ):
     """Revoga todas as sessões ativas do usuário (todos os dispositivos)."""
-    db.query(RefreshToken).filter(
-        RefreshToken.usuario_id == current_user.id,
-        RefreshToken.revoked_at.is_(None),
-    ).update({"revoked_at": datetime.utcnow()}, synchronize_session=False)
+    # Revoga os refresh E incrementa session_version, para que os access
+    # tokens ja emitidos nos outros dispositivos parem de valer na hora.
+    invalidate_user_sessions(db, current_user)
 
     ip = request.client.host if request.client else None
     _audit(db, current_user.id, "logout_all", ip)
@@ -1922,7 +1926,7 @@ def mfa_verify(body: MfaCodeBody, request: Request, response: Response, db: Sess
         _set_email_otp_pending_cookie(response, email_token)
         return {"mfa_required": False, "mfa_email_required": True}
 
-    tokens = _build_token_response(user)
+    tokens = _build_token_response(user, lembrar=lembrar)
     family_id = str(uuid.uuid4())
     _store_refresh_token(db, user, tokens.refresh_token, family_id, ip_address=ip, user_agent=request.headers.get("user-agent"))
     db.flush()
@@ -1971,7 +1975,7 @@ def mfa_backup_verify(body: MfaBackupBody, request: Request, response: Response,
         _set_email_otp_pending_cookie(response, email_token)
         return {"mfa_required": False, "mfa_email_required": True}
 
-    tokens = _build_token_response(user)
+    tokens = _build_token_response(user, lembrar=lembrar)
     family_id = str(uuid.uuid4())
     _store_refresh_token(db, user, tokens.refresh_token, family_id, ip_address=ip, user_agent=request.headers.get("user-agent"))
     db.flush()
@@ -2013,7 +2017,7 @@ def mfa_email_verify(body: EmailOtpBody, request: Request, response: Response, d
     _clear_mfa_failures(otp_key)
     _clear_email_otp_pending_cookie(response)
 
-    tokens = _build_token_response(user)
+    tokens = _build_token_response(user, lembrar=lembrar)
     family_id = str(uuid.uuid4())
     _store_refresh_token(db, user, tokens.refresh_token, family_id, ip_address=ip, user_agent=request.headers.get("user-agent"))
     db.flush()
@@ -2131,7 +2135,7 @@ def mfa_confirm(body: MfaCodeBody, request: Request, response: Response, db: Ses
             db.commit()
             return {"mfa_required": False, "mfa_email_required": True, "backup_codes": codes}
 
-        tokens = _build_token_response(current_user)
+        tokens = _build_token_response(current_user, lembrar=lembrar)
         family_id = str(uuid.uuid4())
         _store_refresh_token(
             db,
@@ -2718,7 +2722,7 @@ def magic_link_confirm(
             "mfa_pending_token": mfa_token,
         }
 
-    tokens = _build_token_response(user)
+    tokens = _build_token_response(user, lembrar=False)
     family_id = str(uuid.uuid4())
     _store_refresh_token(
         db, user, tokens.refresh_token, family_id,

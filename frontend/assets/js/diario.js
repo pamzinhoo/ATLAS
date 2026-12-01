@@ -1,6 +1,12 @@
 import { api, getApiBase } from './api.js';
 import { auth } from './auth.js';
 
+// Data local em YYYY-MM-DD. toISOString() usa UTC e, no Brasil, vira o dia
+// seguinte depois das 21h.
+function localISO(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -39,7 +45,7 @@ export async function renderDiario() {
         </div>
         <div class="field">
           <label>Data</label>
-          <input id="diario-data" type="date" value="${new Date().toISOString().slice(0, 10)}">
+          <input id="diario-data" type="date" value="${localISO()}">
         </div>
         <div class="field">
           <label>N° da Aula</label>

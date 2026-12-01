@@ -2,6 +2,12 @@
 import { api } from './api.js';
 import { auth } from './auth.js';
 
+// Data local em YYYY-MM-DD. toISOString() usa UTC e, no Brasil, vira o dia
+// seguinte depois das 21h.
+function localISO(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function renderWifi() {
   return `
     <div class="section-title">Como conectar?</div>
@@ -290,7 +296,7 @@ export async function renderNoticias() {
     items = data.items || [];
   } catch {}
 
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = localISO();
   const proximas = items.filter(n => (n.data_fim || n.data_inicio) >= hoje);
   const passadas = items.filter(n => (n.data_fim || n.data_inicio) < hoje).slice(-5).reverse();
   const destaque = [...proximas, ...passadas];

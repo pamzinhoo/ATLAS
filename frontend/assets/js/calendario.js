@@ -5,6 +5,14 @@ import { notify } from './notify.js';
 const DIAS_SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const MESES = ['Janeiro', 'Fevereiro', 'Marco', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
+// Texto e cor de evento vem do banco: escapar antes de ir para innerHTML.
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function safeCor(cor) {
+  return /^#[0-9a-fA-F]{3,8}$/.test(String(cor || '').trim()) ? String(cor).trim() : '#0053f0';
+}
+
 let currentDate = new Date();
 let selectedDateKey = null;
 
@@ -265,7 +273,7 @@ async function renderMonth(canDelete = ['admin', 'diretor', 'coordenador'].inclu
         return `
           <div class="cal-day ${isToday ? 'today' : ''}" data-date="${dateKey}" style="${selectedDateKey === dateKey ? 'outline:2px solid #0053f0' : ''}">
             <div>${day}</div>
-            ${evs.slice(0, 3).map(ev => `<div class="event-dot" style="background:${ev.cor || '#0053f0'}" title="${ev.titulo}"></div>`).join('')}
+            ${evs.slice(0, 3).map(ev => `<div class="event-dot" style="background:${safeCor(ev.cor)}" title="${esc(ev.titulo)}"></div>`).join('')}
             ${evs.length ? `<div style="margin-top:4px;font-size:10px;line-height:1.15;color:#123047">${evs[0].titulo}</div>` : ''}
             ${canAnnotate && note ? `<div data-day-note="1" style="margin-top:4px;font-size:10px;line-height:1.15;word-break:break-word;color:#123047;background:rgba(231,242,252,.82);border-radius:4px;padding:2px 3px;max-height:34px;overflow:hidden">${note}</div>` : ''}
           </div>`;
@@ -312,13 +320,13 @@ function renderEventosDoMes(eventos, canDelete = false) {
   }
   lista.innerHTML = eventos.map(ev => `
     <div style="display:flex;gap:8px;align-items:flex-start;background:var(--bg-card);border-radius:8px;padding:8px 10px;border:1px solid var(--border)">
-      <div style="width:10px;height:10px;border-radius:999px;background:${ev.cor || '#0053f0'};margin-top:4px;flex-shrink:0"></div>
+      <div style="width:10px;height:10px;border-radius:999px;background:${safeCor(ev.cor)};margin-top:4px;flex-shrink:0"></div>
       <div style="min-width:0;flex:1">
-        <div style="font-size:12px;font-weight:700;color:var(--text)">${ev.titulo}</div>
-        <div style="font-size:11px;color:var(--text-light)">${formatEventDate(ev.data_inicio, ev.data_fim)}${ev.tipo ? ` · ${ev.tipo}` : ''}</div>
-        ${ev.descricao ? `<div style="font-size:11px;color:var(--text-light);margin-top:2px">${ev.descricao}</div>` : ''}
+        <div style="font-size:12px;font-weight:700;color:var(--text)">${esc(ev.titulo)}</div>
+        <div style="font-size:11px;color:var(--text-light)">${formatEventDate(ev.data_inicio, ev.data_fim)}${ev.tipo ? ` · ${esc(ev.tipo)}` : ''}</div>
+        ${ev.descricao ? `<div style="font-size:11px;color:var(--text-light);margin-top:2px">${esc(ev.descricao)}</div>` : ''}
       </div>
-      ${canDelete ? `<button class="btn-del-evento" data-id="${ev.id}" title="Apagar evento" style="width:24px;height:24px;border-radius:6px;background:#fee2e2;color:#dc2626;font-weight:900;flex-shrink:0">x</button>` : ''}
+      ${canDelete ? `<button class="btn-del-evento" data-id="${esc(ev.id)}" title="Apagar evento" style="width:24px;height:24px;border-radius:6px;background:#fee2e2;color:#dc2626;font-weight:900;flex-shrink:0">x</button>` : ''}
     </div>
   `).join('');
   lista.querySelectorAll('.btn-del-evento').forEach(btn => {

@@ -149,7 +149,17 @@ def get_percentual(
         if not current_user.responsavel or current_user.responsavel.aluno_id != aluno_id:
             raise HTTPException(403, "Sem permissão")
     else:
-        _ensure_aluno_escola(db, aluno_id, current_user)
+        aluno = _ensure_aluno_escola(db, aluno_id, current_user)
+        # Professor so ve alunos de turmas em que leciona (mesma regra do boletim).
+        if perfil == "professor":
+            leciona = (
+                current_user.professor and aluno.turma_id and db.query(Disciplina).filter(
+                    Disciplina.turma_id == aluno.turma_id,
+                    Disciplina.professor_id == current_user.professor.id,
+                ).first()
+            )
+            if not leciona:
+                raise HTTPException(403, "Sem permissão")
 
     q = db.query(Frequencia).filter(Frequencia.aluno_id == aluno_id)
     if disciplina_id:

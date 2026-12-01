@@ -1470,9 +1470,15 @@ async function init() {
       const me = await api.auth.me();
       auth.updateFromMe(me);
       await showApp(me);
-    } catch {
-      // Token expirado ou invÃ¡lido â€” limpa e fica na tela de login
-      await auth.logout();
+    } catch (e) {
+      if (e?.status === 401 || e?.status === 403) {
+        // Token expirado ou invalido: limpa e fica na tela de login.
+        await auth.logout();
+      } else {
+        // Sem rede ou servidor fora do ar: nao desloga (PWA offline). Entra com
+        // o perfil guardado; as telas tratam as falhas de API individualmente.
+        try { await showApp(auth.user); } catch {}
+      }
     }
   }
 
