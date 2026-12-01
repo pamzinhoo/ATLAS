@@ -476,7 +476,7 @@ export async function renderCoordenador() {
             <div class="coord-turma-card${_turmaSelecionada === t.id ? ' active' : ''}"
                  data-id="${t.id}"
                  style="padding:10px 12px;border-radius:8px;cursor:pointer;margin-bottom:6px;
-                        border:1.5px solid ${_turmaSelecionada === t.id ? '#4A90D9' : 'var(--border)'};transition:all .15s;
+                        border:1.5px solid ${_turmaSelecionada === t.id ? '#2e6ff2' : 'var(--border)'};transition:all .15s;
                         background:${_turmaSelecionada === t.id ? '#e8f2ff' : 'var(--bg)'};
                         color:var(--text);box-shadow:${_turmaSelecionada === t.id ? 'inset 4px 0 0 var(--primary), 0 4px 12px rgba(26,53,87,.12)' : 'none'}">
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">

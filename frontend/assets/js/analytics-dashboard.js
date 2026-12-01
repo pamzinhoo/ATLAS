@@ -35,9 +35,9 @@ function buildDashboardGeral(dados) {
 
   const cards = `
     <div class="dash-grid" style="margin-bottom:20px">
-      <div class="dash-card" style="border-top:4px solid #2563eb">
-        <div class="dc-icon" style="color:#2563eb"><i class="ph ph-chalkboard-teacher"></i></div>
-        <div class="dc-value" style="color:#2563eb">${totais.turmas_ativas ?? '—'}</div>
+      <div class="dash-card" style="border-top:4px solid #0053f0">
+        <div class="dc-icon" style="color:#0053f0"><i class="ph ph-chalkboard-teacher"></i></div>
+        <div class="dc-value" style="color:#0053f0">${totais.turmas_ativas ?? '—'}</div>
         <div class="dc-label">Turmas Ativas</div>
       </div>
       <div class="dash-card" style="border-top:4px solid #7c3aed">

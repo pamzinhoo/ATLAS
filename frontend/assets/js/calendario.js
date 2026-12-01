@@ -30,9 +30,9 @@ export async function renderCalendário() {
         <div style="font-size:12px;font-weight:700;margin-bottom:8px">LEGENDA</div>
         <div class="cal-legend-item"><div class="legend-color" style="background:#bfdbfe"></div><span>Continuidade das férias / Início aulas</span></div>
         <div class="cal-legend-item"><div class="legend-color" style="background:#fde68a"></div><span>Início e término das aulas</span></div>
-        <div class="cal-legend-item"><div class="legend-color" style="background:#2f80c9"></div><span>Início e término de trimestre</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#2e6ff2"></div><span>Início e término de trimestre</span></div>
         <div class="cal-legend-item"><div class="legend-color" style="background:#bbf7d0"></div><span>Estudo e Planejamento</span></div>
-        <div class="cal-legend-item"><div class="legend-color" style="background:#1f6fb2"></div><span>Evento da escola</span></div>
+        <div class="cal-legend-item"><div class="legend-color" style="background:#0053f0"></div><span>Evento da escola</span></div>
         <div style="margin-top:10px;font-size:12px;font-weight:700;margin-bottom:8px">EVENTOS DO MES</div>
         <div id="cal-eventos-lista" style="display:flex;flex-direction:column;gap:8px"></div>
         ${canAnnotate ? `
@@ -71,7 +71,7 @@ export async function renderCalendário() {
           </div>
           <div class="field">
             <label>Cor</label>
-            <input type="color" id="ev-cor" value="#1f6fb2">
+            <input type="color" id="ev-cor" value="#0053f0">
           </div>
           <div class="field">
             <label>Data de início *</label>
@@ -133,11 +133,11 @@ export async function renderCalendário() {
 
     document.getElementById('ev-tipo')?.addEventListener('change', (e) => {
       const map = {
-        evento: '#1f6fb2',
-        reuniao: '#1f6fb2',
+        evento: '#0053f0',
+        reuniao: '#0053f0',
         feriado: '#e74c3c',
         recesso: '#f59e0b',
-        trimestre: '#2f80c9',
+        trimestre: '#2e6ff2',
         planejamento: '#bbf7d0',
         encerramento: '#fde68a',
         conselho: '#94a3b8',
@@ -263,9 +263,9 @@ async function renderMonth(canDelete = ['admin', 'diretor', 'coordenador'].inclu
         const evs = eventMap[dateKey] || [];
         const note = getCalendarNotesStore()[dateKey] || '';
         return `
-          <div class="cal-day ${isToday ? 'today' : ''}" data-date="${dateKey}" style="${selectedDateKey === dateKey ? 'outline:2px solid #1f6fb2' : ''}">
+          <div class="cal-day ${isToday ? 'today' : ''}" data-date="${dateKey}" style="${selectedDateKey === dateKey ? 'outline:2px solid #0053f0' : ''}">
             <div>${day}</div>
-            ${evs.slice(0, 3).map(ev => `<div class="event-dot" style="background:${ev.cor || '#1f6fb2'}" title="${ev.titulo}"></div>`).join('')}
+            ${evs.slice(0, 3).map(ev => `<div class="event-dot" style="background:${ev.cor || '#0053f0'}" title="${ev.titulo}"></div>`).join('')}
             ${evs.length ? `<div style="margin-top:4px;font-size:10px;line-height:1.15;color:#123047">${evs[0].titulo}</div>` : ''}
             ${canAnnotate && note ? `<div data-day-note="1" style="margin-top:4px;font-size:10px;line-height:1.15;word-break:break-word;color:#123047;background:rgba(231,242,252,.82);border-radius:4px;padding:2px 3px;max-height:34px;overflow:hidden">${note}</div>` : ''}
           </div>`;
@@ -312,7 +312,7 @@ function renderEventosDoMes(eventos, canDelete = false) {
   }
   lista.innerHTML = eventos.map(ev => `
     <div style="display:flex;gap:8px;align-items:flex-start;background:var(--bg-card);border-radius:8px;padding:8px 10px;border:1px solid var(--border)">
-      <div style="width:10px;height:10px;border-radius:999px;background:${ev.cor || '#1f6fb2'};margin-top:4px;flex-shrink:0"></div>
+      <div style="width:10px;height:10px;border-radius:999px;background:${ev.cor || '#0053f0'};margin-top:4px;flex-shrink:0"></div>
       <div style="min-width:0;flex:1">
         <div style="font-size:12px;font-weight:700;color:var(--text)">${ev.titulo}</div>
         <div style="font-size:11px;color:var(--text-light)">${formatEventDate(ev.data_inicio, ev.data_fim)}${ev.tipo ? ` · ${ev.tipo}` : ''}</div>

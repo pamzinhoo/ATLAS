@@ -515,7 +515,7 @@ function formatSaúdeDate(value) {
 
 export function renderPlataformas() {
   const plats = [
-    { nome: 'Portal Dia a Dia Educação', url: 'https://www.diaadiaeducacao.pr.gov.br/', icon: 'globe', cor: '#2563eb', desc: 'Portal pedagógico da SEED-PR' },
+    { nome: 'Portal Dia a Dia Educação', url: 'https://www.diaadiaeducacao.pr.gov.br/', icon: 'globe', cor: '#0053f0', desc: 'Portal pedagógico da SEED-PR' },
     { nome: 'Inglês Paraná',             url: 'https://www.educacao.pr.gov.br/Ingles-Parana', icon: 'translate', cor: '#0f766e', desc: 'Plataforma de Língua Inglesa para alunos e professores' },
     { nome: 'Paraná Educação',           url: 'https://www.educacao.pr.gov.br',           icon: 'student', cor: '#7c3aed', desc: 'Site oficial da Secretaria da Educação' },
     { nome: 'SERE Web',                  url: 'https://www.sere.pr.gov.br',               icon: 'clipboard-text', cor: '#0891b2', desc: 'Sistema de Registros Escolares' },
