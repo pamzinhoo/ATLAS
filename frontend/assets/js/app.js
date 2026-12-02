@@ -1705,6 +1705,12 @@ async function init() {
     document.getElementById('modal-config').classList.add('open');
   });
 
+  // Esc fecha o modal de Configuracoes (o X e o clique fora ja fechavam).
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    const modal = document.getElementById('modal-config');
+    if (modal?.classList.contains('open')) modal.classList.remove('open');
+  });
   document.getElementById('modal-config-close')?.addEventListener('click', () => {
     document.getElementById('modal-config').classList.remove('open');
   });

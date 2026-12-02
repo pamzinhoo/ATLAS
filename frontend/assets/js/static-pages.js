@@ -186,7 +186,7 @@ export function renderManual() {
         <div class="contact-grid">
           ${passos.map((passo, index) => `
             <div class="contact-item" style="display:flex;gap:12px;align-items:flex-start">
-              <div style="min-width:32px;height:32px;border-radius:50%;background:var(--primary);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center">${index + 1}</div>
+              <div style="min-width:32px;height:32px;border-radius:50%;background:#0053f0;color:#fff !important;font-weight:800;display:flex;align-items:center;justify-content:center">${index + 1}</div>
               <div style="line-height:1.6">${passo}</div>
             </div>
           `).join('')}
@@ -248,11 +248,11 @@ export function renderManual() {
 // ── Sobre ─────────────────────────────────────────────────────────────────────
 export function renderSobre() {
   const equipe = [
-    { inicial: 'L', nome: 'Lucas Dantas', papel: 'Ajudante Geral', cor: '#2E6DA4' },
-    { inicial: 'G', nome: 'Gabriel Silva', papel: 'Design Geral', cor: '#2E6DA4' },
-    { inicial: 'A', nome: 'Arthur Satoshi', papel: 'QA / Front-End', cor: '#2E6DA4' },
-    { inicial: 'E', nome: 'Elias Gabriel', papel: 'Full-Stack', cor: '#2E6DA4' },
-    { inicial: 'J', nome: 'João Maccagnan', papel: 'Full-Stack', cor: '#2E6DA4' },
+    { inicial: 'L', nome: 'Lucas Dantas', papel: 'Ajudante Geral', cor: '#0053f0' },
+    { inicial: 'G', nome: 'Gabriel Silva', papel: 'Design Geral', cor: '#0053f0' },
+    { inicial: 'A', nome: 'Arthur Satoshi', papel: 'QA / Front-End', cor: '#0053f0' },
+    { inicial: 'E', nome: 'Elias Gabriel', papel: 'Full-Stack', cor: '#0053f0' },
+    { inicial: 'J', nome: 'João Maccagnan', papel: 'Full-Stack', cor: '#0053f0' },
     { inicial: 'J', nome: 'Júlio Resende', papel: 'Orientador', cor: '#e67e22' },
   ];
 
@@ -307,9 +307,9 @@ export async function renderNoticias() {
       <p style="color:var(--text-light);font-size:13px;margin-bottom:16px">Calendário e novidades da Secretaria da Educação do Paraná (SEED-PR)</p>
       ${destaque.length ? destaque.map(n => `
         <div class="aviso-card">
-          <div class="aviso-title">${n.titulo}</div>
+          <div class="aviso-title">${escapeStatic(n.titulo)}</div>
           <div class="aviso-meta">${fmtDataBr(n.data_inicio)}${n.data_fim && n.data_fim !== n.data_inicio ? ` a ${fmtDataBr(n.data_fim)}` : ''}${n.encerrado ? ' · encerrado' : ''}</div>
-          <div class="aviso-body">${n.resumo}</div>
+          <div class="aviso-body">${escapeStatic(n.resumo)}</div>
         </div>`).join('') : '<p style="color:var(--text-light)">Nenhuma novidade da SEED-PR no momento.</p>'}
     </div>`;
 }
@@ -557,7 +557,7 @@ export function renderPlataformas() {
             </div>
             <div style="font-size:14px;font-weight:700;color:var(--text)">${p.nome}</div>
             <div style="font-size:12px;color:var(--text-light);line-height:1.4">${p.desc}</div>
-            <div style="font-size:12px;color:${p.cor};font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px">
+            <div style="font-size:12px;color:var(--text);font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px">
               Acessar <i class="ph ph-arrow-right" style="font-size:12px"></i>
             </div>
           </div>

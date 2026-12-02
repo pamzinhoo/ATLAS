@@ -432,3 +432,7 @@ body.dark-mode { --accent: #7aa2ff; }
 body.dark-mode .badge-blue,
 body.dark-mode .cfg-section-title,
 body.dark-mode .cfg-section-title * { color: #8fb1ff !important; }
+
+/* 14.2 — Banner de cookies no tema escuro: botao "Aceitar" usava --primary
+   (azul claro no escuro) com texto branco (contraste ~2,5). */
+body.dark-mode .cookie-consent button { background: #0053f0 !important; color: #fff !important; }

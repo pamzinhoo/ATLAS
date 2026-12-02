@@ -274,7 +274,7 @@ async function renderMonth(canDelete = ['admin', 'diretor', 'coordenador'].inclu
           <div class="cal-day ${isToday ? 'today' : ''}" data-date="${dateKey}" style="${selectedDateKey === dateKey ? 'outline:2px solid #0053f0' : ''}">
             <div>${day}</div>
             ${evs.slice(0, 3).map(ev => `<div class="event-dot" style="background:${safeCor(ev.cor)}" title="${esc(ev.titulo)}"></div>`).join('')}
-            ${evs.length ? `<div style="margin-top:4px;font-size:10px;line-height:1.15;color:#123047">${evs[0].titulo}</div>` : ''}
+            ${evs.length ? `<div style="margin-top:4px;font-size:10px;line-height:1.15;color:#123047">${esc(evs[0].titulo)}</div>` : ''}
             ${canAnnotate && note ? `<div data-day-note="1" style="margin-top:4px;font-size:10px;line-height:1.15;word-break:break-word;color:#123047;background:rgba(231,242,252,.82);border-radius:4px;padding:2px 3px;max-height:34px;overflow:hidden">${note}</div>` : ''}
           </div>`;
       }).join('')}
@@ -323,7 +323,7 @@ function renderEventosDoMes(eventos, canDelete = false) {
       <div style="width:10px;height:10px;border-radius:999px;background:${safeCor(ev.cor)};margin-top:4px;flex-shrink:0"></div>
       <div style="min-width:0;flex:1">
         <div style="font-size:12px;font-weight:700;color:var(--text)">${esc(ev.titulo)}</div>
-        <div style="font-size:11px;color:var(--text-light)">${formatEventDate(ev.data_inicio, ev.data_fim)}${ev.tipo ? ` · ${esc(ev.tipo)}` : ''}</div>
+        <div style="font-size:11px;color:var(--text-light)">${formatEventDate(ev.data_inicio, ev.data_fim)}${ev.tipo ? ` · ${esc(tipoLabel(ev.tipo))}` : ''}</div>
         ${ev.descricao ? `<div style="font-size:11px;color:var(--text-light);margin-top:2px">${esc(ev.descricao)}</div>` : ''}
       </div>
       ${canDelete ? `<button class="btn-del-evento" data-id="${esc(ev.id)}" title="Apagar evento" style="width:24px;height:24px;border-radius:6px;background:#fee2e2;color:#dc2626;font-weight:900;flex-shrink:0">x</button>` : ''}
@@ -344,8 +344,17 @@ function renderEventosDoMes(eventos, canDelete = false) {
 
 function formatEventDate(dataInicio, dataFim) {
   if (!dataInicio) return '-';
-  if (!dataFim || dataFim === dataInicio) return dataInicio;
-  return `${dataInicio} ate ${dataFim}`;
+  const br = v => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v || '');
+  };
+  if (!dataFim || dataFim === dataInicio) return br(dataInicio);
+  return `${br(dataInicio)} até ${br(dataFim)}`;
+}
+
+const TIPO_EVENTO_LABEL = { reuniao: 'Reunião', feriado: 'Feriado', avaliacao: 'Avaliação', prova: 'Prova', evento: 'Evento', recesso: 'Recesso' };
+function tipoLabel(tipo) {
+  return TIPO_EVENTO_LABEL[String(tipo || '').toLowerCase()] || tipo;
 }
 
 function syncSelectedDayInput() {

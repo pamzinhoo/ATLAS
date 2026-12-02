@@ -122,22 +122,50 @@ function bindDashboardSearch() {
     results.hidden = false;
   };
 
+  // O router guarda esta tela em cache: limpa a busca antes de navegar para
+  // ela nao reaparecer aberta ao voltar ao dashboard.
+  const go = (route) => {
+    input.value = '';
+    render();
+    window.atlasNav(route);
+  };
   input.addEventListener('input', render);
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       const route = results.querySelector('[data-route]')?.dataset.route;
-      if (route) window.atlasNav(route);
+      if (route) go(route);
     }
     if (event.key === 'Escape') {
       input.value = '';
       render();
     }
+    if (event.key === 'ArrowDown') {
+      const first = results.querySelector('[data-route]');
+      if (first) { event.preventDefault(); first.focus(); }
+    }
+  });
+  results.addEventListener('keydown', (event) => {
+    const items = [...results.querySelectorAll('[data-route]')];
+    const i = items.indexOf(document.activeElement);
+    if (event.key === 'ArrowDown' && i > -1) { event.preventDefault(); (items[i + 1] || items[i]).focus(); }
+    if (event.key === 'ArrowUp' && i > -1) { event.preventDefault(); (i ? items[i - 1] : input).focus(); }
+    if (event.key === 'Escape') { input.value = ''; render(); input.focus(); }
   });
   results.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     const btn = target?.closest('[data-route]');
-    if (btn) window.atlasNav(btn.dataset.route);
+    if (btn) go(btn.dataset.route);
   });
+  // Clique fora fecha a lista. O listener se remove quando a tela sai do DOM.
+  const fora = (event) => {
+    if (!input.isConnected) { document.removeEventListener('click', fora, true); return; }
+    if (results.hidden) return;
+    const alvo = event.target;
+    if (alvo instanceof Node && (results.contains(alvo) || input.contains(alvo) || alvo === input)) return;
+    results.hidden = true;
+  };
+  document.addEventListener('click', fora, true);
+  input.addEventListener('focus', () => { if (input.value.trim()) render(); });
 }
 
 function quick(icon, title, subtitle, route) {
