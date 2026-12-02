@@ -140,22 +140,22 @@ export async function renderTurmas() {
             data-serieraw="${esc(turma.serie || '')}"
             data-turno="${esc(turma.turno || '')}"
             style="padding:0;overflow:hidden">
-            <div style="padding:18px 18px 14px;background:linear-gradient(135deg,#0f172a,#1e3a5f);color:#fff">
+            <div style="padding:16px 18px 14px;border-bottom:1px solid var(--border);border-radius:0;background:transparent">
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
                 <div>
                   <div style="font-size:1.05rem;font-weight:800">${esc(turma.nome)}</div>
-                  <div style="font-size:13px;opacity:.86;margin-top:4px">${esc(turma.serie)} • ${esc(turma.turno)} • ${esc(String(turma.ano_letivo || '-'))}</div>
+                  <div style="font-size:13px;color:var(--text-light);margin-top:4px">${esc(turma.serie)} • ${esc(turma.turno)} • ${esc(String(turma.ano_letivo || '-'))}</div>
                 </div>
                 ${turma.quantidade_alunos === null ? '' : badge(`${turma.quantidade_alunos || 0} ${turma.quantidade_alunos === 1 ? 'aluno' : 'alunos'}`, 'success')}
               </div>
             </div>
             <div style="padding:18px">
               <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px">
-                <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px">
+                <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
                   <div style="font-size:11px;text-transform:uppercase;color:var(--text-light);font-weight:700">Sala</div>
                   <div style="font-weight:700;margin-top:4px">${esc(turma.sala || '-')}</div>
                 </div>
-                <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px">
+                <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
                   <div style="font-size:11px;text-transform:uppercase;color:var(--text-light);font-weight:700">Disciplinas</div>
                   <div style="font-weight:700;margin-top:4px">${turma.disciplinas?.length || 0}</div>
                 </div>
@@ -219,19 +219,19 @@ function bindAlunosPage(alunos) {
         </div>
 
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px">
-          <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px">
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
             <div style="font-size:11px;text-transform:uppercase;color:var(--text-light);font-weight:700">Matricula</div>
             <div style="font-weight:700;margin-top:4px">${esc(aluno.matricula)}</div>
           </div>
-          <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px">
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
             <div style="font-size:11px;text-transform:uppercase;color:var(--text-light);font-weight:700">Turma atual</div>
             <div style="font-weight:700;margin-top:4px">${esc(aluno.turma_nome || 'Sem turma')}</div>
           </div>
-          <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px">
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
             <div style="font-size:11px;text-transform:uppercase;color:var(--text-light);font-weight:700">Frequencia geral</div>
             <div style="font-weight:700;margin-top:4px">${aluno.frequencia_geral != null ? `${esc(aluno.frequencia_geral)}%` : '-'}</div>
           </div>
-          <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px">
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px">
             <div style="font-size:11px;text-transform:uppercase;color:var(--text-light);font-weight:700">Media geral</div>
             <div style="font-weight:700;margin-top:4px">${aluno.media_geral != null ? esc(aluno.media_geral) : '-'}</div>
           </div>

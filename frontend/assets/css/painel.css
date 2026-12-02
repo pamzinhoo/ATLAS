@@ -587,3 +587,244 @@ body:not(.dark-mode) #atlas-dash-search-input {
   .pd-action:last-child { border-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .pd * { transition: none !important; } }
+
+/* ---------------------------------------------------------------------------
+   6. Telas internas no mesmo estilo do painel
+   Componentes comuns dos módulos (card, section-title, page-header, field,
+   btn, table, badge, dash-card, modal). Escopo: #page-content e modais, com
+   dois IDs para vencer as várias camadas de !important do main.css.
+   --------------------------------------------------------------------------- */
+#app #page-content {
+  --pi-text: #0f172a;
+  --pi-muted: #64748b;
+  --pi-faint: #94a3b8;
+  --pi-line: #e2e8f0;
+  --pi-card: #ffffff;
+  --pi-soft: #f1f5f9;
+  --pi-input: #ffffff;
+  --pi-btn: #0f1f2e;
+  --pi-btn-text: #ffffff;
+  --pi-btn-hover: #1d3347;
+}
+body.dark-mode #app #page-content {
+  --pi-text: #e5e7eb;
+  --pi-muted: #9aa7b8;
+  --pi-faint: #6b7a8c;
+  --pi-line: #1f2d3b;
+  --pi-card: #111c28;
+  --pi-soft: #172433;
+  --pi-input: #0e1824;
+  --pi-btn: #e5e7eb;
+  --pi-btn-text: #0b1520;
+  --pi-btn-hover: #ffffff;
+}
+
+/* 6.1 Card da página (moldura de cada tela) e cards internos */
+#app #content-area > .card:not(:has(.pd)) {
+  background: var(--pi-card, #fff) !important;
+  border: 1px solid var(--pi-line, #e2e8f0) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  padding: 18px !important;
+  margin-top: 6px !important;
+}
+body.dark-mode #app #content-area > .card:not(:has(.pd)) { background: #111c28 !important; border-color: #1f2d3b !important; }
+#app #content-area > .card .card-corner { display: none !important; }
+#app #page-content .card {
+  background: var(--pi-card) !important;
+  border: 1px solid var(--pi-line) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+
+/* 6.2 Títulos */
+#app #page-content .section-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: auto !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 0 14px !important;
+  color: var(--pi-text) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: .12em !important;
+  text-transform: uppercase !important;
+}
+#app #page-content .section-title::before {
+  content: "";
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #0053f0;
+}
+#app #page-content .section-title * { color: inherit !important; }
+#app #page-content .page-header {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--pi-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 0 14px !important;
+}
+#app #page-content .page-header h2 { color: var(--pi-text) !important; font-size: 24px !important; font-weight: 700 !important; letter-spacing: -.02em !important; }
+#app #page-content .page-header p { color: var(--pi-muted) !important; font-size: 13px !important; }
+#app #page-content h2, #app #page-content h3 { color: var(--pi-text); }
+
+/* 6.3 Botões */
+#app #page-content .btn,
+body .modal .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px !important;
+  border-radius: 6px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  box-shadow: none !important;
+  background-image: none !important;
+  transform: none !important;
+}
+#app #page-content .btn-primary,
+body .modal .btn-primary { background: var(--pi-btn, #0f1f2e) !important; color: var(--pi-btn-text, #fff) !important; border: 1px solid var(--pi-btn, #0f1f2e) !important; }
+#app #page-content .btn-primary:hover,
+body .modal .btn-primary:hover { background: var(--pi-btn-hover, #1d3347) !important; }
+#app #page-content .btn-secondary,
+body .modal .btn-secondary { background: var(--pi-card, #fff) !important; color: var(--pi-text, #0f172a) !important; border: 1px solid var(--pi-line, #e2e8f0) !important; }
+#app #page-content .btn-secondary:hover,
+body .modal .btn-secondary:hover { border-color: var(--pi-faint, #94a3b8) !important; background: var(--pi-soft, #f1f5f9) !important; }
+#app #page-content .btn-success,
+body .modal .btn-success { background: #15803d !important; color: #fff !important; border: 1px solid #15803d !important; }
+#app #page-content .btn-danger,
+body .modal .btn-danger { background: #b91c1c !important; color: #fff !important; border: 1px solid #b91c1c !important; }
+#app #page-content .btn-sm,
+body .modal .btn-sm { min-height: 28px; padding: 0 10px !important; font-size: 12px !important; }
+#app #page-content .btn:focus-visible,
+body .modal .btn:focus-visible { outline: 2px solid var(--pi-text, #0f172a) !important; outline-offset: 2px !important; }
+
+/* 6.4 Formulários */
+#app #page-content .field label,
+#app #page-content .form-group label { color: var(--pi-muted) !important; font-size: 11.5px !important; font-weight: 600 !important; }
+#app #page-content .field input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
+#app #page-content .field select,
+#app #page-content .field textarea,
+#app #page-content .form-group input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
+#app #page-content .form-group select,
+#app #page-content .form-group textarea {
+  background: var(--pi-input) !important;
+  color: var(--pi-text) !important;
+  border: 1px solid var(--pi-line) !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  min-height: 36px;
+  font-size: 13px !important;
+}
+#app #page-content .field input:focus,
+#app #page-content .field select:focus,
+#app #page-content .field textarea:focus,
+#app #page-content .form-group input:focus,
+#app #page-content .form-group select:focus,
+#app #page-content .form-group textarea:focus {
+  border-color: var(--pi-text) !important;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, .08) !important;
+  outline: none !important;
+}
+
+/* 6.5 Tabelas */
+#app #page-content .table-wrap {
+  border: 1px solid var(--pi-line) !important;
+  border-radius: 8px !important;
+  background: var(--pi-card) !important;
+  box-shadow: none !important;
+}
+#app #page-content table th {
+  background: var(--pi-soft) !important;
+  background-image: none !important;
+  color: var(--pi-muted) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: .1em !important;
+  text-transform: uppercase !important;
+  border-bottom: 1px solid var(--pi-line) !important;
+  padding: 10px 12px !important;
+}
+#app #page-content table td {
+  color: var(--pi-text) !important;
+  font-size: 13px !important;
+  border-bottom: 1px solid var(--pi-line) !important;
+  padding: 10px 12px !important;
+  background: transparent !important;
+}
+#app #page-content table tr:last-child td { border-bottom: 0 !important; }
+#app #page-content table tbody tr:hover td { background: var(--pi-soft) !important; }
+
+/* 6.6 Selos */
+#app #page-content .badge,
+body .modal .badge {
+  border-radius: 999px !important;
+  padding: 3px 8px !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#app #page-content .badge-green { background: #e8f5ec !important; color: #15803d !important; }
+#app #page-content .badge-red { background: #fdecec !important; color: #b91c1c !important; }
+#app #page-content .badge-yellow, #app #page-content .badge-orange { background: #fdf3e2 !important; color: #b45309 !important; }
+#app #page-content .badge-blue { background: #e8efff !important; color: #0040c0 !important; }
+#app #page-content .badge-gray { background: var(--pi-soft) !important; color: var(--pi-muted) !important; }
+body.dark-mode #app #page-content .badge-green { background: rgba(74, 222, 128, .12) !important; color: #4ade80 !important; }
+body.dark-mode #app #page-content .badge-red { background: rgba(248, 113, 113, .12) !important; color: #f87171 !important; }
+body.dark-mode #app #page-content .badge-yellow, body.dark-mode #app #page-content .badge-orange { background: rgba(251, 191, 36, .12) !important; color: #fbbf24 !important; }
+body.dark-mode #app #page-content .badge-blue { background: rgba(122, 162, 255, .14) !important; color: #8fb1ff !important; }
+
+/* 6.7 Cards de número das telas internas (admin, coordenação) */
+#app #page-content .dash-card {
+  background: var(--pi-card) !important;
+  background-image: none !important;
+  border: 1px solid var(--pi-line) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  transform: none !important;
+  text-align: left !important;
+  padding: 14px !important;
+}
+#app #page-content .dash-card:hover { border-color: var(--pi-faint) !important; }
+#app #page-content .dash-card .dc-icon { color: var(--pi-muted) !important; font-size: 18px !important; }
+#app #page-content .dash-card .dc-icon svg { width: 18px; height: 18px; }
+#app #page-content .dash-card .dc-value { color: var(--pi-text) !important; font-size: 24px !important; font-weight: 700 !important; }
+#app #page-content .dash-card .dc-label { color: var(--pi-muted) !important; font-size: 10px !important; font-weight: 700 !important; letter-spacing: .12em !important; text-transform: uppercase !important; }
+
+/* 6.8 Modais */
+body .modal {
+  border-radius: 10px !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 24px 60px -20px rgba(15, 23, 42, .35) !important;
+}
+body .modal .modal-header { border-bottom: 1px solid #e2e8f0 !important; background: transparent !important; background-image: none !important; }
+body.dark-mode .modal { border-color: #1f2d3b !important; }
+body.dark-mode .modal .modal-header { border-bottom-color: #1f2d3b !important; }
+
+/* 6.9 Restos do estilo antigo nas telas internas */
+#app #content-area > .card:not(:has(.pd)) #page-content,
+#app #page-content { background: transparent !important; background-image: none !important; }
+#app #page-content .cal-day-header {
+  background: #0f1f2e !important;
+  background-image: none !important;
+  color: #fff !important;
+  font-size: 11px !important;
+  letter-spacing: .1em !important;
+}
+body.dark-mode #app #page-content .cal-day-header { background: #1a2b3c !important; }
