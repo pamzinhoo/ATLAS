@@ -23,7 +23,7 @@ function renderPlanLinks(area) {
     [custom.titulo || 'Link personalizado', custom.url, custom.icone],
   ].filter(x => x[1]);
   if (!items.length) return '';
-  return `<section class="md-card md-links"><header class="md-card-head"><h3>Links do plano ${pacote.plano ? '(' + esc(pacote.plano) + ')' : ''}</h3></header><div class="md-link-row">${items.map(([label, url, icon]) => `<a class="md-chip" href="${esc(url)}" target="_blank" rel="noopener">${icon ? `<img src="${esc(icon)}" alt="">` : ''}${esc(label)}</a>`).join('')}</div></section>`;
+  return `<section class="pd-card pd-links"><header class="pd-card-head"><h3>Links do plano ${pacote.plano ? '(' + esc(pacote.plano) + ')' : ''}</h3></header><div class="pd-link-row">${items.map(([label, url, icon]) => `<a class="pd-chip" href="${esc(url)}" target="_blank" rel="noopener">${icon ? `<img src="${esc(icon)}" alt="">` : ''}${esc(label)}</a>`).join('')}</div></section>`;
 }
 
 export async function renderDashboard() {
@@ -37,26 +37,27 @@ export async function renderDashboard() {
   return renderAlunoDash(nome);
 }
 
-// Paleta monocromatica: o "tipo" (good/warn/danger) vira peso visual, nao cor.
-// warn/danger = selo preenchido (pede atencao); good/neutro = discreto.
+// "tipo" (good/warn/danger) vira uma faixa colorida discreta no card.
 function pill(text, type = '') {
-  const strong = type === 'warn' || type === 'danger';
-  return `<span class="md-pill${strong ? ' is-strong' : ''}">${esc(text)}</span>`;
+  const t = ['good', 'warn', 'danger'].includes(type) ? type : 'neutral';
+  return `<span class="pd-pill is-${t}">${esc(text)}</span>`;
 }
 
 function metric(icon, label, value, hint, route, type = '') {
-  const alert = type === 'warn' || type === 'danger';
+  const t = ['good', 'warn', 'danger'].includes(type) ? type : 'neutral';
   const tag = route ? 'button' : 'article';
   const nav = route ? ` type="button" onclick="window.atlasNav('${route}')"` : '';
   return `
-    <${tag} class="md-card md-metric${alert ? ' is-alert' : ''}${route ? ' is-clickable' : ''}"${nav}>
-      <span class="md-metric-top">
-        <span class="md-metric-icon"><i class="ph ph-${icon}"></i></span>
-        <span class="md-metric-label">${esc(label)}</span>
-        ${route ? '<span class="md-metric-go" aria-hidden="true"><i class="ph ph-arrow-right"></i></span>' : ''}
+    <${tag} class="pd-card pd-metric is-${t}${route ? ' is-clickable' : ''}"${nav}>
+      <span class="pd-metric-top">
+        <span class="pd-label">${esc(label)}</span>
+        <span class="pd-chip-icon"><i class="ph ph-${icon}"></i></span>
       </span>
-      <strong class="md-metric-value">${esc(value)}</strong>
-      <small class="md-metric-hint">${esc(hint)}</small>
+      <strong class="pd-value">${esc(value)}</strong>
+      <span class="pd-metric-foot">
+        <small>${esc(hint)}</small>
+        ${route ? '<span class="pd-go" aria-hidden="true"><i class="ph ph-arrow-right"></i></span>' : ''}
+      </span>
     </${tag}>`;
 }
 
@@ -118,7 +119,7 @@ function bindDashboardSearch() {
             <strong>${esc(label)}</strong>
             <span>${esc(keywords.split(' ').slice(0, 4).join(' '))}</span>
           </button>`).join('')
-      : '<div class="md-search-empty">Nenhum resultado encontrado.</div>';
+      : '<div class="pd-search-empty">Nenhum resultado encontrado.</div>';
     results.hidden = false;
   };
 
@@ -171,9 +172,10 @@ function bindDashboardSearch() {
 function quick(icon, title, subtitle, route) {
   if (window.atlasCanAccessRoute?.(route) === false) return '';
   return `
-    <button class="md-orbit-chip" type="button" onclick="window.atlasNav('${route}')" title="${esc(subtitle)}">
-      <span class="md-orbit-dot"><i class="ph ph-${icon}"></i></span>
-      <b>${esc(title)}</b>
+    <button class="pd-action" type="button" onclick="window.atlasNav('${route}')">
+      <span class="pd-action-icon"><i class="ph ph-${icon}"></i></span>
+      <span class="pd-action-text"><b>${esc(title)}</b><small>${esc(subtitle)}</small></span>
+      <span class="pd-go" aria-hidden="true"><i class="ph ph-arrow-right"></i></span>
     </button>`;
 }
 
@@ -181,8 +183,8 @@ function item(title, subtitle, status, type = '', route = '') {
   const tag = route ? 'button' : 'div';
   const nav = route ? ` type="button" onclick="window.atlasNav('${route}')"` : '';
   return `
-    <${tag} class="md-row${route ? ' is-clickable' : ''}"${nav}>
-      <span class="md-row-text"><strong>${esc(title)}</strong><span>${esc(subtitle)}</span></span>
+    <${tag} class="pd-row${route ? ' is-clickable' : ''}"${nav}>
+      <span class="pd-row-text"><strong>${esc(title)}</strong><span>${esc(subtitle)}</span></span>
       ${pill(status, type)}
     </${tag}>`;
 }
@@ -225,12 +227,12 @@ function hasChartData(values) {
 
 // Sem dado real nao desenha barras: mostra estado vazio com mensagem.
 function chart(values, labels = [], { percent = false, empty = 'Ainda não há dados para este gráfico.' } = {}) {
-  if (!hasChartData(values)) return `<div class="md-empty"><i class="ph ph-chart-bar" aria-hidden="true"></i><span>${esc(empty)}</span></div>`;
+  if (!hasChartData(values)) return `<div class="pd-empty">${esc(empty)}</div>`;
   const data = normalizeChartData(values, labels, percent);
-  return `<div class="md-chart" role="img" aria-label="${esc(data.map(d => `${d.label}: ${d.display}${d.hint ? ` (${d.hint})` : ''}`).join(', '))}">${data.map(d => `
-    <div class="md-bar${d.height ? '' : ' is-empty'}"${d.hint ? ` title="${esc(d.hint)}"` : ''}>
-      <span class="md-bar-value">${d.empty ? '' : esc(d.display)}</span>
-      <span class="md-bar-track"><span class="md-bar-fill" style="height:${d.height}%"></span></span>
+  return `<div class="pd-chart" role="img" aria-label="${esc(data.map(d => `${d.label}: ${d.display}${d.hint ? ` (${d.hint})` : ''}`).join(', '))}">${data.map(d => `
+    <div class="pd-bar${d.height ? '' : ' is-empty'}"${d.hint ? ` title="${esc(d.hint)}"` : ''}>
+      <span class="pd-bar-value">${d.empty ? '' : esc(d.display)}</span>
+      <span class="pd-bar-track"><span class="pd-bar-fill" style="height:${d.height}%"></span></span>
       <small>${esc(d.label)}</small>
     </div>`).join('')}</div>`;
 }
@@ -287,31 +289,22 @@ function firstName(nome, fallback) {
   return String(nome || '').trim().split(/\s+/)[0] || fallback;
 }
 
-// Acao principal do perfil no card inicial. Caixa de entrada e calendario ja
-// ficam no cabecalho/menu, entao aqui entra so o que o perfil mais faz no dia.
+// Acao principal do perfil no topo do painel.
 function heroActions(actions) {
   if (!Array.isArray(actions) || !actions.length) return '';
-  return `<div class="md-hero-actions">${actions.map(([route, label], i) =>
-    `<button class="md-btn ${i === 0 ? 'md-btn--solid' : 'md-btn--ghost'}" type="button" onclick="window.atlasNav('${esc(route)}')">${esc(label)}</button>`
+  return `<div class="pd-actions-top">${actions.map(([route, label], i) =>
+    `<button class="pd-btn ${i === 0 ? 'pd-btn--dark' : 'pd-btn--light'}" type="button" onclick="window.atlasNav('${esc(route)}')">${esc(label)} <i class="ph ph-arrow-right" aria-hidden="true"></i></button>`
   ).join('')}</div>`;
 }
 
-const PERFIL_LABEL = {
-  aluno: 'Aluno', professor: 'Professor', coordenador: 'Coordenação',
-  diretor: 'Direção', responsavel: 'Responsável', admin: 'Admin global',
+const PAINEL_LABEL = {
+  aluno: 'Painel do aluno', professor: 'Painel do professor', coordenador: 'Painel da coordenação',
+  diretor: 'Painel da direção', responsavel: 'Painel do responsável', admin: 'Painel administrativo',
 };
-
-// "Olá, Ana" -> "Olá," + nome em italico (destaque tipografico do hero).
-function heroTitle(title) {
-  const text = String(title || '');
-  const i = text.indexOf(', ');
-  if (i < 0) return esc(text);
-  return `${esc(text.slice(0, i + 1))} <em>${esc(text.slice(i + 2))}</em>`;
-}
 
 function todayLabel() {
   try {
-    const t = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const t = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
     return t.charAt(0).toUpperCase() + t.slice(1);
   } catch { return ''; }
 }
@@ -320,50 +313,56 @@ function shell(cfg) {
   setTimeout(bindDashboardSearch, 0);
   const quicks = cfg.quicks.filter(Boolean).slice(0, 4);
   const hasRight = !!cfg.rightTitle;
-  const perfil = PERFIL_LABEL[auth.getPerfil()] || 'ATLAS';
+  const ano = new Date().getFullYear();
+  const painel = PAINEL_LABEL[auth.getPerfil()] || 'Painel';
   const metricCount = Math.min(4, Math.max(1, cfg.metrics.length));
+  const left = cfg.leftItems.filter(Boolean);
   return `
-    <section class="md" aria-label="Painel inicial">
-      <div class="md-hero">
-        <div class="md-hero-glow" aria-hidden="true"></div>
-        <div class="md-hero-content">
-          <div class="md-hero-badge">
-            <span class="md-hero-mark" aria-hidden="true">A</span>
-            <span>ATLAS · ${esc(perfil)}</span>
-            <span class="md-hero-sep" aria-hidden="true"></span>
-            <span>${esc(todayLabel())}</span>
-          </div>
-          <h2 class="md-hero-title">${heroTitle(cfg.title)}</h2>
-          <p class="md-hero-desc">${esc(cfg.description)}</p>
+    <section class="pd" aria-label="Painel inicial">
+      <header class="pd-head">
+        <div class="pd-head-main">
+          <div class="pd-eyebrow"><span class="pd-dot" aria-hidden="true"></span>${esc(painel)}<span class="pd-sep" aria-hidden="true"></span>Ano letivo ${ano}</div>
+          <h2 class="pd-title">${esc(cfg.title)}</h2>
+          <p class="pd-desc">${esc(cfg.description)}</p>
           ${heroActions(cfg.heroActions)}
-          <div class="md-search">
+        </div>
+        <div class="pd-head-side">
+          <div class="pd-search">
             <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
             <input id="atlas-dash-search-input" type="search" placeholder="Buscar no ATLAS" aria-label="Buscar no ATLAS" autocomplete="off">
-            <div id="atlas-dash-search-results" class="md-search-results" hidden></div>
+            <div id="atlas-dash-search-results" class="pd-search-results" hidden></div>
+          </div>
+          <div class="pd-date">
+            <i class="ph ph-calendar" aria-hidden="true"></i>
+            <span><b>${esc(todayLabel())}</b><small>Dados do ano letivo ${ano}</small></span>
           </div>
         </div>
-      </div>
+      </header>
 
-      ${quicks.length ? `<section class="md-card md-orbit" aria-label="Acesso rápido">
-        <div class="md-orbit-rings" aria-hidden="true"><span></span><span></span><span></span></div>
-        <header class="md-card-head"><h3>Acesso rápido</h3></header>
-        <div class="md-orbit-chips md-orbit-chips--${quicks.length}">${quicks.join('')}</div>
-      </section>` : ''}
-
-      <div class="md-metrics" style="--md-cols:${metricCount}">${cfg.metrics.join('')}</div>
+      <div class="pd-metrics" style="--pd-cols:${metricCount}">${cfg.metrics.join('')}</div>
       ${cfg.planLinks || ''}
 
-      <section class="md-card md-list${hasRight ? '' : ' is-wide'}">
-        <header class="md-card-head"><h3>${esc(cfg.leftTitle)}</h3></header>
-        <div class="md-rows">
-          ${cfg.leftItems.join('') || `<div class="md-empty"><i class="ph ph-check-circle" aria-hidden="true"></i><span>${esc(cfg.leftEmpty || 'Nada crítico para exibir agora.')}</span></div>`}
+      <div class="pd-grid${hasRight ? '' : ' is-single'}">
+        <div class="pd-col">
+          ${quicks.length ? `<section class="pd-card pd-panel">
+            <header class="pd-card-head"><h3>Ações rápidas</h3><span class="pd-meta">Acesso direto</span></header>
+            <div class="pd-actions">${quicks.join('')}</div>
+          </section>` : ''}
+          <section class="pd-card pd-panel">
+            <header class="pd-card-head"><h3>${esc(cfg.leftTitle)}</h3><span class="pd-meta">${left.length} ${left.length === 1 ? 'registro' : 'registros'}</span></header>
+            <div class="pd-rows">
+              ${left.join('') || `<div class="pd-empty">${esc(cfg.leftEmpty || 'Nada crítico para exibir agora.')}</div>`}
+            </div>
+          </section>
         </div>
-      </section>
-      ${hasRight ? `<section class="md-card md-chart-card">
-        <header class="md-card-head"><h3>${esc(cfg.rightTitle)}</h3></header>
-        ${chart(cfg.chartValues, cfg.chartLabels, cfg.chartOptions)}
-        ${cfg.footerItem || ''}
-      </section>` : ''}
+        ${hasRight ? `<div class="pd-col">
+          <section class="pd-card pd-panel">
+            <header class="pd-card-head"><h3>${esc(cfg.rightTitle)}</h3></header>
+            <div class="pd-chart-body">${chart(cfg.chartValues, cfg.chartLabels, cfg.chartOptions)}</div>
+            ${cfg.footerItem || ''}
+          </section>
+        </div>` : ''}
+      </div>
     </section>`;
 }
 

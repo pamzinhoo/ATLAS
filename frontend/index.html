@@ -12,9 +12,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:ital,wght@0,300..700;1,300..500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/main.css?v=paisagem20261202">
-  <link rel="stylesheet" href="assets/css/device-fixes.css?v=paisagem20261202">
-  <link rel="stylesheet" href="assets/css/dashboard-mono.css?v=fix20261202">
+  <link rel="stylesheet" href="assets/css/main.css?v=painel20261202">
+  <link rel="stylesheet" href="assets/css/device-fixes.css?v=painel20261202">
+  <link rel="stylesheet" href="assets/css/painel.css?v=painel20261202">
   <!-- So o peso "regular" de icones e usado; o script do pacote injetava os 6 pesos. -->
   <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 </head>
@@ -209,9 +209,12 @@
 
   <!-- Header -->
   <div id="header">
-    <div class="header-logo">
-      <div class="logo-text">ATLAS</div>
-      <div class="logo-sub">Ambiente<br>Tecnológico de<br>Logística<br>Acadêmica e<br>Serviços</div>
+    <div class="header-logo" title="ATLAS - Ambiente Tecnológico de Logística Acadêmica e Serviços">
+      <img class="logo-mark" src="assets/img/icons/logo-atlas-mark-white.png" alt="" width="26" height="26">
+      <div class="logo-words">
+        <div class="logo-text">ATLAS</div>
+        <div class="logo-sub">Sistema escolar</div>
+      </div>
     </div>
     <div class="header-banner header-banner-empty header-banner-hidden" id="header-social-zone"></div>
     <div class="header-actions">
@@ -259,10 +262,10 @@
     <div id="content-panel">
       <!-- Quick bar -->
       <div id="quick-bar">
-        <button class="quick-btn" data-route="email">E-MAIL</button>
-        <button class="quick-btn" data-route="calendario">CALENDÁRIO</button>
-        <button class="quick-btn" data-route="cronograma">CRONOGRAMAS</button>
-        <button class="quick-btn" data-route="wifi">WI-FI</button>
+        <button class="quick-btn" data-route="email"><i class="ph ph-envelope-simple" aria-hidden="true"></i>E-MAIL</button>
+        <button class="quick-btn" data-route="calendario"><i class="ph ph-calendar" aria-hidden="true"></i>CALENDÁRIO</button>
+        <button class="quick-btn" data-route="cronograma"><i class="ph ph-clock" aria-hidden="true"></i>CRONOGRAMAS</button>
+        <button class="quick-btn" data-route="wifi"><i class="ph ph-wifi-high" aria-hidden="true"></i>WI-FI</button>
       </div>
       <!-- Content area -->
       <div id="content-area">
@@ -449,8 +452,8 @@
   }, 8000);
 </script>
 <script src="config.js?v=loginfix20260608"></script>
-<script src="assets/js/icons.js?v=ux20261130" type="module"></script>
+<script src="assets/js/icons.js?v=painel20261202" type="module"></script>
 <script src="assets/js/react-shell.js?v=perf20261119" type="module"></script>
-<script src="assets/js/app.js?v=paisagem20261202" type="module"></script>
+<script src="assets/js/app.js?v=painel20261202" type="module"></script>
 </body>
 </html>

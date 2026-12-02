@@ -60,6 +60,7 @@ const ICONS = {
   'share-network': '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.6 6.8-4.2"/><path d="m8.6 13.4 6.8 4.2"/>',
   'lock-key': '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/>',
   'user-circle-check': '<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-5"/>',
+  'wifi-high': '<path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10.5 10.5 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>',
   'clock': '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   'cookie': '<path d="M21 12a9 9 0 1 1-9-9 4 4 0 0 0 4 4 4 4 0 0 0 5 5z"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="16" r="1"/><circle cx="16" cy="13" r="1"/>',
   'arrow-square-out': '<path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v6H4V3h6"/>',

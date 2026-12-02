@@ -1,4 +1,4 @@
-const CACHE = 'atlas-v43';
+const CACHE = 'atlas-v44';
 const ASSETS = [
   '/',
   '/index.html',
@@ -6,7 +6,8 @@ const ASSETS = [
   '/termos-uso.html',
   '/assets/css/main.css',
   '/assets/css/device-fixes.css',
-  '/assets/css/dashboard-mono.css',
+  '/assets/css/painel.css',
+  '/assets/img/icons/logo-atlas-mark-white.png',
   '/assets/js/icons.js',
   '/assets/js/app.js',
   '/assets/js/api.js',
