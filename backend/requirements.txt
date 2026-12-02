@@ -3,31 +3,31 @@
 # Ao atualizar uma lib: `pip install -U <pkg>` e depois regenere com `pip freeze`.
 # Recomendado: rodar `pip-audit` no CI para detectar CVEs em novas versoes.
 
-fastapi==0.141.1
-uvicorn[standard]==0.53.0
-SQLAlchemy==2.0.54
-PyMySQL==1.2.3
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+SQLAlchemy==2.1.9
+PyMySQL==1.2.4
 psycopg2-binary==2.9.13
 python-jose[cryptography]==3.5.0
 bcrypt==5.0.0
-python-multipart==0.0.32
+python-multipart==0.0.34
 aiofiles==25.1.0
-pydantic-settings==2.15.0
-python-dotenv==1.2.3
-websockets==17.1
-httpx==0.28.1
+pydantic-settings==2.16.3
+python-dotenv==1.2.4
+websockets==17.4
+httpx==0.29.0
 openpyxl==3.1.5
-pdfplumber==0.11.10
-reportlab==5.0.1
-pypdf==6.21.4
-pyotp==2.10.0
+pdfplumber==0.11.11
+reportlab==5.1.2
+pypdf==7.2.0
+pyotp==2.12.2
 clamd==1.0.2
 pywebpush==2.5.0
 
 # Libs usadas apenas em producao (S3/Supabase Storage e backup no Google Drive).
 # Nao estao no venv local; congele as versoes exatas a partir do ambiente de
 # producao (`pip freeze | grep -E 'boto3|google-'`) e substitua os limites abaixo.
-boto3>=1.43.98,<2
-google-api-python-client>=2.200.0,<3
-google-auth>=2.58.0,<3
-google-auth-oauthlib>=1.4.1,<2
+boto3>=1.44.13,<2
+google-api-python-client>=2.202.0,<3
+google-auth>=2.63.1,<3
+google-auth-oauthlib>=1.5.0,<2
