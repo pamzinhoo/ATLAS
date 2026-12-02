@@ -304,7 +304,6 @@ body.dark-mode .pd {
   text-transform: uppercase;
   color: var(--pd-text);
 }
-.pd-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pd-blue); }
 .pd-sep { width: 1px; height: 10px; background: var(--pd-line); margin: 0 2px; }
 .pd-title { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; color: var(--pd-text); margin-top: 2px !important; }
 .pd-desc { font-size: 13.5px; color: var(--pd-muted); }
@@ -663,14 +662,6 @@ body.dark-mode #app #content-area > .card:not(:has(.pd)) { background: #111c28 !
   font-weight: 700 !important;
   letter-spacing: .12em !important;
   text-transform: uppercase !important;
-}
-#app #page-content .section-title::before {
-  content: "";
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #0053f0;
 }
 #app #page-content .section-title * { color: inherit !important; }
 #app #page-content .page-header {

@@ -321,7 +321,7 @@ function shell(cfg) {
     <section class="pd" aria-label="Painel inicial">
       <header class="pd-head">
         <div class="pd-head-main">
-          <div class="pd-eyebrow"><span class="pd-dot" aria-hidden="true"></span>${esc(painel)}<span class="pd-sep" aria-hidden="true"></span>Ano letivo ${ano}</div>
+          <div class="pd-eyebrow">${esc(painel)}<span class="pd-sep" aria-hidden="true"></span>Ano letivo ${ano}</div>
           <h2 class="pd-title">${esc(cfg.title)}</h2>
           <p class="pd-desc">${esc(cfg.description)}</p>
           ${heroActions(cfg.heroActions)}
