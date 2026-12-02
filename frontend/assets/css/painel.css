@@ -131,7 +131,7 @@
 }
 #app #sidebar .nav-section-label {
   color: rgba(255, 255, 255, .42) !important;
-  font-size: 10px !important;
+  font-size: .72em !important; /* em: acompanha o tamanho de fonte da acessibilidade (padrao 14px = 10px) */
   font-weight: 700 !important;
   letter-spacing: .12em !important;
 }
@@ -139,7 +139,7 @@
   color: rgba(255, 255, 255, .82) !important;
   background: transparent !important;
   border-left: 3px solid transparent !important;
-  font-size: 12.5px !important;
+  font-size: .9em !important; /* padrao 14px = 12.6px */
   font-weight: 500 !important;
 }
 /* Menu mais compacto, como na referência (só desktop/tablet; no celular o
@@ -150,8 +150,9 @@
   #app #sidebar .nav-item .nav-icon svg { width: 16px !important; height: 16px !important; font-size: 16px !important; }
   #app #sidebar .nav-section-label { padding-top: 12px !important; padding-bottom: 4px !important; }
   #app #sidebar .sidebar-hamburger { min-height: 44px !important; padding-top: 8px !important; padding-bottom: 8px !important; font-size: 18px !important; }
-  #app #sidebar .nav-subitem { font-size: 12px !important; padding-top: 6px !important; padding-bottom: 6px !important; }
+  #app #sidebar .nav-subitem { font-size: .86em !important; padding-top: 6px !important; padding-bottom: 6px !important; }
 }
+#app #sidebar .nav-item .nav-label { font-size: 1em !important; white-space: normal !important; line-height: 1.2 !important; flex: 1 1 auto !important; min-width: 0 !important; }
 #app #sidebar .nav-item .nav-icon,
 #app #sidebar .nav-item .nav-icon svg,
 #app #sidebar .nav-item .nav-icon i { color: rgba(255, 255, 255, .75) !important; }
@@ -170,6 +171,12 @@
 #app #sidebar .nav-subitem.active { color: #fff !important; background: rgba(255, 255, 255, .06) !important; }
 #app #sidebar .nav-subitem::before { color: rgba(255, 255, 255, .45) !important; }
 #app #sidebar .nav-item.nav-group .nav-label::after {
+  /* inline-block: com fonte grande o selo desce de linha em vez de ser cortado */
+  display: inline-block !important;
+  font-size: .8em !important;
+  margin-left: .45em !important;
+  padding: 2px .45em !important;
+  line-height: 1.3 !important;
   color: rgba(255, 255, 255, .55) !important;
   background: rgba(255, 255, 255, .08) !important;
   border-color: transparent !important;
