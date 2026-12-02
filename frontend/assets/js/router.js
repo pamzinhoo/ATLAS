@@ -1,6 +1,8 @@
 const routes = {};
 const routeCache = new Map();
 const ROUTE_CACHE_TTL_MS = 45 * 1000;
+// Rotas com dados vivos (contagens de tarefas, notas, avisos...): sempre renderizam de novo.
+const NO_CACHE_ROUTES = new Set(['dashboard']);
 let navigationId = 0;
 let activeRoute = null;
 
@@ -25,9 +27,12 @@ function isCacheEntryValid(entry, userKey) {
 
 function saveActiveRoute(container) {
   if (!activeRoute || !container?.childNodes?.length) return;
+  if (NO_CACHE_ROUTES.has(activeRoute)) return;
+  // Mantem a hora da renderizacao: sair da rota nao renova o prazo do cache.
+  const prev = routeCache.get(activeRoute);
   routeCache.set(activeRoute, {
     nodes: Array.from(container.childNodes),
-    createdAt: now(),
+    createdAt: prev?.createdAt ?? now(),
     userKey: getUserCacheKey(),
   });
 }
@@ -103,7 +108,8 @@ export const router = {
     }
 
     saveActiveRoute(container);
-    if (forceRefresh) routeCache.delete(route);
+    // Renderizacao nova: descarta a entrada antiga para o prazo contar a partir de agora.
+    routeCache.delete(route);
 
     loadingTimer = setTimeout(() => {
       if (currentNavigation === navigationId) {
