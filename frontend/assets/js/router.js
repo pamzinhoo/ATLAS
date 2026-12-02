@@ -123,11 +123,13 @@ export const router = {
       if (loadingTimer) clearTimeout(loadingTimer);
       container.innerHTML = html || '';
       activeRoute = route;
-      routeCache.set(route, {
-        nodes: Array.from(container.childNodes),
-        createdAt: now(),
-        userKey,
-      });
+      if (!NO_CACHE_ROUTES.has(route)) {
+        routeCache.set(route, {
+          nodes: Array.from(container.childNodes),
+          createdAt: now(),
+          userKey,
+        });
+      }
       // Scroll to top
       document.getElementById('content-area')?.scrollTo(0, 0);
       // Fire init event

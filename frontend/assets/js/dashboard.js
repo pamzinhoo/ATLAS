@@ -95,13 +95,16 @@ const SEARCH_ITEMS = [
   ['sa-backups', 'Backups', 'Banco dados cópias'],
 ];
 
+// Busca ignora acentos: "frequencia" encontra "Frequência".
+const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 function bindDashboardSearch() {
   const input = document.getElementById('atlas-dash-search-input');
   const results = document.getElementById('atlas-dash-search-results');
   if (!input || !results) return;
 
   const render = () => {
-    const term = input.value.trim().toLowerCase();
+    const term = semAcento(input.value.trim());
     if (!term) {
       results.innerHTML = '';
       results.hidden = true;
@@ -109,7 +112,7 @@ function bindDashboardSearch() {
     }
 
     const matches = SEARCH_ITEMS
-      .filter(([, label, keywords]) => `${label} ${keywords}`.toLowerCase().includes(term))
+      .filter(([, label, keywords]) => semAcento(`${label} ${keywords}`).includes(term))
       .filter(([route]) => window.atlasCanAccessRoute?.(route) !== false)
       .slice(0, 6);
 
@@ -243,7 +246,7 @@ function bimestreMedias(notas) {
     const g = notas.filter(n => Number(n.bimestre) === b && n.media != null).map(n => Number(n.media));
     if (!g.length) return { value: null, label: `${b}B`, display: 'sem notas' };
     const media = g.reduce((a, c) => a + c, 0) / g.length;
-    return { value: media * 10, label: `${b}B`, display: `média ${media.toFixed(1)}`, hint: `${g.length} nota(s)` };
+    return { value: media * 10, label: `${b}B`, display: media.toFixed(1), hint: `média ${media.toFixed(1)} · ${g.length} nota(s)` };
   });
 }
 
@@ -260,7 +263,7 @@ function currentMonthAbsences(frequencias) {
     const week = Math.min(4, Math.floor((data.getDate() - 1) / 7));
     weeks[week] += 1;
   });
-  return weeks.map((v, i) => ({ value: v, label: `S${i + 1}`, display: `${v} falta(s)` }));
+  return weeks.map((v, i) => ({ value: v, label: `S${i + 1}`, display: String(v), hint: `${v} falta(s)` }));
 }
 
 // Presenca (%) por mes do ano atual, so meses com registro.
@@ -273,7 +276,7 @@ function monthlyPresence(frequencias) {
     });
     if (!mes.length) return null;
     const pct = (mes.filter(f => f.presente).length / mes.length) * 100;
-    return { value: pct, label, display: `${Math.round(pct)}% de presença`, hint: `${mes.length} registro(s)` };
+    return { value: pct, label, display: `${Math.round(pct)}%`, hint: `${Math.round(pct)}% de presença · ${mes.length} registro(s)` };
   }).filter(Boolean);
 }
 
@@ -317,6 +320,8 @@ function shell(cfg) {
   const painel = PAINEL_LABEL[auth.getPerfil()] || 'Painel';
   const metricCount = Math.min(4, Math.max(1, cfg.metrics.length));
   const left = cfg.leftItems.filter(Boolean);
+  // Linhas informativas (ex.: Responsavel) nao entram na contagem de registros.
+  const leftCount = left.length - (cfg.leftExtra || 0);
   return `
     <section class="pd" aria-label="Painel inicial">
       <header class="pd-head">
@@ -349,7 +354,7 @@ function shell(cfg) {
             <div class="pd-actions">${quicks.join('')}</div>
           </section>` : ''}
           <section class="pd-card pd-panel">
-            <header class="pd-card-head"><h3>${esc(cfg.leftTitle)}</h3><span class="pd-meta">${left.length} ${left.length === 1 ? 'registro' : 'registros'}</span></header>
+            <header class="pd-card-head"><h3>${esc(cfg.leftTitle)}</h3><span class="pd-meta">${leftCount} ${leftCount === 1 ? 'registro' : 'registros'}</span></header>
             <div class="pd-rows">
               ${left.join('') || `<div class="pd-empty">${esc(cfg.leftEmpty || 'Nada crítico para exibir agora.')}</div>`}
             </div>
@@ -367,7 +372,11 @@ function shell(cfg) {
 }
 
 function notaItems(notas) {
-  return notas.filter(n => n.media != null).slice(0, 4).map(n => item(n.disciplina_nome || `Disciplina ${n.disciplina_id}`, `${n.bimestre}º bimestre`, n.media, Number(n.media) >= 6 ? 'good' : 'warn', 'notas'));
+  // Mais recentes primeiro (a API devolve por id crescente).
+  return notas.filter(n => n.media != null)
+    .sort((a, b) => (Number(b.bimestre) || 0) - (Number(a.bimestre) || 0) || (b.id || 0) - (a.id || 0))
+    .slice(0, 4)
+    .map(n => item(n.disciplina_nome || `Disciplina ${n.disciplina_id}`, `${n.bimestre}º bimestre`, Number(n.media).toFixed(1), Number(n.media) >= 6 ? 'good' : 'warn', 'notas'));
 }
 
 async function renderAlunoDash(nome) {
@@ -408,6 +417,7 @@ async function renderAlunoDash(nome) {
       quick('calendar', 'Calendário', 'Eventos e datas', 'calendario'),
     ],
     leftTitle: 'Resumo acadêmico',
+    leftExtra: 1,
     leftItems: [
       ...notaItems(notas),
       item('Responsável', responsavelNome || 'Nenhum responsável vinculado', responsavelNome ? 'vinculado' : 'pendente', responsavelNome ? 'good' : 'warn'),
@@ -465,7 +475,7 @@ async function renderProfDash(nome) {
     leftEmpty: 'Nenhuma entrega aguardando correção.',
     leftItems: pendentesPorTarefa.slice(0, 5).map(x => item(x.tarefa.titulo || `Tarefa ${x.tarefa.id}`, `${x.total} entrega(s) aguardando correção.`, 'corrigir', 'warn', 'tarefas')),
     rightTitle: 'Notas lançadas por disciplina',
-    chartValues: turmaNotas.map(([turma, total]) => ({ label: turma, value: total, display: `${total} nota(s)` })),
+    chartValues: turmaNotas.map(([turma, total]) => ({ label: turma, value: total, display: String(total), hint: `${turma}: ${total} nota(s)` })),
     chartOptions: { empty: 'Ainda não há notas lançadas neste ano.' },
     planLinks: renderPlanLinks('dashboard_professor'),
   });
@@ -477,7 +487,7 @@ async function renderCoordDash(nome) {
   try {
     [risco, frequencias] = await Promise.all([
       api.get('/analytics/risco-reprovacao'),
-      api.frequencia.list({}).catch(() => []),
+      api.frequencia.list({ data_inicio: auth.getPerfil() === 'diretor' ? `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01` : `${new Date().getFullYear()}-01-01` }).catch(() => []),
     ]);
   } catch {}
 
@@ -505,7 +515,7 @@ async function renderCoordDash(nome) {
     ],
     leftTitle: 'Alunos em atenção',
     leftEmpty: 'Nenhum aluno em risco detectado.',
-    leftItems: emRisco.slice(0, 5).map(a => item(a.aluno_nome, `${a.turma || 'Turma'} | Média ${a.media_geral ?? '-'} | Frequência ${a.frequencia_percentual ?? '-'}%`, a.nivel_risco === 'alto' ? 'alto' : 'medio', a.nivel_risco === 'alto' ? 'danger' : 'warn', riscoRoute)),
+    leftItems: emRisco.slice(0, 5).map(a => item(a.aluno_nome, `${a.turma || 'Sem turma'} | Média ${a.media_geral ?? '-'} | ${a.frequencia_percentual != null ? `Frequência ${a.frequencia_percentual}%` : 'Sem chamadas'}`, a.nivel_risco === 'alto' ? 'alto' : 'medio', a.nivel_risco === 'alto' ? 'danger' : 'warn', riscoRoute)),
     rightTitle: diretor ? 'Faltas no mês' : 'Presença por mês',
     chartValues: diretor ? currentMonthAbsences(frequencias) : monthlyPresence(frequencias),
     chartOptions: diretor

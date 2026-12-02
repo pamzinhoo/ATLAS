@@ -244,12 +244,12 @@ body.dark-mode #app #content-area > .card:has(.pd) {
    --------------------------------------------------------------------------- */
 .pd {
   --pd-text: #0f172a;
-  --pd-muted: #64748b;
+  --pd-muted: #5b6678; /* contraste AA sobre o fundo #f2f3f5 */
   --pd-faint: #94a3b8;
   --pd-line: #e2e8f0;
   --pd-card: #ffffff;
   --pd-soft: #f1f5f9;
-  --pd-good: #15803d;
+  --pd-good: #166534;
   --pd-good-bg: #e8f5ec;
   --pd-warn: #b45309;
   --pd-warn-bg: #fdf3e2;
@@ -349,8 +349,8 @@ body.dark-mode .pd {
   z-index: 30;
   padding: 4px;
   border-radius: 8px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: var(--pd-card);
+  border: 1px solid var(--pd-line);
   box-shadow: 0 16px 32px -12px rgba(15, 23, 42, .25);
 }
 .pd-search-results[hidden] { display: none; }
@@ -366,9 +366,9 @@ body.dark-mode .pd {
   text-align: left;
   cursor: pointer;
 }
-.pd-search-results button:hover { background: #f1f5f9; }
-.pd-search-results button:focus-visible { background: #f1f5f9; outline: 2px solid #0f172a; outline-offset: -2px; }
-.pd-search-empty { padding: 10px; font-size: 12.5px; color: #64748b; }
+.pd-search-results button:hover { background: var(--pd-soft); }
+.pd-search-results button:focus-visible { background: var(--pd-soft); outline: 2px solid var(--pd-text); outline-offset: -2px; }
+.pd-search-empty { padding: 10px; font-size: 12.5px; color: var(--pd-muted); }
 .pd-date { display: flex; align-items: flex-start; gap: 8px; color: var(--pd-muted); }
 .pd-date i, .pd-date svg { width: 13px; height: 13px; font-size: 13px; margin-top: 2px; }
 .pd-date span { display: flex; flex-direction: column; gap: 2px; }
@@ -513,10 +513,10 @@ button.pd-row:hover { background: var(--pd-soft); }
 .pd-chart-body .pd-empty { padding: 14px 0; }
 .pd-chart { display: flex; align-items: stretch; gap: 8px; min-height: 170px; }
 .pd-bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.pd-bar-value { font-size: 10.5px; font-weight: 700; color: var(--pd-text); min-height: 13px; font-variant-numeric: tabular-nums; }
+.pd-bar-value { font-size: 10.5px; font-weight: 700; color: var(--pd-text); min-height: 13px; font-variant-numeric: tabular-nums; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd-bar-track { position: relative; flex: 1; width: 100%; max-width: 34px; min-height: 110px; border-radius: 4px; background: var(--pd-soft); overflow: hidden; }
 .pd-bar-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 4px; background: var(--pd-btn-dark); transition: height .5s ease; }
-.pd-bar small { font-size: 10px; color: var(--pd-muted); white-space: nowrap; }
+.pd-bar small { font-size: 10px; color: var(--pd-muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* Links do plano */
 .pd-link-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
@@ -561,8 +561,8 @@ body:not(.dark-mode) #atlas-dash-search-input {
 #page-content .pd .pd-card-head h3,
 #page-content .pd .pd-eyebrow,
 #page-content .pd .pd-date b { color: var(--pd-text) !important; }
-#page-content .pd .pd-search-results strong { color: #0f172a !important; font-size: 12.5px; }
-#page-content .pd .pd-search-results span { color: #64748b !important; font-size: 11px; }
+#page-content .pd .pd-search-results strong { color: var(--pd-text) !important; font-size: 12.5px; }
+#page-content .pd .pd-search-results span { color: var(--pd-muted) !important; font-size: 11px; }
 
 /* ---------------------------------------------------------------------------
    5. Responsivo do painel
