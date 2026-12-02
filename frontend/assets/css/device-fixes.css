@@ -522,3 +522,46 @@ body.dark-mode .cookie-consent button { background: #0053f0 !important; color: #
     font-size: 12px !important;
   }
 }
+
+/* 16.x — Login com o celular deitado (tela baixa). Antes: no tema claro a
+   pagina tinha 826px mas a rolagem estava travada (Entrar abaixo da tela); no
+   escuro o formulario era centralizado num conteiner menor que ele e o excesso
+   transbordava para CIMA (campo de e-mail inalcancavel). Aqui o #login-page
+   vira a area que rola, o formulario centraliza com margin:auto (que nao
+   transborda para cima), a coluna de apresentacao sai e a seta de cadastro
+   sobe para longe do botao do VLibras. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html body #login-page#login-page.visible {
+    position: fixed !important;
+    inset: 0 !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  html body #login-page#login-page.visible .login-left { display: none !important; }
+  html body #login-page#login-page.visible .login-right {
+    flex: 1 0 auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    padding: 60px 16px 24px !important;
+  }
+  html body #login-page#login-page.visible .auth-carousel { margin: 0 auto !important; }
+  /* Botao de tema rola junto com a pagina (antes ficava fixo por cima do
+     campo de senha). */
+  html body #login-page#login-page.visible .login-theme-toggle { position: absolute !important; top: 12px !important; right: 16px !important; }
+  html body #login-page#login-page.visible .auth-arrow { top: 28px !important; transform: none !important; }
+  html body #login-page#login-page.visible .auth-arrow:hover { transform: scale(1.04) !important; }
+}
