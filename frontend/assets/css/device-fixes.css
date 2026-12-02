@@ -436,3 +436,89 @@ body.dark-mode .cfg-section-title * { color: #8fb1ff !important; }
 /* 14.2 — Banner de cookies no tema escuro: botao "Aceitar" usava --primary
    (azul claro no escuro) com texto branco (contraste ~2,5). */
 body.dark-mode .cookie-consent button { background: #0053f0 !important; color: #fff !important; }
+
+/* 15.x — Celular deitado (paisagem, tela baixa). Deitado, a largura (769-1100px)
+   caía nas regras de tablet/desktop: #header com min-height 130px (--header-h),
+   logo com subtítulo em 5 linhas e um vão vazio no meio (faixa de links oculta),
+   mais a #quick-bar de 54px — o conteúdo só começava em ~200px de 390px.
+   Aqui: cabeçalho numa faixa só, sem altura mínima, e chips compactos.
+   Não afeta celular em pé nem desktop (ambos têm altura > 500px). */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --header-h: 48px; }
+
+  /* 15.1 — Cabeçalho numa faixa só */
+  #header {
+    height: auto !important;
+    min-height: 0 !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 4px 10px !important;
+  }
+  #header .header-logo,
+  #header .header-logo.collapsed {
+    width: auto !important;
+    min-width: 0 !important;
+    height: 36px !important;
+    padding: 0 14px !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-right: 0 !important;
+    border-radius: 10px !important;
+  }
+  /* O nome ATLAS continua visível mesmo com o menu recolhido (antes a caixa
+     ficava vazia); o subtítulo de 5 linhas sai. */
+  #header .header-logo .logo-text,
+  #header .header-logo.collapsed .logo-text {
+    display: block !important;
+    font-size: 17px !important;
+    letter-spacing: 1.5px !important;
+    line-height: 1 !important;
+  }
+  #header .header-logo .logo-sub { display: none !important; }
+
+  /* A faixa de links do plano não ocupa espaço deitado; se o plano tiver
+     links, eles ficam numa linha rolável em vez de um bloco alto. */
+  #header .header-banner.header-banner-hidden { display: none !important; }
+  #header .header-banner:not(.header-banner-hidden) {
+    order: 0 !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: 40px !important;
+    margin: 0 !important;
+    overflow-x: auto !important;
+  }
+
+  #header .header-actions {
+    margin-left: auto !important;
+    padding: 0 !important;
+    gap: 4px !important;
+    min-height: 0 !important;
+  }
+  #header .header-action-btn {
+    flex-direction: row !important;
+    gap: 6px !important;
+    padding: 6px 10px !important;
+    min-height: 36px !important;
+    border-radius: 10px !important;
+  }
+  #header .header-action-btn .icon { width: 22px !important; height: 22px !important; }
+
+  /* 15.3 — Com o conteúdo mais alto, o botão fixo do VLibras (meio da borda
+     direita, dentro de shadow DOM) passaria a cobrir campos. Reserva a faixa
+     direita do conteúdo para ele. */
+  #content-area { padding-right: 64px !important; }
+
+  /* 15.2 — Faixa de atalhos compacta */
+  #quick-bar {
+    padding: 6px 12px !important;
+    gap: 8px !important;
+    min-height: 0 !important;
+  }
+  #quick-bar .quick-btn {
+    min-height: 30px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+  }
+}

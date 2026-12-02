@@ -25,7 +25,7 @@ button { cursor: pointer; border: none; outline: none; }
 input, textarea, select { font-family: inherit; }
 
 /* â”€â”€ Layout Shell â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
-#app { display: flex; flex-direction: column; height: 100vh; }
+#app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 
 /* â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 #header {
@@ -1133,6 +1133,7 @@ tbody td { padding: 10px 14px; color: var(--text); }
   --ad-warn: #ffd166;
   --ad-danger: #ff5d7a;
   min-height: calc(100vh - var(--header-h) - 52px);
+  min-height: calc(100dvh - var(--header-h) - 52px);
   margin: 0 -20px -20px;
   padding: 26px;
   color: var(--ad-text);

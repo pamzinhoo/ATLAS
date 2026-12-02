@@ -1809,7 +1809,8 @@ function forceAppVisible() {
   if (appEl) {
     appEl.style.display = 'flex';
     appEl.style.flexDirection = 'column';
-    appEl.style.height = '100vh';
+    // 100dvh acompanha a barra do navegador no celular (deitado, 100vh passava da tela).
+    appEl.style.height = (window.CSS?.supports?.('height', '100dvh')) ? '100dvh' : '100vh';
   }
 }
 
