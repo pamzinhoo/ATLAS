@@ -1,0 +1,8 @@
+# Configuracao do deploy no Netlify (vale mais que a configuracao do painel).
+# O site e estatico e fica em frontend/: sem etapa de build.
+# Sem isso, um deploy publicou a raiz do repositorio (pagina inicial 404 e
+# codigo do backend acessivel em /backend/...).
+[build]
+  base = ""
+  publish = "frontend"
+  command = ""
