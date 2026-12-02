@@ -2812,8 +2812,11 @@ function applyA11ySettings(s = getA11ySettings()) {
 
   // Tamanho de fonte â€” aplica em todos os containers; o CSS usa em para herdar
   const size = s.fontSize || 14;
-  if (sidebar) sidebar.style.fontSize = size + 'px';
-  if (contentPanel) contentPanel.style.fontSize = size + 'px';
+  // So o conteudo da pagina: menu lateral e barra de atalhos ficam no tamanho padrao
+  const contentArea = document.getElementById('content-area');
+  if (sidebar) sidebar.style.fontSize = '';
+  if (contentPanel) contentPanel.style.fontSize = '';
+  if (contentArea) contentArea.style.fontSize = size + 'px';
   if (modalConfig) modalConfig.style.fontSize = size + 'px';
 
   // SaturaÃ§Ã£o e contraste â€” aplicados apenas no content-panel (nÃ£o na sidebar)
