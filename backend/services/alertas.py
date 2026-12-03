@@ -120,12 +120,13 @@ def alertar_apos_chamada(db: Session, aluno_ids: Iterable[int], data_chamada: st
             Frequencia.data <= hoje.isoformat(),
         ).all()
         if chamada_recente:
-            faltas_semana = sum(1 for d, p in registros if not p and str(d) >= inicio_semana)
+            # Conta dias com falta (3 aulas perdidas no mesmo dia = 1 dia).
+            faltas_semana = len({str(d)[:10] for d, p in registros if not p and str(d) >= inicio_semana})
             if faltas_semana >= LIMITE_FALTAS_SEMANA:
                 enviados += _avisar_responsaveis(
                     db, aluno, "alerta_faltas",
-                    f"{nome} faltou {faltas_semana} vezes esta semana",
-                    f"{nome} teve {faltas_semana} faltas nos últimos 7 dias. "
+                    f"{nome} faltou {faltas_semana} dias esta semana",
+                    f"{nome} teve faltas em {faltas_semana} dias nos últimos 7 dias. "
                     "Se houver um motivo, você pode enviar a justificativa pelo ATLAS.",
                     "justificativas",
                 )

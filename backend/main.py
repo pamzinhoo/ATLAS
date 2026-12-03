@@ -307,6 +307,7 @@ async def _agendar_alertas_diarios():
 
     async def _loop():
         ultimo_dia = None
+        await asyncio.sleep(10 * 60)
         while True:
             agora = alertas_service.agora_brasilia()
             if agora.hour >= 7 and ultimo_dia != agora.date():

@@ -65,6 +65,7 @@ def enviar_push_navegador(
                 data=payload,
                 vapid_private_key=settings.VAPID_PRIVATE_KEY,
                 vapid_claims=dict(vapid_claims),
+                timeout=5,
             )
         except WebPushException as exc:
             status_code = getattr(exc.response, "status_code", None)
