@@ -1638,6 +1638,50 @@ async function init() {
     if (form) form.style.display = vinculado ? 'none' : 'flex';
   };
 
+  const syncAlertasResponsavel = async () => {
+    const sec = document.getElementById('config-alertas');
+    const lista = document.getElementById('config-alertas-lista');
+    const err = document.getElementById('config-alertas-erro');
+    if (!sec || !lista) return;
+    sec.hidden = auth.getPerfil() !== 'responsavel';
+    if (sec.hidden) return;
+    err?.classList.remove('visible');
+    const desenhar = (prefs) => {
+      lista.innerHTML = prefs.map(p => `
+        <div class="cfg-row">
+          <label class="cfg-label" for="cfg-alerta-${p.tipo}">${esc(p.descricao)}</label>
+          <label class="cfg-toggle">
+            <input type="checkbox" id="cfg-alerta-${p.tipo}" data-alerta="${p.tipo}" ${p.ativo ? 'checked' : ''}>
+            <span class="cfg-toggle-track"><span class="cfg-toggle-thumb"></span></span>
+          </label>
+        </div>`).join('');
+    };
+    try {
+      desenhar(await api.get('/alertas/preferencias'));
+    } catch (e) {
+      lista.innerHTML = '';
+      if (err) { err.textContent = 'Não foi possível carregar os avisos agora.'; err.classList.add('visible'); }
+    }
+  };
+
+  document.getElementById('config-alertas-lista')?.addEventListener('change', async (e) => {
+    const input = e.target.closest('input[data-alerta]');
+    if (!input) return;
+    const err = document.getElementById('config-alertas-erro');
+    err?.classList.remove('visible');
+    const caixas = [...document.querySelectorAll('#config-alertas-lista input[data-alerta]')];
+    const desligados = caixas.filter(c => !c.checked).map(c => c.dataset.alerta);
+    caixas.forEach(c => { c.disabled = true; });
+    try {
+      await api.put('/alertas/preferencias', { desligados });
+    } catch (ex) {
+      input.checked = !input.checked;
+      if (err) { err.textContent = 'Não foi possível salvar. Tente de novo.'; err.classList.add('visible'); }
+    } finally {
+      caixas.forEach(c => { c.disabled = false; });
+    }
+  });
+
   document.getElementById('config-responsavel-vincular-btn')?.addEventListener('click', async () => {
     const btn = document.getElementById('config-responsavel-vincular-btn');
     const err = document.getElementById('config-responsavel-vincular-error');
@@ -1674,6 +1718,7 @@ async function init() {
     syncAccessibilityControls();
     syncVersaoAtlas();
     syncResponsavelVinculo();
+    syncAlertasResponsavel();
     document.getElementById('modal-config').classList.add('open');
     window.atlasCloseMobileSidebar?.();
   };
@@ -1702,6 +1747,7 @@ async function init() {
     syncAccessibilityControls();
     syncVersaoAtlas();
     syncResponsavelVinculo();
+    syncAlertasResponsavel();
     document.getElementById('modal-config').classList.add('open');
   });
 
@@ -2792,13 +2838,21 @@ function _bindGateEvents(me) {
 // â”€â”€ Acessibilidade â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const A11Y_KEY = 'atlas_a11y';
 
+// Copia em memoria: se o navegador nao deixar gravar (modo privado, cota
+// cheia, WebView restrito), mudar a fonte nao pode "esquecer" o tema escuro.
+let a11yMem = null;
+
 function getA11ySettings() {
-  try {
-    return JSON.parse(localStorage.getItem(A11Y_KEY)) || {};
-  } catch { return {}; }
+  let salvo = null;
+  try { salvo = JSON.parse(localStorage.getItem(A11Y_KEY)); } catch {}
+  const s = { ...(salvo || {}), ...(a11yMem || {}) };
+  // O tema pode ter sido trocado fora daqui (botao da tela de login).
+  if (document.body) s.darkMode = document.body.classList.contains('dark-mode');
+  return s;
 }
 
 function saveA11ySettings(s) {
+  a11yMem = { ...s };
   // Modo privado (iOS Safari) ou cota cheia lançam exceção: as preferências
   // continuam valendo na sessão mesmo sem persistir.
   try { localStorage.setItem(A11Y_KEY, JSON.stringify(s)); } catch {}

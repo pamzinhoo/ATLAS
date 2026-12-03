@@ -14,7 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:ital,wght@0,300..700;1,300..500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/main.css?v=painel20261202">
   <link rel="stylesheet" href="assets/css/device-fixes.css?v=loginpaisagem20261202">
-  <link rel="stylesheet" href="assets/css/painel.css?v=dashfix20261202">
+  <link rel="stylesheet" href="assets/css/painel.css?v=alertas2b20261203">
   <!-- So o peso "regular" de icones e usado; o script do pacote injetava os 6 pesos. -->
   <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 </head>
@@ -318,6 +318,14 @@
       </div>
     </div>
 
+    <!-- ── Avisos sobre o aluno (somente responsavel) ── -->
+    <div class="cfg-section" id="config-alertas" hidden>
+      <div class="cfg-section-title"><i class="ph ph-bell"></i> Avisos sobre o aluno</div>
+      <p style="margin:0 0 8px;font-size:.9em;color:var(--text-muted,#64748b)">O ATLAS avisa você na Caixa de Entrada e no celular. Entre 21h e 7h o aviso não toca.</p>
+      <div id="config-alertas-lista"></div>
+      <div id="config-alertas-erro" class="login-error" style="margin-top:8px"></div>
+    </div>
+
     <!-- ── Acessibilidade ── -->
     <div class="cfg-section">
       <div class="cfg-section-title"><i class="ph ph-eye"></i> Acessibilidade</div>
@@ -454,6 +462,6 @@
 <script src="config.js?v=loginfix20260608"></script>
 <script src="assets/js/icons.js?v=painel20261202" type="module"></script>
 <script src="assets/js/react-shell.js?v=perf20261119" type="module"></script>
-<script src="assets/js/app.js?v=dashfix20261202" type="module"></script>
+<script src="assets/js/app.js?v=tema20261203" type="module"></script>
 </body>
 </html>

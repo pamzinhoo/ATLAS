@@ -336,36 +336,72 @@ async function renderEnviarJustificativaEscola() {
 
 async function renderEnviarJustificativaResponsavel() {
   let justs = [];
-  try { justs = await api.frequencia.justificativas(); } catch {}
+  let faltas = [];
+  const ano = new Date().getFullYear();
+  [justs, faltas] = await Promise.all([
+    api.frequencia.justificativas().catch(() => []),
+    api.frequencia.list({ data_inicio: `${ano}-01-01` }).catch(() => []),
+  ]);
+  justs = Array.isArray(justs) ? justs : [];
+  // Faltas que ainda podem ser justificadas: sem justificativa pendente/aprovada.
+  const jaEnviadas = new Set(justs.filter(j => j.status !== 'rejeitada' && j.frequencia_id).map(j => j.frequencia_id));
+  faltas = (Array.isArray(faltas) ? faltas : [])
+    .filter(f => f.presente === false && !jaEnviadas.has(f.id))
+    .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  // O painel do responsavel pode pedir uma falta especifica ("Justificar").
+  const pedida = Number(window.__atlasJustificarFalta) || null;
+  window.__atlasJustificarFalta = null;
 
   setTimeout(() => {
+    const sel = document.getElementById('just-falta');
+    const dataWrap = document.getElementById('just-data-wrap');
+    const sync = () => { if (dataWrap) dataWrap.hidden = sel?.value !== 'outra'; };
+    sel?.addEventListener('change', sync);
+    sync();
     document.getElementById('btn-criar-justificativa')?.addEventListener('click', async () => {
       const descricao = document.getElementById('just-descricao')?.value?.trim();
+      const escolha = sel?.value || 'outra';
       const dataFalta = document.getElementById('just-data')?.value;
-      if (!dataFalta || !descricao) {
-        alert('Informe a data da falta e descreva a justificativa.');
+      if (!escolha || (escolha === 'outra' && !dataFalta) || !descricao) {
+        alert('Escolha a falta e escreva o motivo.');
         return;
       }
       try {
-        await api.frequencia.criarJustificativa({ descricao: `Data da falta: ${formatDate(dataFalta)}\n${descricao}` });
+        if (escolha === 'outra') {
+          await api.frequencia.criarJustificativa({ descricao: `Data da falta: ${formatDate(dataFalta)}\n${descricao}` });
+        } else {
+          const f = faltas.find(x => String(x.id) === escolha);
+          await api.frequencia.criarJustificativa({
+            frequencia_id: Number(escolha),
+            descricao: `Data da falta: ${formatDate(f?.data)}${f?.disciplina_nome ? ` (${f.disciplina_nome})` : ''}\n${descricao}`,
+          });
+        }
         alert('Justificativa enviada. A coordenação ou a direção vai avaliá-la.');
-        window.atlasNav?.('justificativas');
+        window.atlasNav?.('justificativas', { forceRefresh: true });
       } catch (e) { alert(e.message); }
     });
   }, 100);
 
   const nomeAluno = esc(auth.user?.responsavel_aluno_nome || '');
+  const opcoes = faltas.map(f => `<option value="${esc(f.id)}"${f.id === pedida ? ' selected' : ''}>${esc(formatDate(f.data))}${f.disciplina_nome ? ` · ${esc(f.disciplina_nome)}` : ''}</option>`).join('');
   return `
     <div class="section-title">ENVIAR JUSTIFICATIVA</div>
     <div style="margin-bottom:16px;padding:14px;border:1px solid var(--border);border-radius:8px;background:var(--bg)">
       <p style="margin:0 0 12px;font-size:14px"><i class="ph ph-student" aria-hidden="true"></i> Aluno: <strong>${nomeAluno || 'aluno vinculado'}</strong></p>
       <div class="field" style="margin-bottom:12px">
-        <label>Data da falta</label>
+        <label for="just-falta">Qual falta você quer justificar?</label>
+        <select id="just-falta">
+          ${opcoes || ''}
+          <option value="outra"${opcoes ? '' : ' selected'}>Outra data (não está na lista)</option>
+        </select>
+      </div>
+      <div class="field" id="just-data-wrap" style="margin-bottom:12px">
+        <label for="just-data">Data da falta</label>
         <input type="date" id="just-data" value="${localISO()}">
       </div>
       <div class="field">
-        <label>Justificativa</label>
-        <textarea id="just-descricao" rows="3" placeholder="Descreva o motivo da falta..."></textarea>
+        <label for="just-descricao">Motivo da falta</label>
+        <textarea id="just-descricao" rows="3" placeholder="Ex.: consulta médica, doença, problema de transporte..."></textarea>
       </div>
       <button class="btn btn-primary" id="btn-criar-justificativa">Enviar justificativa</button>
     </div>

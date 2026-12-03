@@ -9,6 +9,8 @@ from models.models import Nota, Aluno, Disciplina, Auditoria, Responsavel, Usuar
 from schemas.schemas import NotaCreate, NotaOut, NotaUpdate
 from services import notas_service
 from services.notificacoes import criar_notificacao
+from services import alertas
+import logging
 from utils.security import block_support_mode, get_current_user, require_perfil
 from utils.export import XLSX_MEDIA_TYPE, build_xlsx
 
@@ -94,6 +96,17 @@ def _notificar_nota(db: Session, aluno: Aluno, disciplina_nome: str, bimestre: i
                 tipo="nota",
                 link="#notas",
             )
+
+
+def _alertar_nota(db: Session, aluno: Aluno, disciplina_id: int, disciplina, bimestre: int, media):
+    """Alerta o responsavel quando a media do bimestre fica abaixo de 6."""
+    try:
+        with db.begin_nested():
+            alertas.alertar_nota_baixa(
+                db, aluno, disciplina_id, disciplina.nome if disciplina else "Disciplina", bimestre, media,
+            )
+    except Exception:
+        logging.getLogger("atlas.alertas").warning("alertas.falha_nota", exc_info=True)
 
 
 def _ensure_disciplina_do_aluno(db: Session, aluno: Aluno, disciplina_id: int):
@@ -204,6 +217,7 @@ def create_nota(
     notas_service.recalcular_media(db, body.aluno_id, body.disciplina_id, body.bimestre, body.ano_letivo)
     disciplina = db.query(Disciplina).filter(Disciplina.id == body.disciplina_id).first()
     _notificar_nota(db, aluno, disciplina.nome if disciplina else "Disciplina", body.bimestre)
+    _alertar_nota(db, aluno, body.disciplina_id, disciplina, body.bimestre, nota.media)
     db.commit()
     db.refresh(nota)
     return nota
@@ -238,6 +252,7 @@ def update_nota(
     notas_service.recalcular_media(db, nota.aluno_id, nota.disciplina_id, nota.bimestre, nota.ano_letivo)
     disciplina = db.query(Disciplina).filter(Disciplina.id == nota.disciplina_id).first()
     _notificar_nota(db, aluno, disciplina.nome if disciplina else "Disciplina", nota.bimestre)
+    _alertar_nota(db, aluno, nota.disciplina_id, disciplina, nota.bimestre, nota.media)
     db.commit()
     db.refresh(nota)
     return nota

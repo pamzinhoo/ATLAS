@@ -19,6 +19,7 @@ def criar_notificacao(
     tipo: Optional[str] = None,
     link: Optional[str] = None,
     comunicado_id: Optional[int] = None,
+    enviar_push: bool = True,
 ) -> Notificacao:
     """Cria a notificacao (sem commitar - o chamador decide o momento do
     commit, geralmente em lote) e dispara um push em tempo real para quem
@@ -39,6 +40,8 @@ def criar_notificacao(
         "tipo": tipo,
         "link": link,
     })
+    if not enviar_push:
+        return notificacao
     try:
         enviar_push_navegador(
             db,

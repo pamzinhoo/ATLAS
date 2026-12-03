@@ -5,7 +5,11 @@ from database import get_db
 from models.models import Disciplina, Frequencia, Aluno, Justificativa, Notificacao, Usuario
 from schemas.schemas import FrequenciaCreate, FrequenciaOut, FrequenciaBatch, JustificativaCreate, JustificativaOut
 from services.notificacoes import criar_notificacao
+from services import alertas
 from utils.security import block_support_mode, get_current_user, require_perfil
+import logging
+
+logger = logging.getLogger("atlas.frequencia")
 
 
 def _scope_aluno_escola(q, model_aluno_id, current_user: Usuario):
@@ -130,6 +134,14 @@ def register_batch(
             db.add(freq)
             salvos += 1
     db.commit()
+    faltaram = [reg.aluno_id for reg in body.registros if not (True if reg.justificado else reg.presente)]
+    if faltaram:
+        try:
+            alertas.alertar_apos_chamada(db, faltaram, body.data)
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.warning("alertas.falha_apos_chamada", exc_info=True)
     return {"message": f"{salvos} registros salvos"}
 
 

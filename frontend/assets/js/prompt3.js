@@ -429,7 +429,7 @@ export async function renderPrompt3CaixaEntrada() {
       ${data.notificacoes?.length
         ? `<div style="display:grid;gap:10px">${data.notificacoes.map(item => `
             <div style="display:flex;gap:8px;align-items:stretch">
-              <button class="btn btn-secondary" data-p3-notif-link="${item.id}" data-route="${String(item.link || '').replace(/^#/, '') || 'avisos'}" style="text-align:left;display:block;padding:14px 16px;flex:1">
+              <button class="btn btn-secondary" data-p3-notif-link="${item.id}" data-route="${String(item.link || '').replace(/^#/, '').split('#')[0] || 'avisos'}" style="text-align:left;display:block;padding:14px 16px;flex:1">
                 <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
                   <div>
                     <strong>${esc(item.titulo || '-')}</strong>

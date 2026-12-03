@@ -525,53 +525,258 @@ async function renderCoordDash(nome) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Painel do responsavel: linguagem simples, letra grande e uma coluna.
+// Responde primeiro "o aluno esta bem?" e "preciso fazer alguma coisa?".
+// ---------------------------------------------------------------------------
+const brNum = (n, casas = 1) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+const diaMes = (v) => {
+  const d = parseLocalDate(v);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+};
+function hojeLocal() {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+// Media atual de cada materia = media do bimestre mais recente com nota.
+function mediasPorMateria(notas) {
+  const porMateria = new Map();
+  for (const n of notas) {
+    if (n.media == null) continue;
+    const nomeMat = n.disciplina_nome || `Matéria ${n.disciplina_id}`;
+    const atual = porMateria.get(nomeMat);
+    if (!atual || Number(n.bimestre) > Number(atual.bimestre)) porMateria.set(nomeMat, { nome: nomeMat, media: Number(n.media), bimestre: n.bimestre });
+  }
+  return [...porMateria.values()];
+}
+
+function prAviso(icon, tipo, titulo, detalhe, botao, route, faltaId = null) {
+  const antes = Number.isInteger(faltaId) ? `window.__atlasJustificarFalta=${faltaId};` : '';
+  return `
+    <li class="pr-todo is-${tipo}">
+      <span class="pr-todo-icon" aria-hidden="true"><i class="ph ph-${icon}"></i></span>
+      <span class="pr-todo-text"><strong>${esc(titulo)}</strong><span>${esc(detalhe)}</span></span>
+      <button class="pr-btn" type="button" aria-label="${esc(botao)}: ${esc(titulo)}" onclick="${antes}window.atlasNav('${route}'${antes ? ', { forceRefresh: true }' : ''})">${esc(botao)}</button>
+    </li>`;
+}
+
+function prBloco(icon, tipo, titulo, linhas, botao, route) {
+  return `
+    <section class="pr-card pr-info is-${tipo}">
+      <div class="pr-info-head">
+        <span class="pr-info-icon" aria-hidden="true"><i class="ph ph-${icon}"></i></span>
+        <h2>${esc(titulo)}</h2>
+      </div>
+      ${linhas.filter(Boolean).map(l => `<p>${esc(l)}</p>`).join('')}
+      <button class="pr-link" type="button" onclick="window.atlasNav('${route}')">${esc(botao)} <i class="ph ph-arrow-right" aria-hidden="true"></i></button>
+    </section>`;
+}
+
 async function renderRespDash(nome) {
-  let me = null;
-  let freq = { percentual: 0, faltas: 0, presentes: 0, total: 0 };
-  let notas = [];
-  let conquistas = [];
-  let tarefas = [];
-  const alunoId = auth.user?.responsavel_aluno_id;
+  const user = auth.user || {};
+  const alunoId = user.responsavel_aluno_id;
+  const alunoNomeCompleto = user.responsavel_aluno_nome || '';
+  const aluno = firstName(alunoNomeCompleto, 'o aluno');
+  const turma = user.responsavel_aluno_turma_nome || '';
+  const ano = new Date().getFullYear();
 
-  try {
-    [me, freq, notas, conquistas, tarefas] = await Promise.all([
-      Promise.resolve(auth.user || {}),
-      alunoId ? api.frequencia.percentual(alunoId) : Promise.resolve(freq),
-      api.notas.list({ ano_letivo: new Date().getFullYear() }),
-      api.get('/conquistas/'),
-      api.get('/tarefas/'),
-    ]);
-  } catch {}
+  if (!alunoId) {
+    return `
+      <section class="pd pr" aria-labelledby="pr-titulo">
+        <header class="pr-top"><h1 id="pr-titulo" class="pr-hello">Olá, ${esc(firstName(nome, 'responsável'))}</h1></header>
+        <section class="pr-card pr-status is-neutral">
+          <span class="pr-status-icon" aria-hidden="true"><i class="ph ph-student"></i></span>
+          <div><h2>Nenhum aluno ligado à sua conta</h2><p>Peça à secretaria da escola para vincular o seu cadastro ao do aluno.</p></div>
+        </section>
+        <button class="pr-btn pr-btn--big" type="button" onclick="window.atlasNav('suporte')"><i class="ph ph-headset" aria-hidden="true"></i> Falar com a escola</button>
+      </section>`;
+  }
 
-  const medias = notas.filter(n => n.media != null).map(n => Number(n.media));
-  const mediaGeral = medias.length ? (medias.reduce((a, b) => a + b, 0) / medias.length).toFixed(1) : '—';
-  const alunoNome = me?.responsavel_aluno_nome || me?.aluno_nome || '';
-  const tarefasPendentes = tarefas.filter(t => !t.entrega).length;
-  const fq = freqInfo(freq);
+  // Cada busca: no maximo 4s; erro ou demora vira {ok:false} (nunca "vazio"
+  // silencioso, para o painel nao dizer "tudo bem" sem saber).
+  const pegar = (p) => Promise.race([
+    p,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
+  ]).then(v => ({ ok: true, v: Array.isArray(v) ? v : [] }), () => ({ ok: false, v: [] }));
+  const [rNotas, rTarefas, rChamadas, rJust, rRecados, rReunioes] = await Promise.all([
+    pegar(api.notas.list({ ano_letivo: ano })),
+    pegar(api.get('/tarefas/')),
+    pegar(api.frequencia.list({ data_inicio: `${ano}-01-01` })),
+    pegar(api.frequencia.justificativas({})),
+    pegar(api.get('/comunicados/')),
+    pegar(api.get('/reunioes/meus-agendamentos')),
+  ]);
+  const notas = rNotas.v;
+  const tarefas = rTarefas.v;
+  const chamadas = rChamadas.v.filter(f => String(f.data || '').startsWith(String(ano)));
+  const justificativas = rJust.v;
+  const recados = rRecados.v;
+  const reunioes = rReunioes.v;
+  const faltouCarregar = !rNotas.ok || !rChamadas.ok;
 
-  return shell({
-    title: `Olá, ${firstName(nome, 'responsável')}`,
-    description: alunoNome ? `Acompanhamento de ${alunoNome}: notas, frequência e tarefas.` : 'Nenhum aluno vinculado a esta conta.',
-    heroActions: [['notas', 'Ver notas'], ['justificativas', 'Justificar falta']],
-    metrics: [
-      metric('chart-line-up', 'Média geral', mediaGeral, medias.length ? 'ano letivo atual' : 'sem notas lançadas', 'notas'),
-      metric('check-circle', 'Frequência', fq.value, fq.hint ?? `${freq.faltas || 0} falta(s) em ${freq.total} aulas`, 'frequencia', fq.type),
-      metric('clipboard-text', 'Tarefas', tarefasPendentes, 'pendentes', 'tarefas', tarefasPendentes ? 'warn' : 'good'),
-      metric('trophy', 'Conquistas', conquistas.length, 'registradas', 'ranking'),
-    ],
-    quicks: [
-      quick('file-text', 'Documentos', 'Solicitar declaração', 'documentos'),
-      quick('megaphone', 'Comunicados', 'Avisos da escola', 'comunicados'),
-      quick('calendar-check', 'Reuniões', 'Agenda com a escola', 'reunioes'),
-      quick('calendar', 'Calendário', 'Eventos e datas', 'calendario'),
-    ],
-    leftTitle: 'Notas recentes',
-    leftEmpty: 'Ainda não há notas lançadas neste ano.',
-    leftItems: notaItems(notas),
-    rightTitle: 'Desempenho por bimestre',
-    chartValues: bimestreMedias(notas),
-    chartOptions: { percent: true, empty: 'Ainda não há notas lançadas neste ano.' },
+  const hoje = hojeLocal();
+  const agora = new Date();
+
+  // Tarefas do ano letivo atual sem entrega (atrasadas primeiro)
+  const pendentes = tarefas
+    .filter(t => !t.entrega && (!t.ano_letivo || Number(t.ano_letivo) === ano))
+    .map(t => {
+      const prazo = t.prazo ? parseLocalDate(t.prazo) : null;
+      return { ...t, prazoData: prazo, atrasada: !!(prazo && prazo < hoje) };
+    })
+    .sort((a, b) => (b.atrasada - a.atrasada) || ((a.prazoData || Infinity) - (b.prazoData || Infinity)));
+  const atrasadas = pendentes.filter(t => t.atrasada);
+
+  // Faltas sem justificativa. Justificativa rejeitada nao conta. As antigas,
+  // sem frequencia_id, sao reconhecidas pela data escrita na descricao.
+  const validas = justificativas.filter(j => j.status !== 'rejeitada');
+  const justIds = new Set(validas.map(j => j.frequencia_id).filter(Boolean));
+  const justDatas = new Set(validas.filter(j => !j.frequencia_id).map(j => {
+    const m = /Data da falta:\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(j.descricao || '');
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+  }).filter(Boolean));
+  const faltasSemJust = chamadas
+    .filter(f => f.presente === false && !justIds.has(f.id) && !justDatas.has(String(f.data).slice(0, 10)))
+    .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+
+  // Reunioes ainda por acontecer (hoje: so se o horario nao passou)
+  const proxReunioes = reunioes.filter(r => {
+    if (r.status === 'cancelado' || !r.data) return false;
+    const d = parseLocalDate(r.data);
+    if (d > hoje) return true;
+    if (d < hoje) return false;
+    const [h, m] = String(r.horario || '23:59').split(':').map(Number);
+    return (h * 60 + (m || 0)) >= agora.getHours() * 60 + agora.getMinutes();
   });
+
+  // Presenca do ano atual calculada das chamadas do ano (o percentual geral
+  // da API soma anos anteriores).
+  const totalAulas = chamadas.length;
+  const faltas = chamadas.filter(f => f.presente === false).length;
+  const pct = totalAulas ? ((totalAulas - faltas) / totalAulas) * 100 : 0;
+  // Trunca (nunca arredonda para cima): 74,9% nao pode aparecer como 75%.
+  const corta = (n) => Math.floor(n * 10 + 1e-9) / 10;
+  const pctTxt = (() => { const t = corta(pct); return Number.isInteger(t) ? String(t) : brNum(t); })();
+  const notaTxt = (n) => brNum(corta(n));
+
+  const materias = mediasPorMateria(notas);
+  const baixas = materias.filter(m => m.media < 6);
+  const melhor = materias.slice().sort((a, b) => b.media - a.media)[0];
+  const temDados = materias.length || totalAulas;
+
+  // Situacao geral em uma frase
+  let status = 'good';
+  const motivos = [];
+  if (totalAulas && pct < 75) { status = 'danger'; motivos.push(`a presença está em ${pctTxt}% (o mínimo é 75%)`); }
+  if (baixas.length >= 2) { status = 'danger'; motivos.push(`${baixas.length} matérias estão abaixo da média`); }
+  else if (baixas.length === 1) { if (status === 'good') status = 'warn'; motivos.push(`a nota de ${baixas[0].nome} está abaixo da média`); }
+  if (atrasadas.length) { if (status === 'good') status = 'warn'; motivos.push(atrasadas.length === 1 ? 'tem 1 tarefa atrasada' : `tem ${atrasadas.length} tarefas atrasadas`); }
+  if (!temDados && status === 'good') status = 'neutral';
+  if (faltouCarregar && (status === 'good' || status === 'neutral')) status = 'erro';
+
+  const textoBem = [
+    materias.length ? 'As notas estão na média' : 'Ainda não há notas lançadas',
+    totalAulas ? 'a presença está em dia' : 'ainda não há chamadas',
+  ].join(' e ') + '.';
+  const STATUS = {
+    good: { css: 'good', icon: 'check-circle', titulo: `${aluno} está indo bem`, texto: textoBem },
+    warn: { css: 'warn', icon: 'warning-circle', titulo: `${aluno} precisa de atenção`, texto: '' },
+    danger: { css: 'danger', icon: 'warning-circle', titulo: `${aluno} precisa de atenção`, texto: '' },
+    neutral: { css: 'neutral', icon: 'student', titulo: `Acompanhando ${aluno}`, texto: 'A escola ainda não lançou notas nem chamadas este ano.' },
+    erro: { css: 'neutral', icon: 'warning-circle', titulo: 'Não conseguimos carregar tudo agora', texto: 'Algumas informações não chegaram. Tente abrir de novo em alguns minutos.' },
+  }[status];
+  if (motivos.length) {
+    const frase = motivos.length > 1 ? `${motivos.slice(0, -1).join(', ')} e ${motivos[motivos.length - 1]}` : motivos[0];
+    STATUS.texto = frase.replace(/^./, c => c.toUpperCase()) + '.';
+    if (faltouCarregar) STATUS.texto += ' Algumas informações não carregaram.';
+  }
+
+  // "Precisa da sua atencao": so o que o responsavel pode resolver
+  const avisos = [
+    ...pendentes.slice(0, 3).map(t => prAviso('clipboard-text', t.atrasada ? 'danger' : 'warn',
+      t.atrasada ? `Tarefa atrasada: ${t.titulo}` : `Tarefa para entregar: ${t.titulo}`,
+      [t.disciplina, t.prazoData ? (t.atrasada ? `o prazo era ${diaMes(t.prazo)}` : `entregar até ${diaMes(t.prazo)}`) : 'sem data de entrega'].filter(Boolean).join(' · '),
+      'Ver tarefa', 'tarefas')),
+    ...faltasSemJust.slice(0, 2).map(f => prAviso('x-circle', 'warn',
+      'Falta sem justificativa',
+      [`dia ${diaMes(f.data)}`, f.disciplina_nome].filter(Boolean).join(' · '),
+      'Justificar', 'justificativas', Number(f.id))),
+    ...proxReunioes.slice(0, 2).map(r => prAviso('calendar-check', 'info',
+      'Reunião marcada',
+      [`dia ${diaMes(r.data)}`, r.horario ? `às ${String(r.horario).slice(0, 5)}` : '', r.professor_nome ? `com ${r.professor_nome}` : ''].filter(Boolean).join(' '),
+      'Ver reunião', 'reunioes')),
+  ];
+  const sobra = Math.max(0, pendentes.length - 3) + Math.max(0, faltasSemJust.length - 2) + Math.max(0, proxReunioes.length - 2);
+  const pendenciasIncompletas = !rTarefas.ok || !rChamadas.ok || !rJust.ok || !rReunioes.ok;
+
+  // Blocos de resumo
+  const blocoNotas = !rNotas.ok
+    ? prBloco('chart-line-up', 'neutral', 'Notas', ['Não foi possível carregar as notas agora.'], 'Ver notas', 'notas')
+    : !materias.length
+      ? prBloco('chart-line-up', 'neutral', 'Notas', ['Ainda não há notas lançadas este ano.'], 'Ver notas', 'notas')
+      : baixas.length
+        ? prBloco('chart-line-up', baixas.length >= 2 ? 'danger' : 'warn',
+          baixas.length === 1 ? '1 matéria abaixo da média' : `${baixas.length} matérias abaixo da média`,
+          [baixas.slice(0, 3).map(m => `${m.nome}: ${notaTxt(m.media)}`).join(' · '), 'A média para passar é 6,0.'], 'Ver notas', 'notas')
+        : prBloco('chart-line-up', 'good', materias.length === 1 ? 'Nota dentro da média' : 'Todas as notas dentro da média',
+          [melhor ? `Melhor nota: ${melhor.nome}, ${notaTxt(melhor.media)}` : '', 'A média para passar é 6,0.'], 'Ver notas', 'notas');
+
+  const blocoPresenca = !rChamadas.ok
+    ? prBloco('check-square', 'neutral', 'Presença', ['Não foi possível carregar as faltas agora.'], 'Ver faltas', 'frequencia')
+    : !totalAulas
+      ? prBloco('check-square', 'neutral', 'Presença', ['Ainda não há chamadas registradas este ano.'], 'Ver faltas', 'frequencia')
+      : !faltas
+        ? prBloco('check-square', 'good', 'Foi a todas as aulas', [`${totalAulas} ${totalAulas === 1 ? 'aula' : 'aulas'} este ano, nenhuma falta.`], 'Ver faltas', 'frequencia')
+        : prBloco('check-square', pct < 75 ? 'danger' : 'good',
+          `${faltas} ${faltas === 1 ? 'falta' : 'faltas'} em ${totalAulas} aulas este ano`,
+          [`Presença de ${pctTxt}%.`, pct < 75 ? 'Abaixo de 75% o aluno pode reprovar por falta.' : 'Está dentro do mínimo de 75%.'], 'Ver faltas', 'frequencia');
+
+  // Datas da API sem fuso estao em UTC.
+  const lerData = (v) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(String(v)) ? v : `${v}Z`);
+  const umaSemana = 7 * 24 * 60 * 60 * 1000;
+  const recadosHtml = recados.slice(0, 2).map(c => {
+    const novo = c.created_at && (Date.now() - lerData(c.created_at).getTime()) < umaSemana;
+    return `<li><strong>${esc(c.titulo)}${novo ? ' <span class="pr-new">novo</span>' : ''}</strong><span>${esc(String(c.conteudo || '').slice(0, 140))}</span></li>`;
+  }).join('');
+
+  return `
+    <section class="pd pr" aria-labelledby="pr-titulo">
+      <header class="pr-top">
+        <h1 id="pr-titulo" class="pr-hello">Olá, ${esc(firstName(nome, 'responsável'))}</h1>
+        <p class="pr-sub">Acompanhando: <strong>${esc(alunoNomeCompleto)}</strong>${turma ? ` · ${esc(turma)}` : ''}</p>
+      </header>
+
+      <section class="pr-card pr-status is-${STATUS.css}">
+        <span class="pr-status-icon" aria-hidden="true"><i class="ph ph-${STATUS.icon}"></i></span>
+        <div><h2>${esc(STATUS.titulo)}</h2><p>${esc(STATUS.texto)}</p></div>
+      </section>
+
+      <section class="pr-card pr-todos">
+        <h2 class="pr-h">Precisa da sua atenção</h2>
+        ${avisos.length
+          ? `<ul>${avisos.join('')}</ul>${sobra ? `<p class="pr-more">E mais ${sobra} ${sobra === 1 ? 'item' : 'itens'}.</p>` : ''}${pendenciasIncompletas ? '<p class="pr-more">Algumas pendências não puderam ser verificadas agora.</p>' : ''}`
+          : pendenciasIncompletas
+            ? '<p class="pr-empty">Não conseguimos verificar as pendências agora. Tente de novo em alguns minutos.</p>'
+            : '<p class="pr-ok"><i class="ph ph-check-circle" aria-hidden="true"></i> Nada pendente. Tudo em dia.</p>'}
+      </section>
+
+      <div class="pr-grid">
+        ${blocoNotas}
+        ${blocoPresenca}
+      </div>
+
+      <section class="pr-card pr-recados">
+        <h2 class="pr-h"><i class="ph ph-megaphone" aria-hidden="true"></i> Recados da escola</h2>
+        ${recadosHtml ? `<ul>${recadosHtml}</ul>` : `<p class="pr-empty">${rRecados.ok ? 'Nenhum recado da escola no momento.' : 'Não foi possível carregar os recados agora.'}</p>`}
+        <button class="pr-link" type="button" onclick="window.atlasNav('comunicados')">Ver todos os recados <i class="ph ph-arrow-right" aria-hidden="true"></i></button>
+      </section>
+
+      <div class="pr-bottom">
+        <button class="pr-btn pr-btn--big" type="button" onclick="window.atlasNav('suporte')"><i class="ph ph-headset" aria-hidden="true"></i> Falar com a escola</button>
+        <button class="pr-btn pr-btn--big pr-btn--light" type="button" onclick="window.atlasNav('reunioes')"><i class="ph ph-calendar-check" aria-hidden="true"></i> Marcar reunião</button>
+      </div>
+    </section>`;
 }
 
 async function renderAdminDash() {

@@ -224,6 +224,8 @@ class Responsavel(Base):
     aluno_id = Column(Integer, ForeignKey("alunos.id"), nullable=True)
     parentesco = Column(String(50), nullable=True)
     cpf = Column(String(14), nullable=True)
+    # Tipos de alerta automatico que o responsavel desligou (ex: ["alerta_tarefa"]).
+    alertas_desligados = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 

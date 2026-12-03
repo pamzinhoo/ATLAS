@@ -134,6 +134,8 @@
   font-size: .72em !important; /* em: acompanha o tamanho de fonte da acessibilidade (padrao 14px = 10px) */
   font-weight: 700 !important;
   letter-spacing: .12em !important;
+  white-space: normal !important; /* fonte grande: quebra a linha em vez de cortar */
+  overflow-wrap: anywhere;
 }
 #app #sidebar .nav-item {
   color: rgba(255, 255, 255, .82) !important;
@@ -565,6 +567,154 @@ body:not(.dark-mode) #atlas-dash-search-input {
 #page-content .pd .pd-search-results span { color: var(--pd-muted) !important; font-size: 11px; }
 
 /* ---------------------------------------------------------------------------
+   4b. Painel do responsável (.pr): frases simples, letra grande, uma coluna.
+   Tamanhos em em: acompanham o tamanho de fonte da acessibilidade
+   (padrão 14px x 1.2 = ~17px).
+   --------------------------------------------------------------------------- */
+#page-content .pr {
+  --pr-info: #1d4ed8;
+  --pr-info-bg: #e8effd;
+  font-size: 1.2em;
+  line-height: 1.45;
+  max-width: 880px;
+  margin: 0 auto;
+  gap: 14px;
+}
+body.dark-mode #page-content .pr { --pr-info: #93b4ff; --pr-info-bg: rgba(147, 180, 255, .12); }
+#page-content .pr h1, #page-content .pr h2, #page-content .pr h3, #page-content .pr p { margin: 0; }
+#page-content .pr .pr-top { padding: 4px 2px 2px; }
+#page-content .pr .pr-hello { font-size: 1.6em; font-weight: 700; letter-spacing: -.01em; color: var(--pd-text) !important; }
+#page-content .pr .pr-sub { margin-top: 4px; font-size: .95em; color: var(--pd-muted) !important; }
+#page-content .pr .pr-sub strong { color: var(--pd-text) !important; }
+
+#page-content .pr .pr-card {
+  background: var(--pd-card);
+  border: 1px solid var(--pd-line);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+#page-content .pr .pr-h {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 10px;
+  font-size: 1.05em; font-weight: 700; color: var(--pd-text) !important;
+}
+
+/* Situação geral */
+#page-content .pr .pr-status { display: flex; align-items: flex-start; gap: 14px; border-width: 2px; padding: 18px; }
+#page-content .pr .pr-status h2 { overflow-wrap: break-word; hyphens: auto; font-size: 1.35em; font-weight: 700; line-height: 1.25; color: var(--pd-text) !important; }
+#page-content .pr .pr-status p { margin-top: 4px; color: var(--pd-text) !important; opacity: .85; }
+#page-content .pr .pr-status-icon {
+  flex: 0 0 auto; display: grid; place-items: center;
+  width: 2.6em; height: 2.6em; border-radius: 50%;
+  font-size: 1.1em;
+}
+#page-content .pr .pr-status-icon i, #page-content .pr .pr-status-icon svg { width: 1.5em; height: 1.5em; font-size: 1.5em; }
+#page-content .pr .pr-status.is-good { background: var(--pd-good-bg); border-color: var(--pd-good); }
+#page-content .pr .pr-status.is-good .pr-status-icon { background: var(--pd-good); color: #fff; }
+#page-content .pr .pr-status.is-warn { background: var(--pd-warn-bg); border-color: var(--pd-warn); }
+#page-content .pr .pr-status.is-warn .pr-status-icon { background: var(--pd-warn); color: #fff; }
+#page-content .pr .pr-status.is-danger { background: var(--pd-danger-bg); border-color: var(--pd-danger); }
+#page-content .pr .pr-status.is-danger .pr-status-icon { background: var(--pd-danger); color: #fff; }
+#page-content .pr .pr-status.is-neutral .pr-status-icon { background: var(--pd-soft); color: var(--pd-text); }
+body.dark-mode #page-content .pr .pr-status .pr-status-icon { color: #0b1520; }
+
+/* Precisa da sua atenção */
+#page-content .pr .pr-todos ul, #page-content .pr .pr-recados ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+#page-content .pr .pr-todo {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 12px; border-radius: 10px;
+  border: 1px solid var(--pd-line); border-left-width: 5px;
+  background: var(--pd-card);
+}
+#page-content .pr .pr-todo.is-warn { border-left-color: var(--pd-warn); }
+#page-content .pr .pr-todo.is-danger { border-left-color: var(--pd-danger); }
+#page-content .pr .pr-todo.is-info { border-left-color: var(--pr-info); }
+#page-content .pr .pr-todo-icon { flex: 0 0 auto; display: grid; place-items: center; width: 2.2em; height: 2.2em; border-radius: 8px; background: var(--pd-soft); color: var(--pd-text); }
+#page-content .pr .pr-todo.is-warn .pr-todo-icon { background: var(--pd-warn-bg); color: var(--pd-warn); }
+#page-content .pr .pr-todo.is-danger .pr-todo-icon { background: var(--pd-danger-bg); color: var(--pd-danger); }
+#page-content .pr .pr-todo.is-info .pr-todo-icon { background: var(--pr-info-bg); color: var(--pr-info); }
+#page-content .pr .pr-todo-icon i, #page-content .pr .pr-todo-icon svg { width: 1.2em; height: 1.2em; font-size: 1.2em; }
+#page-content .pr .pr-todo-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#page-content .pr .pr-todo-text strong { font-weight: 700; color: var(--pd-text) !important; overflow-wrap: break-word; hyphens: auto; }
+#page-content .pr .pr-todo-text span { font-size: .9em; color: var(--pd-muted) !important; }
+#page-content .pr .pr-ok { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--pd-good) !important; }
+#page-content .pr .pr-ok i, #page-content .pr .pr-ok svg { width: 1.3em; height: 1.3em; font-size: 1.3em; }
+#page-content .pr .pr-more, #page-content .pr .pr-empty { margin-top: 8px; font-size: .9em; color: var(--pd-muted) !important; }
+
+/* Botões grandes (alvo de toque >= 48px) */
+#page-content .pr .pr-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 18px;
+  border: 0; border-radius: 10px;
+  background: var(--pd-btn-dark); color: #fff !important;
+  font: inherit; font-size: .95em; font-weight: 700;
+  cursor: pointer;
+}
+body.dark-mode #page-content .pr .pr-btn { color: #0b1520 !important; }
+#page-content .pr .pr-btn:hover { filter: brightness(1.15); }
+#page-content .pr .pr-btn:focus-visible, #page-content .pr .pr-link:focus-visible { outline: 3px solid var(--pr-info); outline-offset: 2px; }
+#page-content .pr .pr-btn i, #page-content .pr .pr-btn svg { width: 1.2em; height: 1.2em; font-size: 1.2em; }
+#page-content .pr .pr-btn--big { width: 100%; min-height: 56px; font-size: 1em; }
+#page-content .pr .pr-btn--light { background: var(--pd-card); color: var(--pd-text) !important; border: 2px solid var(--pd-text); }
+body.dark-mode #page-content .pr .pr-btn--light { color: var(--pd-text) !important; }
+#page-content .pr .pr-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 48px; margin-top: 8px; padding: 0;
+  border: 0; background: transparent;
+  font: inherit; font-weight: 700; color: var(--pr-info) !important;
+  text-decoration: underline; text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Notas e presença */
+#page-content .pr .pr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+#page-content .pr .pr-info { display: flex; flex-direction: column; gap: 4px; border-top-width: 5px; }
+#page-content .pr .pr-info.is-good { border-top-color: var(--pd-good); }
+#page-content .pr .pr-info.is-warn { border-top-color: var(--pd-warn); }
+#page-content .pr .pr-info.is-danger { border-top-color: var(--pd-danger); }
+#page-content .pr .pr-info-head { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
+#page-content .pr .pr-info-head h2 { font-size: 1.05em; font-weight: 700; color: var(--pd-text) !important; }
+#page-content .pr .pr-info-icon { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 8px; background: var(--pd-soft); color: var(--pd-text); flex: 0 0 auto; }
+#page-content .pr .pr-info.is-good .pr-info-icon { background: var(--pd-good-bg); color: var(--pd-good); }
+#page-content .pr .pr-info.is-warn .pr-info-icon { background: var(--pd-warn-bg); color: var(--pd-warn); }
+#page-content .pr .pr-info.is-danger .pr-info-icon { background: var(--pd-danger-bg); color: var(--pd-danger); }
+#page-content .pr .pr-info p { color: var(--pd-text) !important; }
+#page-content .pr .pr-info p + p { font-size: .9em; color: var(--pd-muted) !important; }
+#page-content .pr .pr-info .pr-link { margin-top: auto; align-self: flex-start; }
+
+/* Recados */
+#page-content .pr .pr-recados li { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--pd-line); }
+#page-content .pr .pr-recados li:last-child { border-bottom: 0; padding-bottom: 0; }
+#page-content .pr .pr-recados li strong { font-weight: 700; color: var(--pd-text) !important; overflow-wrap: break-word; hyphens: auto; }
+#page-content .pr .pr-recados li > span { overflow-wrap: break-word; hyphens: auto; }
+#page-content .pr .pr-recados li > span { font-size: .92em; color: var(--pd-muted) !important; }
+#page-content .pr .pr-new { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pr-info); color: #fff !important; font-size: .8em; font-weight: 700; vertical-align: middle; text-transform: uppercase; letter-spacing: .04em; }
+body.dark-mode #page-content .pr .pr-new { color: #0b1520 !important; }
+
+#page-content .pr .pr-bottom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+/* Alto contraste: o filtro clareia fundos e bordas suaves; reforça os contornos. */
+body.high-contrast #page-content .pr .pr-card,
+body.high-contrast #page-content .pr .pr-todo { border-color: #64748b; }
+body.high-contrast #page-content .pr .pr-status.is-good { border-color: var(--pd-good); }
+body.high-contrast #page-content .pr .pr-status.is-warn { border-color: var(--pd-warn); }
+body.high-contrast #page-content .pr .pr-status.is-danger { border-color: var(--pd-danger); }
+
+@media (max-width: 640px) {
+  /* Espaço à direita para o botão flutuante do VLibras não cobrir textos e botões. */
+  #page-content .pr { padding-left: 0; padding-right: 44px; }
+  #page-content .pr .pr-grid, #page-content .pr .pr-bottom { grid-template-columns: minmax(0, 1fr); }
+  #page-content .pr .pr-card { padding: 14px; }
+  #page-content .pr .pr-todo { align-items: flex-start; }
+  #page-content .pr .pr-todo .pr-btn { flex: 1 1 100%; width: 100%; }
+}
+@media (max-width: 360px) {
+  #page-content .pr .pr-todo-icon { display: none; }
+  #page-content .pr .pr-status { flex-direction: column; gap: 10px; }
+  #page-content .pr .pr-status-icon { width: 2.2em; height: 2.2em; }
+}
+
+/* ---------------------------------------------------------------------------
    5. Responsivo do painel
    --------------------------------------------------------------------------- */
 @media (max-width: 1100px) {
@@ -826,3 +976,9 @@ body.dark-mode .modal .modal-header { border-bottom-color: #1f2d3b !important; }
   letter-spacing: .1em !important;
 }
 body.dark-mode #app #page-content .cal-day-header { background: #1a2b3c !important; }
+
+/* Campo escondido via atributo hidden (ex.: data da falta na justificativa) */
+#app .field[hidden] { display: none !important; }
+
+/* O modal de Configuracoes forca display:flex nas secoes; respeita [hidden]. */
+#modal-config .cfg-section[hidden] { display: none !important; }
