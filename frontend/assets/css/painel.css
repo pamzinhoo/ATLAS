@@ -134,6 +134,8 @@
   font-size: .72em !important; /* em: acompanha o tamanho de fonte da acessibilidade (padrao 14px = 10px) */
   font-weight: 700 !important;
   letter-spacing: .12em !important;
+  white-space: normal !important; /* fonte grande: quebra a linha em vez de cortar */
+  overflow-wrap: anywhere;
 }
 #app #sidebar .nav-item {
   color: rgba(255, 255, 255, .82) !important;
@@ -977,3 +979,6 @@ body.dark-mode #app #page-content .cal-day-header { background: #1a2b3c !importa
 
 /* Campo escondido via atributo hidden (ex.: data da falta na justificativa) */
 #app .field[hidden] { display: none !important; }
+
+/* O modal de Configuracoes forca display:flex nas secoes; respeita [hidden]. */
+#modal-config .cfg-section[hidden] { display: none !important; }

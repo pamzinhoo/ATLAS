@@ -160,5 +160,7 @@ window.addEventListener('popstate', (event) => {
   const route = event.state?.atlasRoute;
   const app = document.getElementById('app');
   if (!route || !app || app.style.display === 'none') return;
+  // "Voltar" do celular fecha a janela aberta junto com a troca de tela.
+  document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open'));
   router.navigate(route, { fromHistory: true });
 });
