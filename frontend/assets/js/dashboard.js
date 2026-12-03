@@ -561,16 +561,41 @@ function prAviso(icon, tipo, titulo, detalhe, botao, route, faltaId = null) {
     </li>`;
 }
 
-function prBloco(icon, tipo, titulo, linhas, botao, route) {
+// Painel com cabecalho no padrao dos outros perfis e link no rodape.
+function prPainel(titulo, meta, corpo, link = null) {
   return `
-    <section class="pr-card pr-info is-${tipo}">
-      <div class="pr-info-head">
-        <span class="pr-info-icon" aria-hidden="true"><i class="ph ph-${icon}"></i></span>
-        <h2>${esc(titulo)}</h2>
-      </div>
-      ${linhas.filter(Boolean).map(l => `<p>${esc(l)}</p>`).join('')}
-      <button class="pr-link" type="button" onclick="window.atlasNav('${route}')">${esc(botao)} <i class="ph ph-arrow-right" aria-hidden="true"></i></button>
+    <section class="pd-card pd-panel pr-panel">
+      <header class="pd-card-head"><h2 class="pr-panel-title">${esc(titulo)}</h2>${meta ? `<span class="pd-meta">${esc(meta)}</span>` : ''}</header>
+      <div class="pr-panel-body">${corpo}</div>
+      ${link ? `<button class="pr-link" type="button" onclick="window.atlasNav('${link[1]}')">${esc(link[0])} <i class="ph ph-arrow-right" aria-hidden="true"></i></button>` : ''}
     </section>`;
+}
+
+// Regua 0-10 com a linha da media (6,0): mostra de relance quem passou.
+function prNotasBarras(materias, fmt) {
+  const linhas = materias.slice().sort((a, b) => a.media - b.media).slice(0, 6).map(m => {
+    const tipo = m.media >= 6 ? 'good' : (m.media >= 4 ? 'warn' : 'danger');
+    const largura = Math.max(2, Math.min(100, m.media * 10));
+    return `
+      <li class="pr-nota is-${tipo}">
+        <span class="pr-nota-top"><span class="pr-nota-nome">${esc(m.nome)}</span><b>${esc(fmt(m.media))}</b></span>
+        <span class="pr-regua" role="img" aria-label="${esc(m.nome)}: nota ${esc(fmt(m.media))} de 10, ${m.media >= 6 ? 'dentro' : 'abaixo'} da média 6"><span class="pr-regua-fill" style="width:${largura}%"></span><span class="pr-regua-linha" aria-hidden="true"></span></span>
+      </li>`;
+  }).join('');
+  return `<ul class="pr-notas">${linhas}</ul>
+    <p class="pr-legenda"><span class="pr-legenda-linha" aria-hidden="true"></span>A linha marca a média 6,0 para passar.</p>`;
+}
+
+// Medidor de presenca com a marca do minimo de 75%.
+function prPresencaMedidor(pct, pctTxt, faltas, totalAulas) {
+  const tipo = pct >= 75 ? 'good' : 'danger';
+  return `
+    <div class="pr-pres is-${tipo}">
+      <div class="pr-pres-num"><b>${esc(pctTxt)}%</b><span>${faltas ? `${faltas} ${faltas === 1 ? 'falta' : 'faltas'} em ${totalAulas} ${totalAulas === 1 ? 'aula' : 'aulas'}` : `${totalAulas} ${totalAulas === 1 ? 'aula' : 'aulas'}, nenhuma falta`}</span></div>
+      <span class="pr-medidor" role="img" aria-label="Presença de ${esc(pctTxt)}%. O mínimo é 75%."><span class="pr-medidor-fill" style="width:${Math.max(2, Math.min(100, pct))}%"></span><span class="pr-medidor-min" aria-hidden="true"></span></span>
+      <span class="pr-medidor-escala" aria-hidden="true"><span class="pr-medidor-75">mínimo 75%</span></span>
+      <p class="pr-pres-txt">${pct >= 75 ? 'Está dentro do mínimo exigido.' : 'Abaixo de 75% o aluno pode reprovar por falta.'}</p>
+    </div>`;
 }
 
 async function renderRespDash(nome) {
@@ -584,12 +609,15 @@ async function renderRespDash(nome) {
   if (!alunoId) {
     return `
       <section class="pd pr" aria-labelledby="pr-titulo">
-        <header class="pr-top"><h1 id="pr-titulo" class="pr-hello">Olá, ${esc(firstName(nome, 'responsável'))}</h1></header>
-        <section class="pr-card pr-status is-neutral">
-          <span class="pr-status-icon" aria-hidden="true"><i class="ph ph-student"></i></span>
-          <div><h2>Nenhum aluno ligado à sua conta</h2><p>Peça à secretaria da escola para vincular o seu cadastro ao do aluno.</p></div>
+        ${prCabecalho(nome, '', '')}
+        <section class="pd-card pr-sit is-neutral">
+          <span class="pr-sit-icon" aria-hidden="true"><i class="ph ph-student"></i></span>
+          <div class="pr-sit-text">
+            <span class="pd-label">Situação</span>
+            <h2>Nenhum aluno ligado à sua conta</h2>
+            <p>Peça à secretaria da escola para vincular o seu cadastro ao do aluno.</p>
+          </div>
         </section>
-        <button class="pr-btn pr-btn--big" type="button" onclick="window.atlasNav('suporte')"><i class="ph ph-headset" aria-hidden="true"></i> Falar com a escola</button>
       </section>`;
   }
 
@@ -710,73 +738,101 @@ async function renderRespDash(nome) {
   const sobra = Math.max(0, pendentes.length - 3) + Math.max(0, faltasSemJust.length - 2) + Math.max(0, proxReunioes.length - 2);
   const pendenciasIncompletas = !rTarefas.ok || !rChamadas.ok || !rJust.ok || !rReunioes.ok;
 
-  // Blocos de resumo
-  const blocoNotas = !rNotas.ok
-    ? prBloco('chart-line-up', 'neutral', 'Notas', ['Não foi possível carregar as notas agora.'], 'Ver notas', 'notas')
-    : !materias.length
-      ? prBloco('chart-line-up', 'neutral', 'Notas', ['Ainda não há notas lançadas este ano.'], 'Ver notas', 'notas')
-      : baixas.length
-        ? prBloco('chart-line-up', baixas.length >= 2 ? 'danger' : 'warn',
-          baixas.length === 1 ? '1 matéria abaixo da média' : `${baixas.length} matérias abaixo da média`,
-          [baixas.slice(0, 3).map(m => `${m.nome}: ${notaTxt(m.media)}`).join(' · '), 'A média para passar é 6,0.'], 'Ver notas', 'notas')
-        : prBloco('chart-line-up', 'good', materias.length === 1 ? 'Nota dentro da média' : 'Todas as notas dentro da média',
-          [melhor ? `Melhor nota: ${melhor.nome}, ${notaTxt(melhor.media)}` : '', 'A média para passar é 6,0.'], 'Ver notas', 'notas');
-
-  const blocoPresenca = !rChamadas.ok
-    ? prBloco('check-square', 'neutral', 'Presença', ['Não foi possível carregar as faltas agora.'], 'Ver faltas', 'frequencia')
-    : !totalAulas
-      ? prBloco('check-square', 'neutral', 'Presença', ['Ainda não há chamadas registradas este ano.'], 'Ver faltas', 'frequencia')
-      : !faltas
-        ? prBloco('check-square', 'good', 'Foi a todas as aulas', [`${totalAulas} ${totalAulas === 1 ? 'aula' : 'aulas'} este ano, nenhuma falta.`], 'Ver faltas', 'frequencia')
-        : prBloco('check-square', pct < 75 ? 'danger' : 'good',
-          `${faltas} ${faltas === 1 ? 'falta' : 'faltas'} em ${totalAulas} aulas este ano`,
-          [`Presença de ${pctTxt}%.`, pct < 75 ? 'Abaixo de 75% o aluno pode reprovar por falta.' : 'Está dentro do mínimo de 75%.'], 'Ver faltas', 'frequencia');
-
-  // Datas da API sem fuso estao em UTC.
-  const lerData = (v) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(String(v)) ? v : `${v}Z`);
+  // Indicadores (mesmas informacoes, no formato de cartao dos outros perfis)
+  const lerData = (v) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(String(v)) ? v : `${v}Z`); // sem fuso = UTC
   const umaSemana = 7 * 24 * 60 * 60 * 1000;
-  const recadosHtml = recados.slice(0, 2).map(c => {
-    const novo = c.created_at && (Date.now() - lerData(c.created_at).getTime()) < umaSemana;
-    return `<li><strong>${esc(c.titulo)}${novo ? ' <span class="pr-new">novo</span>' : ''}</strong><span>${esc(String(c.conteudo || '').slice(0, 140))}</span></li>`;
-  }).join('');
+  const ehNovo = (c) => c.created_at && (Date.now() - lerData(c.created_at).getTime()) < umaSemana;
+  const novos = recados.filter(ehNovo).length;
+  const naMedia = materias.length - baixas.length;
+  const cards = [
+    !rNotas.ok ? metric('chart-line-up', 'Notas', '—', 'não carregou agora', 'notas')
+      : !materias.length ? metric('chart-line-up', 'Notas', '—', 'nenhuma nota ainda', 'notas')
+        : metric('chart-line-up', 'Notas', `${naMedia} de ${materias.length}`, materias.length === 1 ? 'matéria na média' : 'matérias na média', 'notas',
+          !baixas.length ? 'good' : (baixas.length >= 2 ? 'danger' : 'warn')),
+    !rChamadas.ok ? metric('check-circle', 'Presença', '—', 'não carregou agora', 'frequencia')
+      : !totalAulas ? metric('check-circle', 'Presença', '—', 'nenhuma chamada ainda', 'frequencia')
+        : metric('check-circle', 'Presença', `${pctTxt}%`, faltas ? `${faltas} ${faltas === 1 ? 'falta' : 'faltas'} no ano` : 'nenhuma falta', 'frequencia', pct < 75 ? 'danger' : 'good'),
+    !rTarefas.ok ? metric('clipboard-text', 'Tarefas', '—', 'não carregou agora', 'tarefas')
+      : metric('clipboard-text', 'Tarefas', pendentes.length,
+        atrasadas.length ? `${atrasadas.length} ${atrasadas.length === 1 ? 'atrasada' : 'atrasadas'}` : (pendentes.length ? 'para entregar' : 'tudo entregue'),
+        'tarefas', atrasadas.length ? 'danger' : (pendentes.length ? 'warn' : 'good')),
+    !rRecados.ok ? metric('megaphone', 'Recados', '—', 'não carregou agora', 'comunicados')
+      : metric('megaphone', 'Recados', novos, novos === 1 ? 'novo esta semana' : 'novos esta semana', 'comunicados'),
+  ];
+
+  // Notas por materia e presenca
+  const corpoNotas = !rNotas.ok
+    ? '<p class="pr-vazio">Não foi possível carregar as notas agora.</p>'
+    : !materias.length
+      ? '<p class="pr-vazio">Ainda não há notas lançadas este ano.</p>'
+      : prNotasBarras(materias, notaTxt);
+  const metaNotas = baixas.length ? (baixas.length === 1 ? '1 abaixo da média' : `${baixas.length} abaixo da média`) : (materias.length ? 'todas na média' : '');
+  const corpoPresenca = !rChamadas.ok
+    ? '<p class="pr-vazio">Não foi possível carregar as faltas agora.</p>'
+    : !totalAulas
+      ? '<p class="pr-vazio">Ainda não há chamadas registradas este ano.</p>'
+      : prPresencaMedidor(pct, pctTxt, faltas, totalAulas);
+
+  const recadosHtml = recados.slice(0, 2).map(c => `
+    <li><strong>${esc(c.titulo)}${ehNovo(c) ? ' <span class="pr-new">novo</span>' : ''}</strong><span>${esc(String(c.conteudo || '').slice(0, 140))}</span></li>`).join('');
+
+  const corpoAtencao = avisos.length
+    ? `<ul class="pr-todos">${avisos.join('')}</ul>${sobra ? `<p class="pr-more">E mais ${sobra} ${sobra === 1 ? 'item' : 'itens'}.</p>` : ''}${pendenciasIncompletas ? '<p class="pr-more">Algumas pendências não puderam ser verificadas agora.</p>' : ''}`
+    : pendenciasIncompletas
+      ? '<p class="pr-vazio">Não conseguimos verificar as pendências agora. Tente de novo em alguns minutos.</p>'
+      : '<p class="pr-ok"><i class="ph ph-check-circle" aria-hidden="true"></i> Nada pendente. Tudo em dia.</p>';
 
   return `
     <section class="pd pr" aria-labelledby="pr-titulo">
-      <header class="pr-top">
-        <h1 id="pr-titulo" class="pr-hello">Olá, ${esc(firstName(nome, 'responsável'))}</h1>
-        <p class="pr-sub">Acompanhando: <strong>${esc(alunoNomeCompleto)}</strong>${turma ? ` · ${esc(turma)}` : ''}</p>
-      </header>
+      ${prCabecalho(nome, alunoNomeCompleto, turma)}
 
-      <section class="pr-card pr-status is-${STATUS.css}">
-        <span class="pr-status-icon" aria-hidden="true"><i class="ph ph-${STATUS.icon}"></i></span>
-        <div><h2>${esc(STATUS.titulo)}</h2><p>${esc(STATUS.texto)}</p></div>
+      <section class="pd-card pr-sit is-${STATUS.css}">
+        <span class="pr-sit-icon" aria-hidden="true"><i class="ph ph-${STATUS.icon}"></i></span>
+        <div class="pr-sit-text">
+          <span class="pd-label">Situação de ${esc(aluno)}</span>
+          <h2>${esc(STATUS.titulo)}</h2>
+          <p>${esc(STATUS.texto)}</p>
+        </div>
       </section>
 
-      <section class="pr-card pr-todos">
-        <h2 class="pr-h">Precisa da sua atenção</h2>
-        ${avisos.length
-          ? `<ul>${avisos.join('')}</ul>${sobra ? `<p class="pr-more">E mais ${sobra} ${sobra === 1 ? 'item' : 'itens'}.</p>` : ''}${pendenciasIncompletas ? '<p class="pr-more">Algumas pendências não puderam ser verificadas agora.</p>' : ''}`
-          : pendenciasIncompletas
-            ? '<p class="pr-empty">Não conseguimos verificar as pendências agora. Tente de novo em alguns minutos.</p>'
-            : '<p class="pr-ok"><i class="ph ph-check-circle" aria-hidden="true"></i> Nada pendente. Tudo em dia.</p>'}
-      </section>
+      <div class="pd-metrics" style="--pd-cols:4">${cards.join('')}</div>
 
-      <div class="pr-grid">
-        ${blocoNotas}
-        ${blocoPresenca}
-      </div>
-
-      <section class="pr-card pr-recados">
-        <h2 class="pr-h"><i class="ph ph-megaphone" aria-hidden="true"></i> Recados da escola</h2>
-        ${recadosHtml ? `<ul>${recadosHtml}</ul>` : `<p class="pr-empty">${rRecados.ok ? 'Nenhum recado da escola no momento.' : 'Não foi possível carregar os recados agora.'}</p>`}
-        <button class="pr-link" type="button" onclick="window.atlasNav('comunicados')">Ver todos os recados <i class="ph ph-arrow-right" aria-hidden="true"></i></button>
-      </section>
-
-      <div class="pr-bottom">
-        <button class="pr-btn pr-btn--big" type="button" onclick="window.atlasNav('suporte')"><i class="ph ph-headset" aria-hidden="true"></i> Falar com a escola</button>
-        <button class="pr-btn pr-btn--big pr-btn--light" type="button" onclick="window.atlasNav('reunioes')"><i class="ph ph-calendar-check" aria-hidden="true"></i> Marcar reunião</button>
+      <div class="pd-grid">
+        <div class="pd-col">
+          ${prPainel('Precisa da sua atenção', avisos.length ? `${avisos.length + sobra} ${avisos.length + sobra === 1 ? 'item' : 'itens'}` : 'em dia', corpoAtencao)}
+          ${prPainel('Recados da escola', novos ? `${novos} ${novos === 1 ? 'novo' : 'novos'}` : '',
+            recadosHtml ? `<ul class="pr-recados">${recadosHtml}</ul>` : `<p class="pr-vazio">${rRecados.ok ? 'Nenhum recado da escola no momento.' : 'Não foi possível carregar os recados agora.'}</p>`,
+            ['Ver todos os recados', 'comunicados'])}
+        </div>
+        <div class="pd-col">
+          ${prPainel('Notas por matéria', metaNotas, corpoNotas, ['Ver notas', 'notas'])}
+          ${prPainel('Presença no ano', 'mínimo 75%', corpoPresenca, ['Ver faltas', 'frequencia'])}
+        </div>
       </div>
     </section>`;
+}
+
+// Cabecalho no mesmo formato dos outros paineis, com as acoes do responsavel.
+function prCabecalho(nome, alunoNomeCompleto, turma) {
+  const ano = new Date().getFullYear();
+  return `
+    <header class="pd-head">
+      <div class="pd-head-main">
+        <div class="pd-eyebrow">Painel do responsável<span class="pd-sep" aria-hidden="true"></span>Ano letivo ${ano}</div>
+        <h1 id="pr-titulo" class="pd-title">Olá, ${esc(firstName(nome, 'responsável'))}</h1>
+        <p class="pd-desc">${alunoNomeCompleto ? `Acompanhando <b>${esc(alunoNomeCompleto)}</b>${turma ? ` · ${esc(turma)}` : ''}` : 'Acompanhe a vida escolar do seu filho.'}</p>
+        <div class="pd-actions-top">
+          <button class="pd-btn pd-btn--dark" type="button" onclick="window.atlasNav('suporte')"><i class="ph ph-headset" aria-hidden="true"></i> Falar com a escola</button>
+          <button class="pd-btn pd-btn--light" type="button" onclick="window.atlasNav('reunioes')"><i class="ph ph-calendar-check" aria-hidden="true"></i> Marcar reunião</button>
+        </div>
+      </div>
+      <div class="pd-head-side">
+        <div class="pd-date">
+          <i class="ph ph-calendar" aria-hidden="true"></i>
+          <span><b>${esc(todayLabel())}</b><small>Dados do ano letivo ${ano}</small></span>
+        </div>
+      </div>
+    </header>`;
 }
 
 async function renderAdminDash() {
