@@ -650,7 +650,7 @@ async function renderRespDash(nome) {
   const STATUS = {
     good: { icon: 'check-circle', titulo: `${aluno} está indo bem`, texto: 'As notas estão na média e a presença está em dia.' },
     warn: { icon: 'warning-circle', titulo: `${aluno} precisa de atenção`, texto: '' },
-    danger: { icon: 'warning-circle', titulo: `${aluno} precisa de ajuda`, texto: '' },
+    danger: { icon: 'warning-circle', titulo: `${aluno} precisa de atenção`, texto: '' },
     neutral: { icon: 'student', titulo: `Acompanhando ${aluno}`, texto: 'A escola ainda não lançou notas nem chamadas este ano.' },
   }[status];
   if (motivos.length) {
