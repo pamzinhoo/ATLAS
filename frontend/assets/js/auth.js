@@ -1,4 +1,71 @@
 import { api } from './api.js';
+import { notify } from './notify.js';
+
+// ── Sessao compartilhada entre abas ─────────────────────────────────────────
+// O login fica num cookie httpOnly unico do navegador: entrar com outra conta
+// numa aba troca a conta de TODAS as abas. Sem aviso, a aba antiga continuava
+// mostrando o perfil anterior enquanto agia (e salvava) como a conta nova.
+// Agora cada login/logout e anunciado e as outras abas se atualizam.
+const SESSAO_EVENTO = 'atlas_sessao_evento';
+const AVISO_SESSAO = 'atlas_aviso_sessao';
+const ABA_ID = Math.random().toString(36).slice(2);
+const PERFIL_NOME = {
+  admin: 'administrador', diretor: 'diretor', coordenador: 'coordenação',
+  professor: 'professor', aluno: 'aluno', responsavel: 'responsável',
+};
+let canalSessao = null;
+try { canalSessao = new BroadcastChannel('atlas-sessao'); } catch {}
+let recarregando = false;
+let avisoJaMostrado = false;
+
+function chaveSessao(u) {
+  return u ? `${u.usuario_id || u.id || ''}|${u.modo_suporte ? 'suporte' : ''}` : '';
+}
+
+function descreverConta(u) {
+  const nome = String(u?.nome || '').trim().split(/\s+/)[0] || 'outra conta';
+  const perfil = PERFIL_NOME[u?.perfil];
+  return perfil ? `${nome} (${perfil})` : nome;
+}
+
+function anunciarSessao(user) {
+  const msg = { origem: ABA_ID, chave: chaveSessao(user), nome: user?.nome || '', perfil: user?.perfil || '', t: Date.now() };
+  try { canalSessao?.postMessage(msg); } catch {}
+  // Fallback para navegadores sem BroadcastChannel (evento 'storage').
+  try { localStorage.setItem(SESSAO_EVENTO, JSON.stringify(msg)); } catch {}
+}
+
+function guardarAviso(texto) {
+  try { sessionStorage.setItem(AVISO_SESSAO, texto); } catch {}
+}
+
+function receberSessao(msg) {
+  if (!msg || msg.origem === ABA_ID || recarregando) return;
+  // Aba sem ninguem logado (tela de login) nao precisa reagir.
+  if (!auth.user || chaveSessao(auth.user) === msg.chave) return;
+  recarregando = true;
+  guardarAviso(msg.chave
+    ? `Você entrou como ${descreverConta(msg)} em outra aba. Esta aba foi atualizada para essa conta.`
+    : 'Você saiu da conta em outra aba.');
+  window.location.reload();
+}
+
+canalSessao?.addEventListener('message', (e) => receberSessao(e.data));
+window.addEventListener('storage', (e) => {
+  if (e.key !== SESSAO_EVENTO || !e.newValue) return;
+  try { receberSessao(JSON.parse(e.newValue)); } catch {}
+});
+
+// Mostra o aviso guardado antes do recarregamento.
+function mostrarAvisoSessao() {
+  let texto = null;
+  try { texto = sessionStorage.getItem(AVISO_SESSAO); sessionStorage.removeItem(AVISO_SESSAO); } catch {}
+  if (!texto) return;
+  avisoJaMostrado = true;
+  setTimeout(() => notify.toast(texto, { type: 'warning', duration: 9000 }), 600);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mostrarAvisoSessao, { once: true });
+else mostrarAvisoSessao();
 
 function persistableUser(user = {}) {
   const { codigo_responsavel, access_token_responsavel, ...safeUser } = user || {};
@@ -59,6 +126,7 @@ export const auth = {
       suporte_sessao_id: data.suporte_sessao_id || null,
     };
     store.setItem('atlas_user', JSON.stringify(persistableUser(this.user)));
+    anunciarSessao(this.user);
   },
 
   async logout() {
@@ -67,7 +135,9 @@ export const auth = {
     // Aqui limpamos apenas o cache de perfil local.
     localStorage.removeItem('atlas_user');
     sessionStorage.removeItem('atlas_user');
+    const tinhaConta = !!this.user;
     this.user = null;
+    if (tinhaConta) anunciarSessao(null);
   },
 
   loadStored() {
@@ -146,8 +216,18 @@ export const auth = {
 
   updateFromMe(me = {}) {
     if (!me) return;
+    const anterior = this.user;
+    const novoId = me.usuario_id || me.id || null;
+    const anteriorId = anterior?.usuario_id || anterior?.id || null;
+    // O servidor (cookie) e quem manda: se a conta mudou por fora desta aba,
+    // nao reaproveita dados da conta anterior e avisa quem esta usando.
+    const trocouConta = !!(anteriorId && novoId && String(anteriorId) !== String(novoId));
+    if (trocouConta && !avisoJaMostrado) {
+      avisoJaMostrado = true;
+      setTimeout(() => notify.toast(`Você está conectado como ${descreverConta(me)}. A conta foi trocada em outra aba.`, { type: 'warning', duration: 9000 }), 600);
+    }
     this.user = {
-      ...(this.user || {}),
+      ...(trocouConta ? {} : (anterior || {})),
       id: me.id || me.usuario_id || this.user?.id || null,
       usuario_id: me.usuario_id || me.id || this.user?.usuario_id || null,
       nome: me.nome || this.user?.nome || 'Usuario',
@@ -181,6 +261,8 @@ export const auth = {
     const rawLocal = localStorage.getItem('atlas_user');
     const targetStore = rawLocal ? localStorage : sessionStorage;
     targetStore.setItem('atlas_user', JSON.stringify(persistableUser(this.user)));
+    // Entrar/sair do modo suporte tambem troca a conta do cookie.
+    if (anterior && chaveSessao(anterior) !== chaveSessao(this.user)) anunciarSessao(this.user);
   },
 
   getAccessStatus() {
