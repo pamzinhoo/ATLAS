@@ -15,6 +15,7 @@ from models.models import ContractLead, EmailVerificationToken, MFABackupCode, P
 from routers import auth, notas, frequencia, comunicados, chat, realtime, biblioteca, ranking, calendario, cronograma, laboratorios, admin, contracts
 from routers import admin_global, coordenador
 from routers import tarefas, conquistas, mural, reunioes, diario, documentos, risco, push_notifications, saude, suporte, transferencias, atividades, cantina
+from routers import alertas as alertas_router
 from services import storage
 from services import realtime as realtime_service
 from utils.security import get_current_user
@@ -161,6 +162,7 @@ def _run_migrations():
         _add_col_if_missing(conn, insp, "usuarios", "mfa_pending_created_at", "TIMESTAMP NULL")
         _add_col_if_missing(conn, insp, "usuarios", "provider", "VARCHAR(50) NULL")
         _add_col_if_missing(conn, insp, "usuarios", "provider_sub", "VARCHAR(500) NULL")
+        _add_col_if_missing(conn, insp, "responsaveis", "alertas_desligados", "JSON NULL")
         if "mfa_backup_codes" not in insp.get_table_names():
             MFABackupCode.__table__.create(bind=engine)
         if "password_reset_tokens" not in insp.get_table_names():
@@ -292,6 +294,36 @@ _logger = logging.getLogger("atlas.unhandled")
 async def _bind_realtime_loop():
     import asyncio
     realtime_service.bind_loop(asyncio.get_running_loop())
+
+
+@app.on_event("startup")
+async def _agendar_alertas_diarios():
+    """Roda os alertas de tarefa uma vez por dia, depois das 7h (Brasilia).
+    A rotina e idempotente (nao repete aviso), entao rodar em mais de uma
+    instancia ou reiniciar o servidor nao duplica nada."""
+    import asyncio
+    from database import SessionLocal
+    from services import alertas as alertas_service
+
+    async def _loop():
+        ultimo_dia = None
+        while True:
+            agora = alertas_service.agora_brasilia()
+            if agora.hour >= 7 and ultimo_dia != agora.date():
+                def _rodar():
+                    db = SessionLocal()
+                    try:
+                        alertas_service.rodar_alertas_diarios(db)
+                    finally:
+                        db.close()
+                try:
+                    await asyncio.to_thread(_rodar)
+                    ultimo_dia = agora.date()
+                except Exception:
+                    _logger.warning("alertas.falha_rotina_diaria", exc_info=True)
+            await asyncio.sleep(30 * 60)
+
+    asyncio.get_running_loop().create_task(_loop())
 
 
 @app.exception_handler(Exception)
@@ -613,6 +645,7 @@ app.include_router(saude.router,              prefix="/api/saude")
 app.include_router(suporte.router,            prefix="/api/suporte")
 app.include_router(transferencias.router,     prefix="/api/transferencias")
 app.include_router(cantina.router,            prefix="/api/cantina")
+app.include_router(alertas_router.router,      prefix="/api/alertas")
 
 
 @app.get("/")
