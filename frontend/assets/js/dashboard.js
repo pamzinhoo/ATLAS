@@ -557,7 +557,7 @@ function prAviso(icon, tipo, titulo, detalhe, botao, route, faltaId = null) {
     <li class="pr-todo is-${tipo}">
       <span class="pr-todo-icon" aria-hidden="true"><i class="ph ph-${icon}"></i></span>
       <span class="pr-todo-text"><strong>${esc(titulo)}</strong><span>${esc(detalhe)}</span></span>
-      <button class="pr-btn" type="button" onclick="${antes}window.atlasNav('${route}')">${esc(botao)}</button>
+      <button class="pr-btn" type="button" aria-label="${esc(botao)}: ${esc(titulo)}" onclick="${antes}window.atlasNav('${route}'${antes ? ', { forceRefresh: true }' : ''})">${esc(botao)}</button>
     </li>`;
 }
 
@@ -566,7 +566,7 @@ function prBloco(icon, tipo, titulo, linhas, botao, route) {
     <section class="pr-card pr-info is-${tipo}">
       <div class="pr-info-head">
         <span class="pr-info-icon" aria-hidden="true"><i class="ph ph-${icon}"></i></span>
-        <h3>${esc(titulo)}</h3>
+        <h2>${esc(titulo)}</h2>
       </div>
       ${linhas.filter(Boolean).map(l => `<p>${esc(l)}</p>`).join('')}
       <button class="pr-link" type="button" onclick="window.atlasNav('${route}')">${esc(botao)} <i class="ph ph-arrow-right" aria-hidden="true"></i></button>
@@ -593,11 +593,11 @@ async function renderRespDash(nome) {
       </section>`;
   }
 
-  // Cada busca: no maximo 8s; erro ou demora vira {ok:false} (nunca "vazio"
+  // Cada busca: no maximo 4s; erro ou demora vira {ok:false} (nunca "vazio"
   // silencioso, para o painel nao dizer "tudo bem" sem saber).
   const pegar = (p) => Promise.race([
     p,
-    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000)),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
   ]).then(v => ({ ok: true, v: Array.isArray(v) ? v : [] }), () => ({ ok: false, v: [] }));
   const [rNotas, rTarefas, rChamadas, rJust, rRecados, rReunioes] = await Promise.all([
     pegar(api.notas.list({ ano_letivo: ano })),
@@ -747,7 +747,7 @@ async function renderRespDash(nome) {
         <p class="pr-sub">Acompanhando: <strong>${esc(alunoNomeCompleto)}</strong>${turma ? ` · ${esc(turma)}` : ''}</p>
       </header>
 
-      <section class="pr-card pr-status is-${STATUS.css}" role="status">
+      <section class="pr-card pr-status is-${STATUS.css}">
         <span class="pr-status-icon" aria-hidden="true"><i class="ph ph-${STATUS.icon}"></i></span>
         <div><h2>${esc(STATUS.titulo)}</h2><p>${esc(STATUS.texto)}</p></div>
       </section>

@@ -599,7 +599,7 @@ body.dark-mode #page-content .pr { --pr-info: #93b4ff; --pr-info-bg: rgba(147, 1
 
 /* Situação geral */
 #page-content .pr .pr-status { display: flex; align-items: flex-start; gap: 14px; border-width: 2px; padding: 18px; }
-#page-content .pr .pr-status h2 { font-size: 1.35em; font-weight: 700; line-height: 1.25; color: var(--pd-text) !important; }
+#page-content .pr .pr-status h2 { overflow-wrap: break-word; hyphens: auto; font-size: 1.35em; font-weight: 700; line-height: 1.25; color: var(--pd-text) !important; }
 #page-content .pr .pr-status p { margin-top: 4px; color: var(--pd-text) !important; opacity: .85; }
 #page-content .pr .pr-status-icon {
   flex: 0 0 auto; display: grid; place-items: center;
@@ -633,7 +633,7 @@ body.dark-mode #page-content .pr .pr-status .pr-status-icon { color: #0b1520; }
 #page-content .pr .pr-todo.is-info .pr-todo-icon { background: var(--pr-info-bg); color: var(--pr-info); }
 #page-content .pr .pr-todo-icon i, #page-content .pr .pr-todo-icon svg { width: 1.2em; height: 1.2em; font-size: 1.2em; }
 #page-content .pr .pr-todo-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-#page-content .pr .pr-todo-text strong { font-weight: 700; color: var(--pd-text) !important; overflow-wrap: anywhere; }
+#page-content .pr .pr-todo-text strong { font-weight: 700; color: var(--pd-text) !important; overflow-wrap: break-word; hyphens: auto; }
 #page-content .pr .pr-todo-text span { font-size: .9em; color: var(--pd-muted) !important; }
 #page-content .pr .pr-ok { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--pd-good) !important; }
 #page-content .pr .pr-ok i, #page-content .pr .pr-ok svg { width: 1.3em; height: 1.3em; font-size: 1.3em; }
@@ -657,7 +657,7 @@ body.dark-mode #page-content .pr .pr-btn { color: #0b1520 !important; }
 body.dark-mode #page-content .pr .pr-btn--light { color: var(--pd-text) !important; }
 #page-content .pr .pr-link {
   display: inline-flex; align-items: center; gap: 6px;
-  min-height: 44px; margin-top: 8px; padding: 0;
+  min-height: 48px; margin-top: 8px; padding: 0;
   border: 0; background: transparent;
   font: inherit; font-weight: 700; color: var(--pr-info) !important;
   text-decoration: underline; text-underline-offset: 3px;
@@ -671,7 +671,7 @@ body.dark-mode #page-content .pr .pr-btn--light { color: var(--pd-text) !importa
 #page-content .pr .pr-info.is-warn { border-top-color: var(--pd-warn); }
 #page-content .pr .pr-info.is-danger { border-top-color: var(--pd-danger); }
 #page-content .pr .pr-info-head { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
-#page-content .pr .pr-info-head h3 { font-size: 1.05em; font-weight: 700; color: var(--pd-text) !important; }
+#page-content .pr .pr-info-head h2 { font-size: 1.05em; font-weight: 700; color: var(--pd-text) !important; }
 #page-content .pr .pr-info-icon { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 8px; background: var(--pd-soft); color: var(--pd-text); flex: 0 0 auto; }
 #page-content .pr .pr-info.is-good .pr-info-icon { background: var(--pd-good-bg); color: var(--pd-good); }
 #page-content .pr .pr-info.is-warn .pr-info-icon { background: var(--pd-warn-bg); color: var(--pd-warn); }
@@ -683,20 +683,33 @@ body.dark-mode #page-content .pr .pr-btn--light { color: var(--pd-text) !importa
 /* Recados */
 #page-content .pr .pr-recados li { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--pd-line); }
 #page-content .pr .pr-recados li:last-child { border-bottom: 0; padding-bottom: 0; }
-#page-content .pr .pr-recados li strong { font-weight: 700; color: var(--pd-text) !important; overflow-wrap: anywhere; }
-#page-content .pr .pr-recados li > span { overflow-wrap: anywhere; }
+#page-content .pr .pr-recados li strong { font-weight: 700; color: var(--pd-text) !important; overflow-wrap: break-word; hyphens: auto; }
+#page-content .pr .pr-recados li > span { overflow-wrap: break-word; hyphens: auto; }
 #page-content .pr .pr-recados li > span { font-size: .92em; color: var(--pd-muted) !important; }
-#page-content .pr .pr-new { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pr-info); color: #fff !important; font-size: .7em; font-weight: 700; vertical-align: middle; text-transform: uppercase; letter-spacing: .04em; }
+#page-content .pr .pr-new { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pr-info); color: #fff !important; font-size: .8em; font-weight: 700; vertical-align: middle; text-transform: uppercase; letter-spacing: .04em; }
 body.dark-mode #page-content .pr .pr-new { color: #0b1520 !important; }
 
 #page-content .pr .pr-bottom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
+/* Alto contraste: o filtro clareia fundos e bordas suaves; reforça os contornos. */
+body.high-contrast #page-content .pr .pr-card,
+body.high-contrast #page-content .pr .pr-todo { border-color: #64748b; }
+body.high-contrast #page-content .pr .pr-status.is-good { border-color: var(--pd-good); }
+body.high-contrast #page-content .pr .pr-status.is-warn { border-color: var(--pd-warn); }
+body.high-contrast #page-content .pr .pr-status.is-danger { border-color: var(--pd-danger); }
+
 @media (max-width: 640px) {
-  #page-content .pr { padding-left: 0; padding-right: 0; }
+  /* Espaço à direita para o botão flutuante do VLibras não cobrir textos e botões. */
+  #page-content .pr { padding-left: 0; padding-right: 44px; }
   #page-content .pr .pr-grid, #page-content .pr .pr-bottom { grid-template-columns: minmax(0, 1fr); }
   #page-content .pr .pr-card { padding: 14px; }
   #page-content .pr .pr-todo { align-items: flex-start; }
   #page-content .pr .pr-todo .pr-btn { flex: 1 1 100%; width: 100%; }
+}
+@media (max-width: 360px) {
+  #page-content .pr .pr-todo-icon { display: none; }
+  #page-content .pr .pr-status { flex-direction: column; gap: 10px; }
+  #page-content .pr .pr-status-icon { width: 2.2em; height: 2.2em; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -961,3 +974,6 @@ body.dark-mode .modal .modal-header { border-bottom-color: #1f2d3b !important; }
   letter-spacing: .1em !important;
 }
 body.dark-mode #app #page-content .cal-day-header { background: #1a2b3c !important; }
+
+/* Campo escondido via atributo hidden (ex.: data da falta na justificativa) */
+#app .field[hidden] { display: none !important; }

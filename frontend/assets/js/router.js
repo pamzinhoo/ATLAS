@@ -63,6 +63,7 @@ export const router = {
   async navigate(route, options = {}) {
     const start = performance.now();
     const forceRefresh = options === true || !!options.forceRefresh;
+    const fromHistory = options !== true && !!options?.fromHistory;
     if (typeof window.atlasCanAccessRoute === 'function' && !window.atlasCanAccessRoute(route)) {
       window.atlasCurrentRoute = route;
       if (typeof window.atlasHandleBlockedRoute === 'function') {
@@ -73,6 +74,14 @@ export const router = {
     window.atlasCurrentRoute = route;
     const handler = routes[route] || routes['dashboard'];
     if (!handler) return;
+    // Historico do navegador: o "voltar" do celular volta para a tela anterior
+    // em vez de fechar o app.
+    if (!fromHistory) {
+      try {
+        if (!window.history.state?.atlasRoute) window.history.replaceState({ atlasRoute: route }, '');
+        else if (window.history.state.atlasRoute !== route) window.history.pushState({ atlasRoute: route }, '');
+      } catch {}
+    }
 
     // Update active state
     document.querySelectorAll('.nav-item, .nav-subitem, .quick-btn, .nav-submenu').forEach(el => {
@@ -103,6 +112,7 @@ export const router = {
       container.replaceChildren(...cachedRoute.nodes);
       activeRoute = route;
       document.getElementById('content-area')?.scrollTo(0, 0);
+      window.scrollTo(0, 0);
       logPerf(route, start, 'cache-hit');
       return;
     }
@@ -132,6 +142,7 @@ export const router = {
       }
       // Scroll to top
       document.getElementById('content-area')?.scrollTo(0, 0);
+      window.scrollTo(0, 0);
       // Fire init event
       window.dispatchEvent(new CustomEvent('atlas:page-loaded', { detail: { route } }));
       logPerf(route, start, 'handler');
@@ -143,3 +154,11 @@ export const router = {
     }
   },
 };
+
+// Botao "voltar" (navegador, Android, PWA): reabre a rota anterior do app.
+window.addEventListener('popstate', (event) => {
+  const route = event.state?.atlasRoute;
+  const app = document.getElementById('app');
+  if (!route || !app || app.style.display === 'none') return;
+  router.navigate(route, { fromHistory: true });
+});
