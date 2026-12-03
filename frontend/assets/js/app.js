@@ -2838,13 +2838,21 @@ function _bindGateEvents(me) {
 // â”€â”€ Acessibilidade â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const A11Y_KEY = 'atlas_a11y';
 
+// Copia em memoria: se o navegador nao deixar gravar (modo privado, cota
+// cheia, WebView restrito), mudar a fonte nao pode "esquecer" o tema escuro.
+let a11yMem = null;
+
 function getA11ySettings() {
-  try {
-    return JSON.parse(localStorage.getItem(A11Y_KEY)) || {};
-  } catch { return {}; }
+  let salvo = null;
+  try { salvo = JSON.parse(localStorage.getItem(A11Y_KEY)); } catch {}
+  const s = { ...(salvo || {}), ...(a11yMem || {}) };
+  // O tema pode ter sido trocado fora daqui (botao da tela de login).
+  if (document.body) s.darkMode = document.body.classList.contains('dark-mode');
+  return s;
 }
 
 function saveA11ySettings(s) {
+  a11yMem = { ...s };
   // Modo privado (iOS Safari) ou cota cheia lançam exceção: as preferências
   // continuam valendo na sessão mesmo sem persistir.
   try { localStorage.setItem(A11Y_KEY, JSON.stringify(s)); } catch {}
