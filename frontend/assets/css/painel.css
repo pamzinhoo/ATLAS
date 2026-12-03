@@ -683,7 +683,8 @@ body.dark-mode #page-content .pr .pr-btn--light { color: var(--pd-text) !importa
 /* Recados */
 #page-content .pr .pr-recados li { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--pd-line); }
 #page-content .pr .pr-recados li:last-child { border-bottom: 0; padding-bottom: 0; }
-#page-content .pr .pr-recados li strong { font-weight: 700; color: var(--pd-text) !important; }
+#page-content .pr .pr-recados li strong { font-weight: 700; color: var(--pd-text) !important; overflow-wrap: anywhere; }
+#page-content .pr .pr-recados li > span { overflow-wrap: anywhere; }
 #page-content .pr .pr-recados li > span { font-size: .92em; color: var(--pd-muted) !important; }
 #page-content .pr .pr-new { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pr-info); color: #fff !important; font-size: .7em; font-weight: 700; vertical-align: middle; text-transform: uppercase; letter-spacing: .04em; }
 body.dark-mode #page-content .pr .pr-new { color: #0b1520 !important; }

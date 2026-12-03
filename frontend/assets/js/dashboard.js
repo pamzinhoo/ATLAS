@@ -551,12 +551,13 @@ function mediasPorMateria(notas) {
   return [...porMateria.values()];
 }
 
-function prAviso(icon, tipo, titulo, detalhe, botao, route) {
+function prAviso(icon, tipo, titulo, detalhe, botao, route, faltaId = null) {
+  const antes = Number.isInteger(faltaId) ? `window.__atlasJustificarFalta=${faltaId};` : '';
   return `
     <li class="pr-todo is-${tipo}">
       <span class="pr-todo-icon" aria-hidden="true"><i class="ph ph-${icon}"></i></span>
       <span class="pr-todo-text"><strong>${esc(titulo)}</strong><span>${esc(detalhe)}</span></span>
-      <button class="pr-btn" type="button" onclick="window.atlasNav('${route}')">${esc(botao)}</button>
+      <button class="pr-btn" type="button" onclick="${antes}window.atlasNav('${route}')">${esc(botao)}</button>
     </li>`;
 }
 
@@ -592,70 +593,103 @@ async function renderRespDash(nome) {
       </section>`;
   }
 
-  let freq = { percentual: 0, faltas: 0, total: 0 };
-  let notas = [];
-  let tarefas = [];
-  let chamadas = [];
-  let justificativas = [];
-  let recados = [];
-  let reunioes = [];
-  const seguro = (p, vazio = []) => p.catch(() => vazio);
-  [freq, notas, tarefas, chamadas, justificativas, recados, reunioes] = await Promise.all([
-    seguro(api.frequencia.percentual(alunoId), freq),
-    seguro(api.notas.list({ ano_letivo: ano })),
-    seguro(api.get('/tarefas/')),
-    seguro(api.frequencia.list({ data_inicio: `${ano}-01-01` })),
-    seguro(api.frequencia.justificativas({})),
-    seguro(api.get('/comunicados/')),
-    seguro(api.get('/reunioes/meus-agendamentos')),
+  // Cada busca: no maximo 8s; erro ou demora vira {ok:false} (nunca "vazio"
+  // silencioso, para o painel nao dizer "tudo bem" sem saber).
+  const pegar = (p) => Promise.race([
+    p,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000)),
+  ]).then(v => ({ ok: true, v: Array.isArray(v) ? v : [] }), () => ({ ok: false, v: [] }));
+  const [rNotas, rTarefas, rChamadas, rJust, rRecados, rReunioes] = await Promise.all([
+    pegar(api.notas.list({ ano_letivo: ano })),
+    pegar(api.get('/tarefas/')),
+    pegar(api.frequencia.list({ data_inicio: `${ano}-01-01` })),
+    pegar(api.frequencia.justificativas({})),
+    pegar(api.get('/comunicados/')),
+    pegar(api.get('/reunioes/meus-agendamentos')),
   ]);
-  const lista = (x) => (Array.isArray(x) ? x : []);
-  notas = lista(notas); tarefas = lista(tarefas); chamadas = lista(chamadas);
-  justificativas = lista(justificativas); recados = lista(recados); reunioes = lista(reunioes);
+  const notas = rNotas.v;
+  const tarefas = rTarefas.v;
+  const chamadas = rChamadas.v.filter(f => String(f.data || '').startsWith(String(ano)));
+  const justificativas = rJust.v;
+  const recados = rRecados.v;
+  const reunioes = rReunioes.v;
+  const faltouCarregar = !rNotas.ok || !rChamadas.ok;
 
   const hoje = hojeLocal();
+  const agora = new Date();
 
-  // Tarefas sem entrega (atrasadas primeiro, depois pela data de entrega)
-  const pendentes = tarefas.filter(t => !t.entrega).map(t => {
-    const prazo = t.prazo ? parseLocalDate(t.prazo) : null;
-    return { ...t, prazoData: prazo, atrasada: !!(prazo && prazo < hoje) };
-  }).sort((a, b) => (b.atrasada - a.atrasada) || ((a.prazoData || Infinity) - (b.prazoData || Infinity)));
+  // Tarefas do ano letivo atual sem entrega (atrasadas primeiro)
+  const pendentes = tarefas
+    .filter(t => !t.entrega && (!t.ano_letivo || Number(t.ano_letivo) === ano))
+    .map(t => {
+      const prazo = t.prazo ? parseLocalDate(t.prazo) : null;
+      return { ...t, prazoData: prazo, atrasada: !!(prazo && prazo < hoje) };
+    })
+    .sort((a, b) => (b.atrasada - a.atrasada) || ((a.prazoData || Infinity) - (b.prazoData || Infinity)));
   const atrasadas = pendentes.filter(t => t.atrasada);
 
-  // Faltas que ainda nao tem justificativa enviada
-  const justificadas = new Set(justificativas.map(j => j.frequencia_id).filter(Boolean));
-  const faltasSemJust = chamadas.filter(f => f.presente === false && !justificadas.has(f.id))
+  // Faltas sem justificativa. Justificativa rejeitada nao conta. As antigas,
+  // sem frequencia_id, sao reconhecidas pela data escrita na descricao.
+  const validas = justificativas.filter(j => j.status !== 'rejeitada');
+  const justIds = new Set(validas.map(j => j.frequencia_id).filter(Boolean));
+  const justDatas = new Set(validas.filter(j => !j.frequencia_id).map(j => {
+    const m = /Data da falta:\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(j.descricao || '');
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+  }).filter(Boolean));
+  const faltasSemJust = chamadas
+    .filter(f => f.presente === false && !justIds.has(f.id) && !justDatas.has(String(f.data).slice(0, 10)))
     .sort((a, b) => String(b.data).localeCompare(String(a.data)));
 
-  // Reunioes marcadas daqui para frente
-  const proxReunioes = reunioes.filter(r => r.status !== 'cancelado' && r.data && parseLocalDate(r.data) >= hoje);
+  // Reunioes ainda por acontecer (hoje: so se o horario nao passou)
+  const proxReunioes = reunioes.filter(r => {
+    if (r.status === 'cancelado' || !r.data) return false;
+    const d = parseLocalDate(r.data);
+    if (d > hoje) return true;
+    if (d < hoje) return false;
+    const [h, m] = String(r.horario || '23:59').split(':').map(Number);
+    return (h * 60 + (m || 0)) >= agora.getHours() * 60 + agora.getMinutes();
+  });
+
+  // Presenca do ano atual calculada das chamadas do ano (o percentual geral
+  // da API soma anos anteriores).
+  const totalAulas = chamadas.length;
+  const faltas = chamadas.filter(f => f.presente === false).length;
+  const pct = totalAulas ? ((totalAulas - faltas) / totalAulas) * 100 : 0;
+  // Trunca (nunca arredonda para cima): 74,9% nao pode aparecer como 75%.
+  const corta = (n) => Math.floor(n * 10 + 1e-9) / 10;
+  const pctTxt = (() => { const t = corta(pct); return Number.isInteger(t) ? String(t) : brNum(t); })();
+  const notaTxt = (n) => brNum(corta(n));
 
   const materias = mediasPorMateria(notas);
   const baixas = materias.filter(m => m.media < 6);
   const melhor = materias.slice().sort((a, b) => b.media - a.media)[0];
-  const totalAulas = Number(freq?.total || 0);
-  const pct = Number(freq?.percentual || 0);
-  const faltas = Number(freq?.faltas || 0);
   const temDados = materias.length || totalAulas;
 
   // Situacao geral em uma frase
   let status = 'good';
   const motivos = [];
-  if (totalAulas && pct < 75) { status = 'danger'; motivos.push(`a presença está em ${Math.round(pct)}% (o mínimo é 75%)`); }
+  if (totalAulas && pct < 75) { status = 'danger'; motivos.push(`a presença está em ${pctTxt}% (o mínimo é 75%)`); }
   if (baixas.length >= 2) { status = 'danger'; motivos.push(`${baixas.length} matérias estão abaixo da média`); }
   else if (baixas.length === 1) { if (status === 'good') status = 'warn'; motivos.push(`a nota de ${baixas[0].nome} está abaixo da média`); }
   if (atrasadas.length) { if (status === 'good') status = 'warn'; motivos.push(atrasadas.length === 1 ? 'tem 1 tarefa atrasada' : `tem ${atrasadas.length} tarefas atrasadas`); }
   if (!temDados && status === 'good') status = 'neutral';
+  if (faltouCarregar && (status === 'good' || status === 'neutral')) status = 'erro';
 
+  const textoBem = [
+    materias.length ? 'As notas estão na média' : 'Ainda não há notas lançadas',
+    totalAulas ? 'a presença está em dia' : 'ainda não há chamadas',
+  ].join(' e ') + '.';
   const STATUS = {
-    good: { icon: 'check-circle', titulo: `${aluno} está indo bem`, texto: 'As notas estão na média e a presença está em dia.' },
-    warn: { icon: 'warning-circle', titulo: `${aluno} precisa de atenção`, texto: '' },
-    danger: { icon: 'warning-circle', titulo: `${aluno} precisa de atenção`, texto: '' },
-    neutral: { icon: 'student', titulo: `Acompanhando ${aluno}`, texto: 'A escola ainda não lançou notas nem chamadas este ano.' },
+    good: { css: 'good', icon: 'check-circle', titulo: `${aluno} está indo bem`, texto: textoBem },
+    warn: { css: 'warn', icon: 'warning-circle', titulo: `${aluno} precisa de atenção`, texto: '' },
+    danger: { css: 'danger', icon: 'warning-circle', titulo: `${aluno} precisa de atenção`, texto: '' },
+    neutral: { css: 'neutral', icon: 'student', titulo: `Acompanhando ${aluno}`, texto: 'A escola ainda não lançou notas nem chamadas este ano.' },
+    erro: { css: 'neutral', icon: 'warning-circle', titulo: 'Não conseguimos carregar tudo agora', texto: 'Algumas informações não chegaram. Tente abrir de novo em alguns minutos.' },
   }[status];
   if (motivos.length) {
     const frase = motivos.length > 1 ? `${motivos.slice(0, -1).join(', ')} e ${motivos[motivos.length - 1]}` : motivos[0];
     STATUS.texto = frase.replace(/^./, c => c.toUpperCase()) + '.';
+    if (faltouCarregar) STATUS.texto += ' Algumas informações não carregaram.';
   }
 
   // "Precisa da sua atencao": so o que o responsavel pode resolver
@@ -667,35 +701,42 @@ async function renderRespDash(nome) {
     ...faltasSemJust.slice(0, 2).map(f => prAviso('x-circle', 'warn',
       'Falta sem justificativa',
       [`dia ${diaMes(f.data)}`, f.disciplina_nome].filter(Boolean).join(' · '),
-      'Justificar', 'justificativas')),
+      'Justificar', 'justificativas', Number(f.id))),
     ...proxReunioes.slice(0, 2).map(r => prAviso('calendar-check', 'info',
       'Reunião marcada',
       [`dia ${diaMes(r.data)}`, r.horario ? `às ${String(r.horario).slice(0, 5)}` : '', r.professor_nome ? `com ${r.professor_nome}` : ''].filter(Boolean).join(' '),
       'Ver reunião', 'reunioes')),
   ];
-  const sobra = Math.max(0, pendentes.length - 3) + Math.max(0, faltasSemJust.length - 2);
+  const sobra = Math.max(0, pendentes.length - 3) + Math.max(0, faltasSemJust.length - 2) + Math.max(0, proxReunioes.length - 2);
+  const pendenciasIncompletas = !rTarefas.ok || !rChamadas.ok || !rJust.ok || !rReunioes.ok;
 
   // Blocos de resumo
-  const blocoNotas = !materias.length
-    ? prBloco('chart-line-up', 'neutral', 'Notas', ['Ainda não há notas lançadas este ano.'], 'Ver notas', 'notas')
-    : baixas.length
-      ? prBloco('chart-line-up', baixas.length >= 2 ? 'danger' : 'warn',
-        baixas.length === 1 ? '1 matéria abaixo da média' : `${baixas.length} matérias abaixo da média`,
-        [baixas.slice(0, 3).map(m => `${m.nome}: ${brNum(m.media)}`).join(' · '), 'A média para passar é 6,0.'], 'Ver notas', 'notas')
-      : prBloco('chart-line-up', 'good', materias.length === 1 ? 'Nota acima da média' : 'Todas as notas acima da média',
-        [melhor ? `Melhor nota: ${melhor.nome}, ${brNum(melhor.media)}` : '', 'A média para passar é 6,0.'], 'Ver notas', 'notas');
+  const blocoNotas = !rNotas.ok
+    ? prBloco('chart-line-up', 'neutral', 'Notas', ['Não foi possível carregar as notas agora.'], 'Ver notas', 'notas')
+    : !materias.length
+      ? prBloco('chart-line-up', 'neutral', 'Notas', ['Ainda não há notas lançadas este ano.'], 'Ver notas', 'notas')
+      : baixas.length
+        ? prBloco('chart-line-up', baixas.length >= 2 ? 'danger' : 'warn',
+          baixas.length === 1 ? '1 matéria abaixo da média' : `${baixas.length} matérias abaixo da média`,
+          [baixas.slice(0, 3).map(m => `${m.nome}: ${notaTxt(m.media)}`).join(' · '), 'A média para passar é 6,0.'], 'Ver notas', 'notas')
+        : prBloco('chart-line-up', 'good', materias.length === 1 ? 'Nota dentro da média' : 'Todas as notas dentro da média',
+          [melhor ? `Melhor nota: ${melhor.nome}, ${notaTxt(melhor.media)}` : '', 'A média para passar é 6,0.'], 'Ver notas', 'notas');
 
-  const blocoPresenca = !totalAulas
-    ? prBloco('check-square', 'neutral', 'Presença', ['Ainda não há chamadas registradas este ano.'], 'Ver faltas', 'frequencia')
-    : !faltas
-      ? prBloco('check-square', 'good', 'Foi a todas as aulas', [`${totalAulas} ${totalAulas === 1 ? 'aula' : 'aulas'}, nenhuma falta.`], 'Ver faltas', 'frequencia')
-      : prBloco('check-square', pct < 75 ? 'danger' : 'good',
-        `${faltas} ${faltas === 1 ? 'falta' : 'faltas'} em ${totalAulas} aulas`,
-        [`Presença de ${Math.round(pct)}%.`, pct < 75 ? 'Abaixo de 75% o aluno pode reprovar por falta.' : 'Está dentro do mínimo de 75%.'], 'Ver faltas', 'frequencia');
+  const blocoPresenca = !rChamadas.ok
+    ? prBloco('check-square', 'neutral', 'Presença', ['Não foi possível carregar as faltas agora.'], 'Ver faltas', 'frequencia')
+    : !totalAulas
+      ? prBloco('check-square', 'neutral', 'Presença', ['Ainda não há chamadas registradas este ano.'], 'Ver faltas', 'frequencia')
+      : !faltas
+        ? prBloco('check-square', 'good', 'Foi a todas as aulas', [`${totalAulas} ${totalAulas === 1 ? 'aula' : 'aulas'} este ano, nenhuma falta.`], 'Ver faltas', 'frequencia')
+        : prBloco('check-square', pct < 75 ? 'danger' : 'good',
+          `${faltas} ${faltas === 1 ? 'falta' : 'faltas'} em ${totalAulas} aulas este ano`,
+          [`Presença de ${pctTxt}%.`, pct < 75 ? 'Abaixo de 75% o aluno pode reprovar por falta.' : 'Está dentro do mínimo de 75%.'], 'Ver faltas', 'frequencia');
 
+  // Datas da API sem fuso estao em UTC.
+  const lerData = (v) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(String(v)) ? v : `${v}Z`);
   const umaSemana = 7 * 24 * 60 * 60 * 1000;
   const recadosHtml = recados.slice(0, 2).map(c => {
-    const novo = c.created_at && (Date.now() - new Date(c.created_at).getTime()) < umaSemana;
+    const novo = c.created_at && (Date.now() - lerData(c.created_at).getTime()) < umaSemana;
     return `<li><strong>${esc(c.titulo)}${novo ? ' <span class="pr-new">novo</span>' : ''}</strong><span>${esc(String(c.conteudo || '').slice(0, 140))}</span></li>`;
   }).join('');
 
@@ -706,7 +747,7 @@ async function renderRespDash(nome) {
         <p class="pr-sub">Acompanhando: <strong>${esc(alunoNomeCompleto)}</strong>${turma ? ` · ${esc(turma)}` : ''}</p>
       </header>
 
-      <section class="pr-card pr-status is-${status}" role="status">
+      <section class="pr-card pr-status is-${STATUS.css}" role="status">
         <span class="pr-status-icon" aria-hidden="true"><i class="ph ph-${STATUS.icon}"></i></span>
         <div><h2>${esc(STATUS.titulo)}</h2><p>${esc(STATUS.texto)}</p></div>
       </section>
@@ -714,8 +755,10 @@ async function renderRespDash(nome) {
       <section class="pr-card pr-todos">
         <h2 class="pr-h">Precisa da sua atenção</h2>
         ${avisos.length
-          ? `<ul>${avisos.join('')}</ul>${sobra ? `<p class="pr-more">E mais ${sobra} ${sobra === 1 ? 'item' : 'itens'}.</p>` : ''}`
-          : '<p class="pr-ok"><i class="ph ph-check-circle" aria-hidden="true"></i> Nada pendente. Tudo em dia.</p>'}
+          ? `<ul>${avisos.join('')}</ul>${sobra ? `<p class="pr-more">E mais ${sobra} ${sobra === 1 ? 'item' : 'itens'}.</p>` : ''}${pendenciasIncompletas ? '<p class="pr-more">Algumas pendências não puderam ser verificadas agora.</p>' : ''}`
+          : pendenciasIncompletas
+            ? '<p class="pr-empty">Não conseguimos verificar as pendências agora. Tente de novo em alguns minutos.</p>'
+            : '<p class="pr-ok"><i class="ph ph-check-circle" aria-hidden="true"></i> Nada pendente. Tudo em dia.</p>'}
       </section>
 
       <div class="pr-grid">
@@ -725,7 +768,7 @@ async function renderRespDash(nome) {
 
       <section class="pr-card pr-recados">
         <h2 class="pr-h"><i class="ph ph-megaphone" aria-hidden="true"></i> Recados da escola</h2>
-        ${recadosHtml ? `<ul>${recadosHtml}</ul>` : '<p class="pr-empty">Nenhum recado da escola no momento.</p>'}
+        ${recadosHtml ? `<ul>${recadosHtml}</ul>` : `<p class="pr-empty">${rRecados.ok ? 'Nenhum recado da escola no momento.' : 'Não foi possível carregar os recados agora.'}</p>`}
         <button class="pr-link" type="button" onclick="window.atlasNav('comunicados')">Ver todos os recados <i class="ph ph-arrow-right" aria-hidden="true"></i></button>
       </section>
 
